@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.14.4";
+const APP_VERSION = "0.14.5";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, cube: 30 };   // cube: 흔들림 큐브 물 높이 (가중 p-p, 25 gal 넘으면 매우 나쁨)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, cube: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -247,9 +247,11 @@ const CUBE = {
       돌려주는 값: body(물 몸통 다각형), strips(수면 띠: p 네 꼭짓점·n -1~1 물결 높이), rim(수면 둘레선) — 모두 [x,y] 배열 */
   /** 'gal' 글자 끝이 닿을 수 있는 가장 오른쪽(오른쪽 면 글자 좌표): 물 오른쪽 벽(176.5)에서 2.5 안쪽 → (176.5-2.5-142.4)/.922 */
   GAL_END: 34.1,
+  SLOW: 4,
   /** 수면 띠 개수: 성능 모드에 맞춰 저사양 24 · 중사양 48 · 고사양(끔) 96 (2026-11-30) */
   strips() { const l = lowSpec.level(); return l === "1" ? 24 : l === "2" ? 48 : 96; },
   surf(h, t, m, n) {
+    if (t != null) t /= CUBE.SLOW;   // 찰랑임 속도: 시간을 늦춰 4배 천천히 (2026-11-30)
     const P = this.P, C = [99.8, 99.8], q = p => [C[0] + (p[0] - C[0]) * .9, C[1] + (p[1] - C[1]) * .9], N = n || this.strips();
     const LB = q(P.LB), B = q(P.B), RB = q(P.RB), BK = q(P.BK), L = q(P.L), F = q(P.F), R = q(P.R), T = q(P.T);
     const wF = this.lerp(B, F, h), wR = this.lerp(RB, R, h), wL = this.lerp(LB, L, h), wT = this.lerp(BK, T, h), H = LB[1] - L[1], cl = v => Math.max(0, Math.min(1, v));
