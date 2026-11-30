@@ -615,6 +615,15 @@ body.selecting #recList { padding-bottom: 150px; }
 .act-row { margin: 0; gap: 8px; display: flex; justify-content: center; }
 #homeActions { position: relative; }
 .act-row .pill-btn { white-space: nowrap; }
+.act-grp { display: contents; }
+/* 2026-11-30: 낮은 가로 화면(폴드·플립 가로 등, 높이 560 이하)은 아래 탭 바의 가운데 원이 버튼 줄로 솟아 올라 겹친다 →
+   '자세히 볼래요'는 원의 왼쪽, 리셋·일시정지·즉시 정지(측정 재개·측정 종료)는 원의 오른쪽으로 나눠 놓는다 */
+@media (max-height: 560px) {
+  :root.wide .act-row { display: grid; grid-template-columns: 1fr 1fr; justify-content: normal; }
+  :root.wide .act-row > #bTog { grid-column: 1; justify-self: end; margin-right: 48px; }
+  :root.wide .act-row > #bCancel { justify-self: start; margin-left: 48px; }
+  :root.wide .act-row > .act-grp { grid-column: 2; display: flex; align-items: center; gap: 8px; justify-self: start; margin-left: 48px; }
+}
 @media (max-width: 380px) { .act-row { gap: 6px; } .act-row .pill-btn:not(.round) { padding: 0 14px; } }   /* 측정 중 버튼 4개(자세히·리셋·일시정지·정지)가 좁은 폰에도 한 줄에 */
 .pill-btn.round { width: 46px; padding: 0; flex: none; }
 .pill-btn.round svg { width: 18px; height: 18px; opacity: 1; }
@@ -692,6 +701,11 @@ body.selecting #recList { padding-bottom: 150px; }
 #appVer { cursor: default; }
 
 /* ═════ 폴더블 커버 (세로로 아주 긴 22:9급 화면) ═════ */
+/* 2026-11-30: 폭이 520px보다 넓은 세로 화면(폴드 Ultra 펼침 등) — 앱은 화면 전체, 내용만 520px 기둥 가운데.
+   쪽을 넘길 때 520px 기둥 가장자리에서 화면이 잘려 보이던 것을 없앤다. 폭 520 이하에서는 예전과 같다. */
+:root:not(.wide):not(.ui-flip):not(.ui-fold) .app { max-width: none; }
+:root:not(.wide):not(.ui-flip):not(.ui-fold) .page { padding-left: max(20px, calc((100vw - 520px) / 2 + 20px)); padding-right: max(20px, calc((100vw - 520px) / 2 + 20px)); }
+:root:not(.wide):not(.ui-flip):not(.ui-fold) .nav { align-self: center; width: min(488px, calc(100% - 32px)); margin-left: 0; margin-right: 0; }
 :root.ui-fold .page { padding: 0 14px 20px; }
 :root.ui-fold .act-row { gap: 4px; }
 :root.ui-fold .tog-text { font-size: 13px; padding: 0 4px; }

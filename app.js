@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.14.5";
+const APP_VERSION = "0.14.6";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, cube: 30 };   // cube: 흔들림 큐브 물 높이 (가중 p-p, 25 gal 넘으면 매우 나쁨)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, cube: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -22,12 +22,20 @@ const fmtDur = s => s >= 60 ? `${Math.floor(s / 60)}분 ${p2(Math.floor(s % 60))
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 /* 가로 화면 (태블릿 등): 가로가 세로보다 길고 충분히 넓으면 가로 전용 배치 */
 const WIDE_MQ = window.matchMedia ? matchMedia("(orientation: landscape) and (min-width: 820px) and (min-height: 400px)") : null;
-/** 화면 종류 (해상도·비율·가로세로 회전으로 판단): flip 플립 커버(거의 정사각) · fold 폴더블 커버(세로로 아주 긴 22:9급) · wide 태블릿 가로 · phone 일반 */
+/** 4:3비율 폴더블 (2026-11-30): 가로 화면이면서 가로세로비가 4:3 언저리(1.5 이하)인 큰 화면 — 폴드 펼침 등.
+ *  간단히는 가로형(wide), 자세히가 보이는 동안만 세로형(phone) 배치로 바꾼다. dvOn = 지금 자세히가 보이는가 */
+let dvOn = false;
+const isF43 = () => {
+  if (!WIDE_MQ || !WIDE_MQ.matches) return false;
+  const w = innerWidth, h = innerHeight; return Math.max(w, h) / Math.max(1, Math.min(w, h)) <= 1.5;
+};
+/** 화면 종류 (해상도·비율·가로세로 회전으로 판단): flip 플립 커버(거의 정사각) · fold 폴더블 커버(세로로 아주 긴 화면(가로세로비 2.25 이상, 폴드 7·8 커버 포함)) · wide 태블릿 가로 · phone 일반 */
 const uiMode = () => {
   const w = innerWidth, h = innerHeight, lo = Math.min(w, h), hi = Math.max(w, h);
   if (lo > 0 && hi / lo <= 1.3 && hi <= 640) return "flip";
-  if (w < h && h / w >= 2.35 && w <= 480) return "fold";
-  return WIDE_MQ && WIDE_MQ.matches ? "wide" : "phone";
+  if (w < h && h / w >= 2.25 && w <= 480) return "fold";
+  if (WIDE_MQ && WIDE_MQ.matches) return dvOn && isF43() ? "phone" : "wide";   // 4:3 폴더블은 자세히에서 세로형
+  return "phone";
 };
 const isWide = () => uiMode() === "wide";
 const isFlip = () => uiMode() === "flip";
@@ -37,6 +45,7 @@ function applyMode() {
   const m = uiMode(), r = document.documentElement, was = r.dataset.layout;
   r.dataset.layout = m;
   for (const c of ["wide", "fold", "flip"]) r.classList.toggle(c === "wide" ? "wide" : "ui-" + c, m === c);
+  r.classList.toggle("ui-f43", isF43());
   return was !== m;
 }
 applyMode();
@@ -907,6 +916,7 @@ const ctl = {
 const home = {
   detail: false, layout: "",
   render() {
+    if (relay()) return;                                              // 4:3 폴더블: 자세히 ↔ 간단히 배치 전환
     const st = ctl.state, measuring = st === "measure";
     const want = measuring ? (this.detail ? "live-detail" : ctl.incl ? "live-incl" : "live-simple") : "single";
     $("#livePill").hidden = !measuring;
@@ -1043,13 +1053,13 @@ const home = {
       const calib = ph === "calib";
       box.innerHTML = `<div class="pause-note glass" id="pNote">${calib ? "센서를 보정하고 있어요.<br>휴대폰을 그대로 두세요."
           : "측정 재개 버튼을 <b>0.3초 이상</b> 길게 눌렀다 떼면<br>1초간 센서를 보정하고 바로 이어서 측정해요."}</div>
-        <div class="toggle-wrap act-row"><button class="pill-btn primary hold ${calib ? "calib" : ""}" id="bResume" ${calib ? "disabled" : ""}><i class="fill"></i>${ICON.play}<span>${calib ? "보정 중" : "측정 재개"}</span></button>${stop}</div>`;
+        <div class="toggle-wrap act-row"><span class="act-grp"><button class="pill-btn primary hold ${calib ? "calib" : ""}" id="bResume" ${calib ? "disabled" : ""}><i class="fill"></i>${ICON.play}<span>${calib ? "보정 중" : "측정 재개"}</span></button>${stop}</span></div>`;
       if (!calib) this.bindHold($("#bResume"), () => ctl.recalibrate(), () => {
         const n = $("#pNote"); n.classList.remove("nudge"); void n.offsetWidth; n.classList.add("nudge"); });
     } else {
       const pause = measuring ? `<button class="pill-btn round hold" id="bPause" aria-label="일시정지 (0.3초 이상 길게 누르기)" title="0.3초 이상 길게 눌렀다 떼면 일시정지"><i class="fill"></i>${ICON.pause}</button>` : "";
       const reset = measuring ? `<button class="pill-btn round hold" id="bReset" aria-label="리셋 (0.3초 이상 누르고 떼기)" title="0.3초 이상 누르고 떼면 리셋"><i class="fill"></i>${ICON.reset}</button>` : "";
-      box.innerHTML = `<div class="toggle-wrap act-row">${tog}${reset}${pause}${stop}${cancel}</div>`;
+      box.innerHTML = `<div class="toggle-wrap act-row">${tog}${measuring ? `<span class="act-grp">${reset}${pause}${stop}</span>` : cancel}</div>`;
     }
     if ($("#bTog")) $("#bTog").onclick = () => { this.detail = !this.detail; this.render(); };
     if ($("#bPause")) {
@@ -1392,7 +1402,7 @@ const detail = {
   /** 간단히 ↔ 자세히: 자세히는 뒤로 가기 한 단계로 쌓아서, 뒤로 가면 간단히로 돌아온다 */
   setDetail(on) {
     if (on === this.detail) return;
-    this.detail = on; this.render(); $("#detailIn").scrollTop = 0;
+    this.detail = on; relay(); this.render(); $("#detailIn").scrollTop = 0;
   },
   render() {
     const r = this.rec, A = analysisOf(r), ev = A.m.eval, box = $("#detailIn");
@@ -1845,6 +1855,7 @@ const nav = {
     const el = kind === "help" ? $("#sHelp") : $("#sDetail");
     el.classList.add("open"); el.setAttribute("aria-hidden", "false");
     document.body.classList.add("sheet-open");
+    relay();
   },
   hideSheet() {
     const kind = this.overlay; if (!kind) return;
@@ -1853,8 +1864,22 @@ const nav = {
     el.classList.remove("open"); el.setAttribute("aria-hidden", "true");
     document.body.classList.remove("sheet-open");
     if (kind === "record" && detail.from === "home") ctl.needDisturb = false;
+    relay();
   },
 };
+
+/** 4:3 폴더블: '자세히'가 보이는 동안만 세로형 배치 (기록 화면이 떠 있으면 그 화면의 자세히, 아니면 측정 중 자세히).
+ *  바뀌면 배치 클래스를 고치고 보이는 화면을 다시 그린다. 다시 그렸으면 true */
+function relay() {
+  const on = isF43() && (nav.overlay === "record" ? !!detail.detail : ctl.state === "measure" && !!home.detail);
+  if (on === dvOn) return false;
+  dvOn = on;
+  if (!applyMode()) return false;
+  home.layout = ""; home.render();
+  if (nav.overlay === "record" && detail.rec) detail.render();
+  nav.place(); nav.moveOrb(); home.centerCaption(); charts.redrawAll();
+  return true;
+}
 
 /* ───────── 오래 켜 둔 화면 되살리기 (2026-11-25) ─────────
    휴대폰에서 같은 화면을 오래 두면(화면 꺼짐·백그라운드·주소창 높이 변화) 브라우저가 캔버스를 비우거나 크기가 바뀐 채로 남아
@@ -1912,11 +1937,17 @@ const installer = {
   },
   render() { $("#btnInstall").hidden = this.installed || inPreview(); },
   /** 설치한 앱의 화면 방향 (2026-11-25): 앱 설정은 '자유'로 두고, 폰처럼 짧은 변이 600px 미만인 기기만 세로로 묶는다.
-   *  태블릿은 기기를 돌리면 가로 화면 배치로 바뀐다. 묶기를 못 하는 브라우저면 그냥 자유. */
+   *  태블릿은 기기를 돌리면 가로 화면 배치로 바뀐다. 묶기를 못 하는 브라우저면 그냥 자유.
+   *  2026-11-30: 플립 커버 디스플레이(작고 거의 정사각)에서는 묶지 않는다 — 방향을 묶으면 커버에서 앱이 실행되지 않았다. */
   orient() {
     if (!this.installed || !screen.orientation || !screen.orientation.lock) return;
-    const lock = () => { if (Math.min(screen.width, screen.height) < 600) screen.orientation.lock("portrait").catch(() => {}); };
+    const cover = () => { const a = Math.max(screen.width, screen.height), b = Math.min(screen.width, screen.height); return b > 0 && a / b <= 1.3 && a <= 640; };
+    const lock = () => {
+      if (cover()) { try { screen.orientation.unlock(); } catch (e) {} return; }
+      if (Math.min(screen.width, screen.height) < 600) screen.orientation.lock("portrait").catch(() => {});
+    };
     lock(); document.addEventListener("visibilitychange", () => { if (!document.hidden) lock(); });
+    addEventListener("resize", () => { clearTimeout(this.ot); this.ot = setTimeout(lock, 400); });   // 펼치고 접을 때 다시 판단
   },
   /** 새 버전 자동 적용 (2026-11-25): 앱이 켜진 채 백그라운드에 있다 돌아와도 새 파일로 바뀌게.
    *  측정·영상 만들기·대화상자 중에는 기다렸다가, 한가해지면 한 번 새로 고친다. */
