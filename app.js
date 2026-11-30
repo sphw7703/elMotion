@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.14.6";
+const APP_VERSION = "0.14.7";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, cube: 30 };   // cube: 흔들림 큐브 물 높이 (가중 p-p, 25 gal 넘으면 매우 나쁨)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, cube: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -82,6 +82,32 @@ const lowSpec = {
   apply() { const c = document.documentElement.classList; c.toggle("lowspec", this.on()); c.toggle("lowspec-none", this.none()); },
 };
 lowSpec.apply();
+
+/** 숫자 연출 (2026-11-30 사용자 요청): 기록 열람의 숫자들이 한꺼번에 움직인다.
+    고사양 = 0에서 쭈르륵 올라감(0.25초 뒤 시작, 1.2초) · 중사양 = 아래에서 위로 떠오르며 나타남 · 저사양 = 없음
+    list: [{ el: 글자가 든 요소, fx: 중사양에서 움직일 요소(기본 el), right: 오른쪽 맞춤, svg: SVG 글자 }]. 영상은 고사양 연출을 그대로 쓴다(render.js) */
+const numFx = {
+  DELAY: 250, DUR: 1200, id: 0,
+  parse(t) { const m = /^(-?\d+(?:\.(\d+))?)(°?)$/.exec(String(t).trim()); return m ? { to: parseFloat(m[1]), dec: m[2] ? m[2].length : 0, suf: m[3] } : null; },
+  play(list) {
+    const lv = lowSpec.level(), id = ++this.id; if (lv === "1" || !list.length) return;
+    if (lv === "2") { list.forEach(o => (o.fx || o.el).classList.add("nrise")); return; }
+    const T = [];
+    for (const o of list) {
+      const txt = o.el.textContent, q = this.parse(txt); if (!q) continue;
+      if (!o.svg) { const w = o.el.getBoundingClientRect().width; if (w > 0) { o.el.style.minWidth = w + "px"; o.el.style.textAlign = o.right ? "right" : "left"; } }   // 자릿수가 바뀌어도 자리가 흔들리지 않게 끝 값의 폭으로 고정
+      T.push({ el: o.el, txt, ...q }); o.el.textContent = (0).toFixed(q.dec) + q.suf;
+    }
+    const t0 = performance.now() + this.DELAY;
+    const step = now => {
+      if (id !== this.id) return;
+      const k = clamp((now - t0) / this.DUR, 0, 1), e = 1 - Math.pow(1 - k, 3);
+      for (const x of T) if (x.el.isConnected) x.el.textContent = k >= 1 ? x.txt : (x.to * e).toFixed(x.dec) + x.suf;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  },
+};
 
 function toast(msg, ms = 3200) {
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
@@ -1455,15 +1481,19 @@ const detail = {
     body.innerHTML = this.inclHead(I) + `<div class="d-rows incl-rows">${rows.map((r, i) => `<div class="d-row fade-in" style="animation-delay:${0.1 + i * 0.1}s">
         <div><div class="lbl">${r.lbl}</div><div class="g" id="ds-${r.k}"></div></div>
         <div class="ev"><b class="lv${r.b.lv}">${esc(brk(r.b.t))}</b></div></div>`).join("")}</div>`;
+    const nf = [];   // 숫자 연출 대상 (2026-11-30)
     rows.forEach((r, i) => {
       if (r.cube) {
         const c = new CubeGauge(size); $(`#ds-${r.k}`).appendChild(c.el); c.vals(...r.c).level(0);
+        for (const k of ["ud", "fb", "lr"]) nf.push({ el: c.tx[k], fx: c.tx[k].closest("text"), svg: true });
         setTimeout(() => c.level(Math.max(r.lv, r.c.every(x => x === "—") ? 0 : 0.03)), 250 + i * 150); return;
       }
       const g = new TriGauge(r.k, size, r.u); $(`#ds-${r.k}`).appendChild(g.el);
       g.vals(r.v, r.f, r.k === "spd" ? along.toFixed(1) : null).level(0);
+      nf.push({ el: g.vb, right: true }, { el: g.hb }); if (g.sb) nf.push({ el: g.sb });
       setTimeout(() => g.level(Math.max(r.lv, r.v === "—" ? 0 : 0.03)), 250 + i * 150);
     });
+    numFx.play(nf);
     fitLines(body);   // 게이지가 들어간 뒤의 칸 폭 기준으로 한 줄에 맞춤
   },
   simple(A) {
@@ -1482,15 +1512,19 @@ const detail = {
     body.innerHTML = `<div class="d-rows">${rows.map((r, i) => `<div class="d-row fade-in" style="animation-delay:${0.1 + i * 0.1}s">
         <div><div class="lbl">${r.lbl}</div><div id="ds-${r.k}"></div></div>
         <div class="ev"><b class="lv${r.b.lv}">${esc(brk(r.b.t))}</b></div></div>`).join("")}</div>`;
+    const nf = [];   // 숫자 연출 대상 (2026-11-30)
     rows.forEach((r, i) => {
       if (r.cube) {
         const c = new CubeGauge(size); $(`#ds-${r.k}`).appendChild(c.el); c.vals(...r.c).level(0);
+        for (const k of ["ud", "fb", "lr"]) nf.push({ el: c.tx[k], fx: c.tx[k].closest("text"), svg: true });
         setTimeout(() => c.level(Math.max(r.lv, r.c.every(x => x === "—") ? 0 : 0.03)), 250 + i * 150); return;
       }
       const s = new Sphere(r.k, size); $(`#ds-${r.k}`).appendChild(s.el);
       s.text(r.n1, r.n2 != null ? r.n2 : null, r.u).level(0);
+      s.nums.querySelectorAll(".n").forEach(el => nf.push({ el, right: true }));
       setTimeout(() => s.level(Math.max(r.lv, r.n1 === "—" ? 0 : 0.03)), 250 + i * 150);
     });
+    numFx.play(nf);
   },
   /** 자세히: AI 평가 + 9가지 지표 + 그래프 */
   full(A) {
@@ -1519,7 +1553,7 @@ const detail = {
     const card = (c, i) => `<div class="m6-card glass fade-in"${LOW ? "" : ` style="animation-delay:${0.05 + i * 0.04}s"`}>
         <div class="l">${c.l}</div>
         ${c.v2 ? `<div class="v2">${c.v2.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("")}</div><div class="u">${c.u}</div>`
-               : `<div class="v">${c.v}<small>${c.u}</small></div>`}
+               : `<div class="v"><span class="cn">${c.v}</span><small>${c.u}</small></div>`}
         <div class="e ${c.e2 ? "two" : ""} ${c.lv >= 0 ? "lv" + c.lv : ""}">${c.e2 ? c.e2.map(x => `<span>${esc(x)}</span>`).join("") : esc(c.e)}</div></div>`;
     let inclHtml = "", inclCards = [];
     if (I) {
@@ -1549,6 +1583,7 @@ const detail = {
       <div class="charts">${series.map((s, i) => `<div class="chart-card glass fade-in" style="animation-delay:${0.1 + i * 0.08}s">
         <div class="h"><b>${s.title}</b><span>${s.unit}</span><em>${esc(comment[s.key] || "")}</em></div>
         <canvas class="chart" id="dc-${s.key}" style="height:180px"></canvas></div>`).join("")}</div>`;
+    numFx.play([...box.querySelectorAll(".m6-card .cn, .m6-card .v2 b")].map(el => ({ el })));   // 지표 카드 숫자 (2026-11-30)
     series.forEach(s => new Chart($(`#dc-${s.key}`), { values: S[s.key], rate: r.rate, color: s.color, half: s.half, dec: s.dec, unit: s.unit, animate: !(LOW && I) && !NOANI, lazy: LOW, tap: true, marks: s.key === "speed" || s.key === "speedF" ? "peak" : true, spans: (s.key === "vibV" || s.key === "vibL" || s.key === "vibF") && A.m.cruise.length ? A.m.cruise : null, pauses: A.m.pauses }));
   },
 };

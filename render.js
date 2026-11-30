@@ -41,6 +41,8 @@ const videoMaker = (() => {
   // 배경: 크로마키 대신 투명으로 그리고, 색 영상 + 흑백 마스크 영상 두 개로 내보낸다 (2026-11-25, 초록 글자가 회색으로 빠지던 문제)
   const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
   const lerp = (a, b, k) => a + (b - a) * k;
+  /** 숫자 연출 (2026-11-30): 영상은 고사양 연출 — 모든 숫자가 0에서 같이 올라가 같이 멎는다. k: 0~1, 숫자가 아니면 그대로 */
+  const cnt = (s, k) => { if (k == null || k >= 1 || s == null) return s; const m = /^(-?\d+(?:\.(\d+))?)(°?)$/.exec(String(s)); return m ? (parseFloat(m[1]) * k).toFixed(m[2] ? m[2].length : 0) + m[3] : s; };
 
   /* ───── MP4 묶기 (H.264 한 트랙) ───── */
   const enc = new TextEncoder();
@@ -126,7 +128,7 @@ const videoMaker = (() => {
     g.strokeStyle = P.dark ? "rgba(255,255,255,.10)" : "rgba(255,255,255,.95)"; g.lineWidth = 1.5; g.stroke(); g.restore();
   }
   /** 유리 구슬 게이지 */
-  function sphere(g, P, cx, cy, d, kind, level, main, sub, unit, t) {
+  function sphere(g, P, cx, cy, d, kind, level, main, sub, unit, t, fin) {
     const x = cx - d / 2, y = cy - d / 2, a0 = g.globalAlpha;   // 바깥에서 준 투명도(등장·퇴장)를 모든 층이 따르게 (2026-11-25)
     if (P.glass) g.drawImage(P.glass, x, y, d, d);
     g.save(); g.beginPath(); g.ellipse(cx, cy - d * .002, d * .4775, d * .46, 0, 0, Math.PI * 2); g.clip();
@@ -146,7 +148,7 @@ const videoMaker = (() => {
     // 숫자: 오른쪽 정렬 묶음, 단위는 아래
     const two = sub != null, ns = d * (two ? .2 : .25), us = d * .15;
     g.save(); g.fillStyle = "#fff"; g.textBaseline = "alphabetic"; g.shadowColor = "rgba(14,20,62,.38)"; g.shadowBlur = d * .03; g.shadowOffsetX = d * .008; g.shadowOffsetY = d * .012;
-    g.font = F(800, ns); const wMain = Math.max(g.measureText(main).width, two ? g.measureText(sub).width : 0);
+    g.font = F(800, ns); const fm = fin ? fin[0] : main, fs = fin ? fin[1] : sub; const wMain = Math.max(g.measureText(fm).width, two ? g.measureText(fs).width : 0);   // 자리는 끝 값 기준 (숫자가 올라가는 동안 흔들리지 않게)
     g.font = F(200, us); const wU = g.measureText(unit).width;
     const right = cx + Math.max(wMain, wU) / 2, lh = ns * (two ? .98 : .92), hTot = lh * (two ? 2 : 1) + us;
     let yy = cy - hTot / 2 + d * .05 + lh * .85;
@@ -157,7 +159,7 @@ const videoMaker = (() => {
   }
   /** 경사형 직각삼각형 유리 게이지 (앱의 TriGauge와 같은 모양·색, 라이트). x, y: 왼쪽 위, d: 한 변 (2026-11-26)
       왼쪽 변 = 수직, 아래 변 = 앞뒤, along이 있으면 빗변 = 경사 방향. 단위는 오른쪽 아래 */
-  function triGauge(g, P, x, y, d, kind, level, vText, fText, t, unit, along, labV = "수직", labF = "앞뒤") {
+  function triGauge(g, P, x, y, d, kind, level, vText, fText, t, unit, along, labV = "수직", labF = "앞뒤", fFin) {
     const a0 = g.globalAlpha;
     g.save(); g.translate(x, y); g.scale(d / 200, d / 200);
     // 유리 이미지(사용자 제공) → 물(밝은 모드 곱하기) → 윗면 광택(화면 합성). 물은 따로 그려 유리 모양으로 잘라 얹는다
@@ -182,7 +184,7 @@ const videoMaker = (() => {
     g.font = F(800, ns); g.fillStyle = P.ink; g.textAlign = "right";
     const vx = x + d * .07 - 6, vy = y + d * .6 + ns * .1; g.fillText(vText, vx, vy);
     g.font = F(700, ls); g.fillStyle = P.ink3; g.fillText(labV, vx, vy + ls * 1.25);
-    g.font = F(800, ns); const fw = g.measureText(fText).width; g.font = F(700, ls); const lw = g.measureText(labF).width;
+    g.font = F(800, ns); const fw = g.measureText(fFin != null ? fFin : fText).width; g.font = F(700, ls); const lw = g.measureText(labF).width;
     const fx = x + d * .5 - (fw + 8 + lw) / 2, fy = y + d * .95 + 4 + ns * .92;
     g.textAlign = "left"; g.font = F(800, ns); g.fillStyle = P.ink; g.fillText(fText, fx, fy);
     g.font = F(700, ls); g.fillStyle = P.ink3; g.fillText(labF, fx + fw + 8, fy);
@@ -195,7 +197,7 @@ const videoMaker = (() => {
     g.restore();
   }
   /** 흔들림 큐브 (앱의 CubeGauge와 같은 모양·색, 2026-11-27). cx, cy: 가운데, d: 폭. vals: [상하, 앞뒤, 좌우] */
-  function cubeGauge(g, P, cx, cy, d, level, vals, ts) {
+  function cubeGauge(g, P, cx, cy, d, level, vals, ts, fin) {
     const a0 = g.globalAlpha, k = d / 180, x0 = cx - d / 2, y0 = cy - d * 1.044 / 2;
     g.save(); g.translate(x0, y0); g.scale(k, k); g.translate(-10, -6);
     const img = P.cubeGlass, flt = P.dark ? "brightness(1.35) contrast(1.05)" : "brightness(1.12) saturate(.75)";
@@ -217,17 +219,17 @@ const videoMaker = (() => {
       g.restore(); }
     // 글자: 면 한가운데, 면 기울기에 맞춰 (윗면 상하 · 왼쪽 면 앞뒤 · 오른쪽 면 좌우), 흰색
     g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.shadowColor = "rgba(19,26,43,.45)"; g.shadowBlur = 2 * k; g.shadowOffsetY = 1 * k;
-    const face = (m, lab, val, unit) => {
+    const face = (m, lab, val, unit, fv) => {
       g.save(); g.transform(...m);
       g.font = F(800, 13.2); g.globalAlpha = a0 * .9; g.fillText(lab, 0, -18); g.globalAlpha = a0;
       g.font = F(800, 26.4);
       g.fillText(val, 0, 10);
-      if (unit) { const hw = g.measureText(val).width / 2; g.font = F(700, 13); const gw = g.measureText("gal").width; g.globalAlpha = a0 * .9; g.textAlign = "right"; g.fillText("gal", Math.min(hw + gw / 2, CUBE.GAL_END), 30); g.textAlign = "center"; g.globalAlpha = a0; }   // gal은 좌우 숫자 오른쪽 아래에
+      if (unit) { const hw = g.measureText(fv != null ? fv : val).width / 2; g.font = F(700, 13); const gw = g.measureText("gal").width; g.globalAlpha = a0 * .9; g.textAlign = "right"; g.fillText("gal", Math.min(hw + gw / 2, CUBE.GAL_END), 30); g.textAlign = "center"; g.globalAlpha = a0; }   // gal은 좌우 숫자 오른쪽 아래에
       g.restore();
     };
-    face([1, 0, 0, .62, 99.8, 40.3], "상하", vals[0]);
-    face([.922, .388, 0, 1, 57.3, 112.8], "앞뒤", vals[1]);
-    face([.922, -.388, 0, 1, 142.4, 113.1], "좌우", vals[2], true);
+    face([1, 0, 0, .62, 99.8, 40.3], "상하", vals[0], false, fin && fin[0]);
+    face([.922, .388, 0, 1, 57.3, 112.8], "앞뒤", vals[1], false, fin && fin[1]);
+    face([.922, -.388, 0, 1, 142.4, 113.1], "좌우", vals[2], true, fin && fin[2]);
     g.restore();
   }
   function star(g, cx, cy, s) {
@@ -337,15 +339,15 @@ const videoMaker = (() => {
     g.font = F(800, fs); const lines = wrap(g, text, w - 30 - chipW - 26 - 36);
     return { lines, fs, lh, w, h: Math.max(104, 26 + 10 + lines.length * lh + 26) };
   }
-  function card(g, P, c, x, y, w, h) {
+  function card(g, P, c, x, y, w, h, kc) {
     panel(g, P, x, y, w, h, 28);
     g.save(); g.textAlign = "left"; g.textBaseline = "alphabetic";
     g.fillStyle = P.ink2; g.font = F(800, 21); g.fillText(c.l, x + 20, y + 40);
     if (c.v2) {
-      c.v2.forEach(([k, v], i) => { g.fillStyle = P.ink3; g.font = F(700, 17); g.fillText(k, x + 20, y + 84 + i * 38); g.fillStyle = P.ink; g.font = F(800, 32); g.fillText(v, x + 64, y + 86 + i * 38); });
+      c.v2.forEach(([k, v], i) => { g.fillStyle = P.ink3; g.font = F(700, 17); g.fillText(k, x + 20, y + 84 + i * 38); g.fillStyle = P.ink; g.font = F(800, 32); g.fillText(cnt(v, kc), x + 64, y + 86 + i * 38); });
       g.fillStyle = P.ink3; g.font = F(400, 17); g.fillText(c.u, x + 20, y + 152);
     } else {
-      g.fillStyle = P.ink; g.font = F(800, c.small ? 34 : 42); g.fillText(c.v, x + 20, y + 98);
+      g.fillStyle = P.ink; g.font = F(800, c.small ? 34 : 42); g.fillText(cnt(c.v, kc), x + 20, y + 98);
       g.fillStyle = P.ink3; g.font = F(400, 18); g.fillText(c.u, x + 20, y + 126);
     }
     const lines = c.e2 || [c.e]; g.font = F(800, c.e2 ? 15 : 18);
@@ -488,6 +490,7 @@ const videoMaker = (() => {
     //  게이지는 약 1.8초, AI 평가 상자는 등장 후 약 0.6초에 멎는다
     const T = { gIn: 0, gOut: 2.8, aiIn: 3.1, zoom: 4.7, zoomEnd: 5.9, cardsIn: 5.3, cardGap: .07, chartGap: .1 };
     T.chartsIn = T.cardsIn + allCards.length * T.cardGap;                // 카드 9개에 이어 그래프 4개가 차례로 (한 물결)
+    let tNum = 0;   // 숫자 올라가기는 모션 블러 4장에 걸쳐 같은 값으로 (숫자끼리 겹쳐 번지지 않게)
     const drawFrame = t => {
       g.setTransform(U, 0, 0, U, 0, 0); g.globalAlpha = 1; g.filter = "none";
       background(g, P);
@@ -495,16 +498,16 @@ const videoMaker = (() => {
       const kOut = ease(seg(t, T.gOut, T.gOut + .55));
       if (kOut < 1) {
         g.save(); g.globalAlpha = 1 - kOut; g.translate(W / 2, H / 2); g.scale(1 + kOut * .06, 1 + kOut * .06); g.translate(-W / 2, -H / 2 - kOut * 40);
-        const d = G1.d, gap = G1.gap;
+        const d = G1.d, gap = G1.gap, kN = out(seg(tNum, .5, 2.0));   // 모든 숫자가 같이 올라간다
         gauges.forEach((q, i) => {
           const t0 = .15 + i * .12, kIn = spring(seg(t, t0, t0 + .9)), kA = out(seg(t, t0, t0 + .35)), x = W / 2 + (i - 1) * gap;
           const yL = G1top + G1.lbl, y = G1top + G1.lbl + G1.sp + d / 2;
           g.save(); g.globalAlpha *= kA; g.translate(x, y); g.scale(.7 + .3 * kIn, .7 + .3 * kIn); g.translate(-x, -y);
           g.fillStyle = P.ink2; g.font = F(800, G1.lblF); g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillText(q.lbl, x, yL);
           const lv = clamp(q.lv, q.a === "—" ? 0 : .03, 1) * glide(seg(t, .5 + i * .15, 2.1 + i * .15));
-          if (q.cube) cubeGauge(g, P, x, y, TRI ? TRI_D * .9 : d, lv, q.c, t);
-          else if (TRI) triGauge(g, P, x - TRI_D / 2 + TRI_D * .05, y - d / 2, TRI_D, q.k, lv, q.a, q.bv, t, q.u, q.al, q.lv1, q.lf1);
-          else sphere(g, P, x, y, d, q.k, lv, q.a, q.bv, q.u, t);
+          if (q.cube) cubeGauge(g, P, x, y, TRI ? TRI_D * .9 : d, lv, q.c.map(v => cnt(v, kN)), t, q.c);
+          else if (TRI) triGauge(g, P, x - TRI_D / 2 + TRI_D * .05, y - d / 2, TRI_D, q.k, lv, cnt(q.a, kN), cnt(q.bv, kN), t, q.u, q.al != null ? cnt(q.al, kN) : q.al, q.lv1, q.lf1, q.bv);
+          else sphere(g, P, x, y, d, q.k, lv, cnt(q.a, kN), cnt(q.bv, kN), q.u, t, [q.a, q.bv]);
           g.restore();
           // 아래 글: 게이지보다 살짝 늦게 통 올라옴
           const kT = spring(seg(t, t0 + .25, t0 + 1.15)), kTA = out(seg(t, t0 + .25, t0 + .6));
@@ -549,12 +552,13 @@ const videoMaker = (() => {
           g.fillStyle = P3.ink; g.textAlign = "left"; g.fillText(tag, MX + 22, hy + 19);
           g.font = F(700, 21); g.fillStyle = P3.ink3; g.fillText(sub, MX + tw + 20, hy + 19); g.restore();
         });
+        const kC = out(seg(tNum, T.cardsIn + .15, T.cardsIn + 1.35));   // 카드 숫자도 모두 같이 올라간다
         allCards.forEach(({ c, x: cx, y: cy }, i) => {
           const t0 = T.cardsIn + i * T.cardGap, k = out(seg(t, t0, t0 + .3)), kS = spring(seg(t, t0, t0 + .85)); if (k <= 0) return;
           const x = cx + cw / 2, y = cy + ch / 2;
           g.save(); g.globalAlpha *= k; g.translate(x, y + (1 - kS) * 60); g.scale(.85 + .15 * kS, .85 + .15 * kS); g.translate(-x, -y);
-          if (CK !== 1) { g.translate(cx, cy); g.scale(CK, CK); card(g, P3, c, 0, 0, cw / CK, 214); }
-          else card(g, P3, c, cx, cy, cw, ch);
+          if (CK !== 1) { g.translate(cx, cy); g.scale(CK, CK); card(g, P3, c, 0, 0, cw / CK, 214, kC); }
+          else card(g, P3, c, cx, cy, cw, ch, kC);
           g.restore();
         });
         charts4.forEach((q, i) => {
@@ -577,6 +581,7 @@ const videoMaker = (() => {
     const fcv = document.createElement("canvas"); fcv.width = OW; fcv.height = OH; const fg = fcv.getContext("2d", { willReadFrequently: true });
     const MOVING = [[.1, 2.4], [T.gOut - .05, T.aiIn + 1.1], [T.zoom - .05, Math.max(T.zoomEnd + .9, T.chartsIn + (charts4.length - 1) * T.chartGap + 1.3)]];
     const renderFrame = t => {
+      tNum = t;
       const K = MOVING.some(([a, b]) => t >= a && t <= b) ? 4 : 1;
       fg.globalCompositeOperation = "copy"; fg.globalAlpha = 1;
       if (K === 1) { drawFrame(t); fg.drawImage(cv, 0, 0); fg.globalCompositeOperation = "source-over"; return; }
