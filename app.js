@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.14.2";
+const APP_VERSION = "0.14.3";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, cube: 30 };   // cube: 흔들림 큐브 물 높이 (가중 p-p, 25 gal 넘으면 매우 나쁨)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, cube: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -243,17 +243,33 @@ const CUBE = {
   lerp: (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
   pts: a => a.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" "),
   /** 물 모양: [몸통(앞 두 면 + 수면 뒤쪽), 수면] */
-  water(h) {
+  /** 물 모양: [몸통(앞 두 면 + 수면 뒤쪽), 수면]. t(초)를 주면 수면이 찰랑거린다: 수면 평면이 좌우·앞뒤로 천천히 기울어졌다 돌아온다. k: 출렁임 세기(기본 .09 + 수위가 바뀔 때의 여운) */
+  water(h, t, k) {
     const P = this.P, C = [99.8, 99.8], q = p => [C[0] + (p[0] - C[0]) * .9, C[1] + (p[1] - C[1]) * .9];
-    const LB = q(P.LB), B = q(P.B), RB = q(P.RB), BK = q(P.BK), wL = this.lerp(LB, q(P.L), h), wF = this.lerp(B, q(P.F), h), wR = this.lerp(RB, q(P.R), h), wT = this.lerp(BK, q(P.T), h);
+    let hL = h, hR = h, hF = h, hT = h;
+    if (t != null && h > 0) {
+      const A = (k == null ? .075 : k), ax = A * (Math.sin(t * 2.6) + .35 * Math.sin(t * 5.1 + .7)), ay = A * .8 * (Math.sin(t * 2.0 + 1.1) + .35 * Math.sin(t * 4.3)), cl = v => Math.max(0, Math.min(1, v));
+      hL = cl(h + ax + .35 * ay); hR = cl(h - ax + .35 * ay); hF = cl(h - ay - .35 * ax); hT = cl(h + ay - .35 * ax);
+    }
+    const LB = q(P.LB), B = q(P.B), RB = q(P.RB), BK = q(P.BK), wL = this.lerp(LB, q(P.L), hL), wF = this.lerp(B, q(P.F), hF), wR = this.lerp(RB, q(P.R), hR), wT = this.lerp(BK, q(P.T), hT);
     return [this.pts([LB, B, RB, wR, wT, wL]), this.pts([wL, wF, wR, wT])];
   },
 };
 let CUB = 0;
+/** 큐브 물 출렁임: 화면에 있는 큐브를 한 번에 약 30프레임으로 다시 그린다 (성능 모드 중·저사양은 멈춤) */
+const CubeTick = {
+  set: new Set(), raf: 0, last: 0,
+  add(c) { this.set.add(c); if (!this.raf) this.raf = requestAnimationFrame(n => this.run(n)); },
+  run(now) {
+    this.raf = 0;
+    if (now - this.last >= 33) { this.last = now; if (!lowSpec.on()) for (const c of this.set) { if (!c.el.isConnected) this.set.delete(c); else c.draw(c.h); } }
+    if (this.set.size) this.raf = requestAnimationFrame(n => this.run(n));
+  },
+};
 class CubeGauge {
   static svg(id, h, vals) {
     const [body, top] = CUBE.water(h), v = vals || {};
-    const face = (c, sy, lab, key, unit) => `<g transform="matrix(${sy == null ? "1,0,0,.62" : `0.922,${sy},0,1`},${c[0]},${c[1]})"><text class="cl" x="0" y="-18" text-anchor="middle">${lab}</text><text class="cv" x="0" y="10" text-anchor="middle"><tspan data-k="${key}">${esc(v[key] || "—")}</tspan>${unit ? `<tspan class="cu"> gal</tspan>` : ""}</text></g>`;
+    const face = (c, sy, lab, key, unit) => `<g transform="matrix(${sy == null ? "1,0,0,.62" : `0.922,${sy},0,1`},${c[0]},${c[1]})"><text class="cl" x="0" y="-18" text-anchor="middle">${lab}</text><text class="cv" x="0" y="10" text-anchor="middle"><tspan data-k="${key}">${esc(v[key] || "—")}</tspan></text>${unit ? `<text class="cu" x="26" y="30" text-anchor="end">gal</text>` : ""}</g>`;   // gal 은 좌우 숫자 오른쪽 아래에 (2026-11-30)
     const img = c => `<image class="${c}" href="assets/glass-cube${c.includes("cb-d") ? "-dark" : ""}.webp" x="0" y="0" width="200" height="200"/>`;
     return `<svg viewBox="10 6 180 188" class="cube-svg" aria-hidden="true"><defs>
       <linearGradient id="cw${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--wl)"/><stop offset=".6" style="stop-color:var(--wm)"/><stop offset="1" style="stop-color:var(--wd)"/></linearGradient>
@@ -264,21 +280,22 @@ class CubeGauge {
       ${img("cb-l cb-top")}${img("cb-d cb-top")}
       <g class="cb-hl" clip-path="url(#cc${id})"><rect x="0" y="0" width="200" height="200" fill="url(#ch${id})"/>
 </g>
-      <g class="cube-txt">${face([99.8, 40.3], null, "상하", "ud", true)}${face([57.3, 112.8], .388, "앞뒤", "fb")}${face([142.4, 113.1], -.388, "좌우", "lr")}</g></svg>`;
+      <g class="cube-txt">${face([99.8, 40.3], null, "상하", "ud")}${face([57.3, 112.8], .388, "앞뒤", "fb")}${face([142.4, 113.1], -.388, "좌우", "lr", true)}</g></svg>`;
   }
   constructor(size) {
     this.el = document.createElement("div"); this.el.className = "cube"; this.el.style.cssText = `--d:${size}px`;
     this.el.innerHTML = CubeGauge.svg(++CUB, 0);
     this.b = this.el.querySelector(".cw-b"); this.t = this.el.querySelector(".cw-t");
-    this.tx = {}; this.el.querySelectorAll("tspan[data-k]").forEach(e => { this.tx[e.dataset.k] = e; });
-    this.h = 0; this.target = 0; this.raf = 0; this.dur = 900;
-    this.draw(0);
+    this.gal = this.el.querySelector(".cu"); this.tx = {}; this.el.querySelectorAll("tspan[data-k]").forEach(e => { this.tx[e.dataset.k] = e; });
+    this.h = 0; this.target = 0; this.raf = 0; this.dur = 900; this.kick = 0; this.kt = 0;
+    this.draw(0); CubeTick.add(this);
   }
-  draw(h) { const [b, t] = CUBE.water(h); this.b.setAttribute("points", b); this.t.setAttribute("points", t); }
+  draw(h) { const now = performance.now(), [b, t] = CUBE.water(h, lowSpec.on() ? null : now / 1000, .075 + this.kick * Math.exp(-(now - this.kt) / 1200)); this.b.setAttribute("points", b); this.t.setAttribute("points", t); }
   /** 0~1: 바닥에서 윗면까지. 원형 게이지처럼 부드럽게 오르내린다 */
   level(v) {
     v = clamp(v, 0, 1); const shown = v <= 0 ? 0 : Math.max(v, 0.045);
     if (Math.abs(shown - this.target) < 0.002) return this;
+    this.kick = Math.min(.06, Math.abs(shown - this.target) * .175); this.kt = performance.now();   // 수위가 바뀌면 출렁임이 커졌다 잦아든다
     this.target = shown; cancelAnimationFrame(this.raf);
     if (lowSpec.none()) { this.h = shown; this.draw(shown); return this; }
     const from = this.h, t0 = performance.now(), D = this.el.classList.contains("quick") ? 350 : this.dur;
@@ -287,7 +304,7 @@ class CubeGauge {
   }
   /** 상하 · 앞뒤 · 좌우 (gal 숫자 글자) */
   vals(ud, fb, lr) {
-    for (const [k, x] of [["ud", ud], ["fb", fb], ["lr", lr]]) if (x != null && this.tx[k].textContent !== x) this.tx[k].textContent = x;
+    for (const [k, x] of [["ud", ud], ["fb", fb], ["lr", lr]]) if (x != null && this.tx[k].textContent !== x) { this.tx[k].textContent = x; if (k === "lr" && this.gal) { try { this.gal.setAttribute("x", (this.tx.lr.getComputedTextLength() / 2).toFixed(1)); } catch (e) { /* 숨은 상태 */ } } }
     return this;
   }
   quick(on) { this.el.classList.toggle("quick", on); return this; }
@@ -512,11 +529,12 @@ function signed(v, d) { const s = Math.abs(v).toFixed(d); return parseFloat(s) =
 function hexA(hex, a) { const h = hex.replace("#", ""); const n = parseInt(h.length === 3 ? h.split("").map(c => c + c).join("") : h, 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
 function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 
-const LIVE_MS = { chart: 1000 / 30, acc: 1000 / 15, spd: 1000 / 30, lat: 2000, dacc: 1000 / 15, dspd: 1000 / 30, dlat: 2000 };
+const LIVE_MS = { chart: 1000 / 30, acc: 1000 / 15, spd: 1000 / 30, lat: 1000 / 8, dacc: 1000 / 15, dspd: 1000 / 30, dlat: 1000 / 8 };
 const SERIES = [
   { key: "acc", title: "가감속도", unit: "m/s²", dec: 2, half: 1.5, color: "#2C46BE" },
   { key: "jerk", title: "저크", unit: "m/s³", dec: 2, half: 1.0, color: "#D07A1F" },
   { key: "vibV", title: "상하 흔들림", unit: "gal", dec: 1, half: 30, color: "#1C8FA3" },
+  { key: "vibF", title: "앞뒤 흔들림", unit: "gal", dec: 1, half: 30, color: "#B05C86" },   // 일반 기록의 앞뒤 흔들림 (경사형은 SERIES_INC) (2026-11-30)
   { key: "vibL", title: "좌우 흔들림", unit: "gal", dec: 1, half: 30, color: "#94416A" },
   { key: "speed", title: "속력", unit: "m/min", dec: 1, half: 150, color: "#5D4A92" },
 ];
@@ -1035,7 +1053,7 @@ const home = {
     $("#liveTime").textContent = `${lbl} ${Math.floor(sec / 60)}:${p2(Math.floor(sec % 60))}`;
     if (ctl.phase === "calib") { const b = $("#bResume"); if (b) b.style.setProperty("--p", clamp(ctl.recalP || 0, 0, 1)); }
     if (!o) return;
-    // 실시간 숫자 표시 주기 (2026-11-25 사용자 확정): 가감속 1초에 15번, 속력 1초에 30번, 좌우 흔들림 2초에 1번
+    // 실시간 숫자 표시 주기 (2026-11-25 사용자 확정): 가감속 1초에 15번, 속력 1초에 30번, 흔들림(큐브) 1초에 8번 (2026-11-30)
     const now = performance.now(), due = k => { const lt = this.liveAt || (this.liveAt = {}); if (lt[k] != null && now - lt[k] < LIVE_MS[k]) return false; lt[k] = now; return true; };
     if (this.tris) {
       // 경사형: 왼쪽 변 = 수직, 아래 변 = 앞뒤 (흔들림만: 왼쪽 = 앞뒤, 아래 = 좌우). 물 높이 = 경사 방향(합친) 값 / 범례 (가감속 0.6 m/s², 흔들림 20 gal, 속력 90 m/min)
@@ -1434,6 +1452,7 @@ const detail = {
     const m = A.m, ev = m.eval, body = $("#dBody"), box = $("#detailIn"), S = A.series, r = this.rec;
     const floors = Math.ceil(m.distance / 2.55 - 1e-9);
     const NO = "기록이 없어요.";
+    const I0 = !!m.incl;
     const gal = (v, g, d = 0) => (v == null ? { v: "—", u: "", e: NO, lv: -1 } : { v: v.toFixed(d), u: "gal", e: g.s, lv: g.lv });
     const cards = [
       m.jerk == null ? { l: "저크", v: "—", u: "", e: NO, lv: -1 } : { l: "저크", v: m.jerk.toFixed(2), u: "m/s³", e: ev.jerk.s, lv: ev.jerk.lv },
@@ -1441,13 +1460,14 @@ const detail = {
       { l: "속력", v: m.speedMax.toFixed(1), u: "m/min", e: ev.speed.card || (m.speedMax <= 500 ? `${ev.speed.s} 승강기` : ev.speed.s), lv: -1 },
       { l: "운행 거리", v: m.distance.toFixed(1), u: "m", e: floors >= 1 ? `건물 약 ${floors}층 높이` : "거의 움직이지 않았어요", lv: -1 },
       { l: "상하 흔들림", ...(m.vibV && m.vibV.n ? { v: m.vibV.pp95.toFixed(1), u: "gal", e: ev.vibV.s, lv: ev.vibV.lv } : { v: "—", u: "", e: NO, lv: -1 }) },
+      ...(!I0 && m.vibF ? [{ l: "앞뒤 흔들림", ...(m.vibF.n && ev.vibF ? { v: m.vibF.pp95.toFixed(1), u: "gal", e: ev.vibF.s, lv: ev.vibF.lv } : { v: "—", u: "", e: NO, lv: -1 }) }] : []),
       { l: "좌우 흔들림", ...(m.vibL && m.vibL.n ? { v: m.vibL.pp95.toFixed(1), u: "gal", e: ev.vibL.s, lv: ev.vibL.lv } : { v: "—", u: "", e: NO, lv: -1 }) },
       { l: "출발 거칠기", ...gal(m.start, ev.start) },
       { l: "가감속 울렁임", ...gal(m.wave, ev.wave) },
       { l: "도착 거칠기", ...gal(m.arrive, ev.arrive) },
     ];
     const I = m.incl;
-    const series = SERIES.filter(s => s.key !== "vibL" || m.vibL).concat(I ? SERIES_INC : []);
+    const series = SERIES.filter(s => (s.key !== "vibL" || m.vibL) && (s.key !== "vibF" || (!I && m.vibF && m.vibF.n))).concat(I ? SERIES_INC : []);
     const comment = { acc: ev.acc.s, jerk: ev.jerk.s, vibV: ev.vibV.s, vibL: ev.vibL ? ev.vibL.s : "", speed: ev.speed.s,
       fa: I ? (ev.fa.a === ev.fa.d ? ev.fa.a : `${ev.fa.a}·${ev.fa.d}`) : "", vibF: ev.vibF ? ev.vibF.s : "", speedF: I && I.changes.length ? "경사 변화 있음" : "" };
     const LOW = lowSpec.on(), NOANI = lowSpec.none();
@@ -1480,7 +1500,7 @@ const detail = {
       body.innerHTML = `<div class="fl-strip" id="flStrip">${pg.join("")}</div><div class="fl-dots" id="flDots">${"<i></i>".repeat(pg.length)}</div>`;
       box.classList.add("fl-full"); flipDots($("#flStrip"), $("#flDots"));
     } else
-    body.innerHTML = `${inclHtml}<div class="m6">${cards.map((c, i) => card(c, i + (I ? 6 : 0))).join("")}</div>
+    body.innerHTML = `${inclHtml}<div class="m6" style="--n:${cards.length}">${cards.map((c, i) => card(c, i + (I ? 6 : 0))).join("")}</div>
       <div class="charts">${series.map((s, i) => `<div class="chart-card glass fade-in" style="animation-delay:${0.1 + i * 0.08}s">
         <div class="h"><b>${s.title}</b><span>${s.unit}</span><em>${esc(comment[s.key] || "")}</em></div>
         <canvas class="chart" id="dc-${s.key}" style="height:180px"></canvas></div>`).join("")}</div>`;

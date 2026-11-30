@@ -195,17 +195,17 @@ const videoMaker = (() => {
     g.restore();
   }
   /** 흔들림 큐브 (앱의 CubeGauge와 같은 모양·색, 2026-11-27). cx, cy: 가운데, d: 폭. vals: [상하, 앞뒤, 좌우] */
-  function cubeGauge(g, P, cx, cy, d, level, vals) {
+  function cubeGauge(g, P, cx, cy, d, level, vals, ts) {
     const a0 = g.globalAlpha, k = d / 180, x0 = cx - d / 2, y0 = cy - d * 1.044 / 2;
     g.save(); g.translate(x0, y0); g.scale(k, k); g.translate(-10, -6);
     const img = P.cubeGlass, flt = P.dark ? "brightness(1.35) contrast(1.05)" : "brightness(1.12) saturate(.75)";
     if (img) { g.filter = flt; g.drawImage(img, 0, 0, 200, 200); g.filter = "none"; }
     if (level > 0) {
-      const W = CUBE.water(Math.max(level, .045)).map(s => s.split(" ").map(p => p.split(",").map(Number)));
+      const W = CUBE.water(Math.max(level, .045), ts).map(s => s.split(" ").map(p => p.split(",").map(Number)));
       const poly = a => { g.beginPath(); a.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); };
-      const lg = g.createLinearGradient(0, 0, 0, 200); lg.addColorStop(0, "#FFB49E"); lg.addColorStop(.6, "#FF7E62"); lg.addColorStop(1, "#E0533C");
+      const lg = g.createLinearGradient(0, 0, 0, 200); lg.addColorStop(0, "#BBA3B8"); lg.addColorStop(.6, "#94657F"); lg.addColorStop(1, "#8A3A5A");
       g.globalAlpha = a0 * .85; poly(W[0]); g.fillStyle = lg; g.fill();
-      g.globalAlpha = a0 * .6; poly(W[1]); g.fillStyle = "#FFB49E"; g.fill(); g.globalAlpha = a0;
+      g.globalAlpha = a0 * .6; poly(W[1]); g.fillStyle = "#BBA3B8"; g.fill(); g.globalAlpha = a0;
     }
     if (img) { g.save(); g.filter = flt; g.globalCompositeOperation = "screen"; g.globalAlpha = a0 * (P.dark ? .3 : .4); g.drawImage(img, 0, 0, 200, 200); g.restore(); }
     // 좌측 상단 반사광 (앱의 .cb-hl과 같은 모양)
@@ -219,14 +219,14 @@ const videoMaker = (() => {
     const face = (m, lab, val, unit) => {
       g.save(); g.transform(...m);
       g.font = F(800, 13.2); g.globalAlpha = a0 * .9; g.fillText(lab, 0, -18); g.globalAlpha = a0;
-      g.font = F(800, 26.4); const w = g.measureText(val).width;
-      if (unit) { g.font = F(700, 12); const uw = g.measureText(" gal").width; g.font = F(800, 26.4); g.textAlign = "left"; g.fillText(val, -(w + uw) / 2, 10); g.font = F(700, 12); g.fillText(" gal", -(w + uw) / 2 + w, 10); }
-      else g.fillText(val, 0, 10);
+      g.font = F(800, 26.4);
+      g.fillText(val, 0, 10);
+      if (unit) { const hw = g.measureText(val).width / 2; g.font = F(700, 13); g.globalAlpha = a0 * .9; g.textAlign = "right"; g.fillText("gal", hw, 30); g.textAlign = "center"; g.globalAlpha = a0; }   // gal은 좌우 숫자 오른쪽 아래에
       g.restore();
     };
-    face([1, 0, 0, .62, 99.8, 40.3], "상하", vals[0], true);
+    face([1, 0, 0, .62, 99.8, 40.3], "상하", vals[0]);
     face([.922, .388, 0, 1, 57.3, 112.8], "앞뒤", vals[1]);
-    face([.922, -.388, 0, 1, 142.4, 113.1], "좌우", vals[2]);
+    face([.922, -.388, 0, 1, 142.4, 113.1], "좌우", vals[2], true);
     g.restore();
   }
   function star(g, cx, cy, s) {
@@ -501,7 +501,7 @@ const videoMaker = (() => {
           g.save(); g.globalAlpha *= kA; g.translate(x, y); g.scale(.7 + .3 * kIn, .7 + .3 * kIn); g.translate(-x, -y);
           g.fillStyle = P.ink2; g.font = F(800, G1.lblF); g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillText(q.lbl, x, yL);
           const lv = clamp(q.lv, q.a === "—" ? 0 : .03, 1) * glide(seg(t, .5 + i * .15, 2.1 + i * .15));
-          if (q.cube) cubeGauge(g, P, x, y, TRI ? TRI_D * .9 : d, lv, q.c);
+          if (q.cube) cubeGauge(g, P, x, y, TRI ? TRI_D * .9 : d, lv, q.c, t);
           else if (TRI) triGauge(g, P, x - TRI_D / 2 + TRI_D * .05, y - d / 2, TRI_D, q.k, lv, q.a, q.bv, t, q.u, q.al, q.lv1, q.lf1);
           else sphere(g, P, x, y, d, q.k, lv, q.a, q.bv, q.u, t);
           g.restore();

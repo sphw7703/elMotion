@@ -145,7 +145,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 :root[data-ui="dark"] .tri .tg-top { opacity: .25; }
 .tri .water { transition: transform .5s cubic-bezier(.3,.7,.3,1); }
 /* 흔들림 큐브 (2026-11-27 사용자 확정): 원형 게이지와 같은 폭, 코랄색 물, 흰 글자 */
-.cube { position: relative; width: var(--d); height: calc(var(--d) * 1.044); flex: none; --wl: #FFB49E; --wm: #FF7E62; --wd: #E0533C; }
+.cube { position: relative; width: var(--d); height: calc(var(--d) * 1.044); flex: none; --wl: #BBA3B8; --wm: #94657F; --wd: #8A3A5A; }   /* 좌우 구슬 게이지와 같은 어두운 장밋빛 (2026-11-30) */
 .cube-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .cube .cb-d, :root[data-ui="dark"] .cube .cb-l { display: none; }
 :root[data-ui="dark"] .cube .cb-d { display: inline; }
@@ -161,7 +161,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 .cube-txt { filter: drop-shadow(0 1px 2px rgba(19, 26, 43, .45)); }
 .cube-txt .cv { font-weight: 800; font-size: 26.4px; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
 .cube-txt .cl { font-weight: 800; font-size: 13.2px; opacity: .9; }
-.cube-txt .cu { font-size: 12px; font-weight: 700; }
+.cube-txt .cu { font-size: 13px; font-weight: 700; opacity: .9; }
 .tri .w1, .tri .wl { animation: wave 7s linear infinite; }
 .tri.k-acc { --wl: #6E80D4; --wm: #2C46BE; --wd: #17289A; }
 .tri.k-lat { --wl: #BBA3B8; --wm: #94657F; --wd: #8A3A5A; }
@@ -436,6 +436,8 @@ canvas.chart { display: block; width: 100%; height: 150px; touch-action: pan-y; 
 .round-btn.del { color: #fff; background: var(--danger); border-color: transparent; }
 /* 보이지 않는 쪽·시트 아래의 물결은 멈춘다 (오래 켜 둘 때 그래픽 부담을 줄임) */
 .page:not(.cur) .sphere .w1, .page:not(.cur) .sphere .wl, body.sheet-open #pHome .sphere .w1, body.sheet-open #pHome .sphere .wl { animation-play-state: paused; }
+.m6 > .m6-card:last-child:nth-child(3n+1) { grid-column: 1 / -1; min-height: 0; }
+:root.wide .m6 > .m6-card:last-child:nth-child(3n+1), :root.ui-fold .m6 > .m6-card:last-child:nth-child(3n+1) { grid-column: auto; min-height: 150px; }
 .m6-card { padding: 11px 10px 10px; border-radius: 14px; display: flex; flex-direction: column; min-height: 104px; }
 .m6-card .l { font-size: 12px; font-weight: 800; color: var(--ink-2); }
 .m6-card .v { font-size: 20px; font-weight: 800; letter-spacing: -.5px; margin-top: 6px; font-variant-numeric: tabular-nums; line-height: 1.1; }
@@ -676,7 +678,7 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.wide .d-row .lbl { font-size: 34px; margin-bottom: 8px; }
 :root.wide .d-row .ev b { font-size: 21px; }
 :root.wide .d-row .ev p { font-size: 14.5px; }
-:root.wide .m6 { grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 10px; }
+:root.wide .m6 { grid-template-columns: repeat(var(--n, 9), minmax(0, 1fr)); gap: 10px; }
 :root.wide .m6-card { min-height: 150px; padding: 14px 12px 12px; }
 :root.wide .m6-card .l { font-size: 13.5px; }
 :root.wide .m6-card .v { font-size: 26px; }

@@ -60,3 +60,4 @@
 - 0.14.0 (미배포, 확인 대기): 흔들림 평가 3축(상하 Wk·앞뒤/좌우 Wd, ISO 8041 가중) 인접 p-p A95(texture().pp95/ppMax), 기준 10·15·20·25 gal(경사형 2배), EVAL_VER 38. 일반 기록도 lon 있으면 m.vibF.
   흔들림 게이지 → CubeGauge(app.js, assets/glass-cube(-dark).webp, 코랄 물, 흰 글자 윗면 상하·왼쪽 면 앞뒤·오른쪽 면 좌우). 기록 상세·측정 중·경사형·영상(render.js cubeGauge) 적용, 기록 목록 미리보기는 그대로.
   기록 상세: 게이지 제목 200%, 회색 작은 글 삭제, '~고' 뒤 줄바꿈(brk). 영상은 큐브 관련만.
+- 0.14.3 (미배포, 확인 대기, CACHE v95): 큐브 물 찰랑임(CUBE.water(h,t,k), 세기 .075·수위 변화 여운 최대 .06, CubeTick 33ms, 성능 중·저사양은 정지, 영상도 t 사용), 물 색 = 좌우 구슬 장밋빛(#BBA3B8/#94657F/#8A3A5A; index.html .cube, render.js), 'gal' 은 좌우 숫자 오른쪽 아래, 측정 중 흔들림 게이지 갱신 LIVE_MS.lat=1000/8, 자세히 모드에 일반 기록 앞뒤 흔들림 카드·그래프(SERIES vibF, m.vibF 있을 때만; 카드 10장이면 .m6 --n, 세로 마지막 1장은 전체 폭).
