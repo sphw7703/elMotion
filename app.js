@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.14.3";
+const APP_VERSION = "0.14.4";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, cube: 30 };   // cube: 흔들림 큐브 물 높이 (가중 p-p, 25 gal 넘으면 매우 나쁨)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, cube: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -242,41 +242,69 @@ const CUBE = {
   OUT: "99.6,9.9 185,46.9 185,145 99.6,189.8 14.8,144.5 14.8,45.9",   // 큐브 윤곽 (반사광을 안쪽으로 자름)
   lerp: (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
   pts: a => a.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" "),
-  /** 물 모양: [몸통(앞 두 면 + 수면 뒤쪽), 수면] */
-  /** 물 모양: [몸통(앞 두 면 + 수면 뒤쪽), 수면]. t(초)를 주면 수면이 찰랑거린다: 수면 평면이 좌우·앞뒤로 천천히 기울어졌다 돌아온다. k: 출렁임 세기(기본 .09 + 수위가 바뀔 때의 여운) */
-  water(h, t, k) {
-    const P = this.P, C = [99.8, 99.8], q = p => [C[0] + (p[0] - C[0]) * .9, C[1] + (p[1] - C[1]) * .9];
-    let hL = h, hR = h, hF = h, hT = h;
-    if (t != null && h > 0) {
-      const A = (k == null ? .075 : k), ax = A * (Math.sin(t * 2.6) + .35 * Math.sin(t * 5.1 + .7)), ay = A * .8 * (Math.sin(t * 2.0 + 1.1) + .35 * Math.sin(t * 4.3)), cl = v => Math.max(0, Math.min(1, v));
-      hL = cl(h + ax + .35 * ay); hR = cl(h - ax + .35 * ay); hF = cl(h - ay - .35 * ax); hT = cl(h + ay - .35 * ax);
+  /** 물 모양 (2026-11-30 시안): 수면은 잔물결이 앞→왼쪽(방향 화살표)으로 일렁이는 높이장이다.
+      t(초)가 없으면 잔잔한 평면. m: 출렁임 배율(기본 1, 수위가 바뀌면 잠깐 커진다)
+      돌려주는 값: body(물 몸통 다각형), strips(수면 띠: p 네 꼭짓점·n -1~1 물결 높이), rim(수면 둘레선) — 모두 [x,y] 배열 */
+  /** 'gal' 글자 끝이 닿을 수 있는 가장 오른쪽(오른쪽 면 글자 좌표): 물 오른쪽 벽(176.5)에서 2.5 안쪽 → (176.5-2.5-142.4)/.922 */
+  GAL_END: 34.1,
+  /** 수면 띠 개수: 성능 모드에 맞춰 저사양 24 · 중사양 48 · 고사양(끔) 96 (2026-11-30) */
+  strips() { const l = lowSpec.level(); return l === "1" ? 24 : l === "2" ? 48 : 96; },
+  surf(h, t, m, n) {
+    const P = this.P, C = [99.8, 99.8], q = p => [C[0] + (p[0] - C[0]) * .9, C[1] + (p[1] - C[1]) * .9], N = n || this.strips();
+    const LB = q(P.LB), B = q(P.B), RB = q(P.RB), BK = q(P.BK), L = q(P.L), F = q(P.F), R = q(P.R), T = q(P.T);
+    const wF = this.lerp(B, F, h), wR = this.lerp(RB, R, h), wL = this.lerp(LB, L, h), wT = this.lerp(BK, T, h), H = LB[1] - L[1], cl = v => Math.max(0, Math.min(1, v));
+    const w = m == null ? 1 : m, on = t != null && h > 0, TA = .035 * w, AR = .028 * w;
+    // 천천히 기우는 평면 + 앞→왼쪽으로 나아가는 잔물결(b 가 커지는 쪽). 둘 다 [-1,1] 정도의 높이(전체 높이 대비 비율)
+    const ax = on ? Math.sin(t * 2.6) + .35 * Math.sin(t * 5.1 + .7) : 0, ay = on ? .8 * (Math.sin(t * 2.0 + 1.1) + .35 * Math.sin(t * 4.3)) : 0;
+    const cF = -ay - .35 * ax, cR = -ax + .35 * ay, cL = ax + .35 * ay, cT = ay - .35 * ax, TAU = Math.PI * 2;
+    const rip = (a, b) => (on ? Math.sin(TAU * (b - .55 * t)) : 0);   // 마루 하나·골 하나인 물결 하나 (2026-11-30)
+    const tilt = (a, b) => TA * ((1 - a) * (1 - b) * cF + a * (1 - b) * cR + (1 - a) * b * cL + a * b * cT);
+    const pt = (a, b) => {
+      const x = (1 - a) * (1 - b) * wF[0] + a * (1 - b) * wR[0] + (1 - a) * b * wL[0] + a * b * wT[0], y = (1 - a) * (1 - b) * wF[1] + a * (1 - b) * wR[1] + (1 - a) * b * wL[1] + a * b * wT[1];
+      return [x, y - (cl(h + tilt(a, b) + AR * rip(a, b)) - h) * H * (on ? 1 : 0)];
+    };
+    const col0 = [], col1 = [], rn = [];
+    for (let i = 0; i <= N; i++) { const b = i / N; col0.push(pt(0, b)); col1.push(pt(1, b)); rn.push(rip(.5, b)); }
+    const strips = [];
+    for (let i = 0; i < N; i++) {
+      const b0 = i / N, b1 = Math.min(1, (i + 1.12) / N);   // 다음 띠와 살짝 겹쳐 이음매 선이 안 보이게
+      strips.push({ p: [pt(0, b0), pt(1, b0), pt(1, b1), pt(0, b1)], n: on ? Math.max(-1, Math.min(1, (rn[i] + rn[i + 1]) / 2)) : 0 });
     }
-    const LB = q(P.LB), B = q(P.B), RB = q(P.RB), BK = q(P.BK), wL = this.lerp(LB, q(P.L), hL), wF = this.lerp(B, q(P.F), hF), wR = this.lerp(RB, q(P.R), hR), wT = this.lerp(BK, q(P.T), hT);
-    return [this.pts([LB, B, RB, wR, wT, wL]), this.pts([wL, wF, wR, wT])];
+    const side = []; for (let k = 0; k <= 8; k++) side.push(pt(k / 8, 0));   // 앞 오른쪽 변(앞 꼭짓점 → 오른쪽 꼭짓점)
+    const back = []; for (let k = 8; k >= 0; k--) back.push(pt(k / 8, 1));   // 뒤 왼쪽 변(오른쪽 → 왼쪽)
+    const rim = side.concat(col1.slice(1), back.slice(1), col0.slice().reverse().slice(1));   // 수면 둘레 한 바퀴
+    const body = [LB, B, RB].concat(col1, back);   // 몸통: 바닥 + 뒤쪽 수면 둘레 (수면 띠가 그 위를 덮는다)
+    return { body, strips, rim };
   },
+  /** 물결 높이 n(-1 골 ~ 1 마루) → 수면 색: 마루는 밝게, 골은 어둡게 */
+  tone(n) {
+    const lo = [126, 80, 108], mid = [172, 128, 156], hi = [232, 202, 222], a = n < 0 ? lo : mid, b = n < 0 ? mid : hi, k = n < 0 ? n + 1 : n;
+    return a.map((v, i) => Math.round(v + (b[i] - v) * k));
+  },
+  str: a => a.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" "),
 };
 let CUB = 0;
-/** 큐브 물 출렁임: 화면에 있는 큐브를 한 번에 약 30프레임으로 다시 그린다 (성능 모드 중·저사양은 멈춤) */
+/** 큐브 물 출렁임: 화면에 있는 큐브를 한 번에 약 30프레임으로 다시 그린다 (성능 모드 저사양만 멈춤) */
 const CubeTick = {
   set: new Set(), raf: 0, last: 0,
   add(c) { this.set.add(c); if (!this.raf) this.raf = requestAnimationFrame(n => this.run(n)); },
   run(now) {
     this.raf = 0;
-    if (now - this.last >= 33) { this.last = now; if (!lowSpec.on()) for (const c of this.set) { if (!c.el.isConnected) this.set.delete(c); else c.draw(c.h); } }
+    if (now - this.last >= 33) { this.last = now; if (!lowSpec.none()) for (const c of this.set) { if (!c.el.isConnected) this.set.delete(c); else c.draw(c.h); } }
     if (this.set.size) this.raf = requestAnimationFrame(n => this.run(n));
   },
 };
 class CubeGauge {
   static svg(id, h, vals) {
-    const [body, top] = CUBE.water(h), v = vals || {};
-    const face = (c, sy, lab, key, unit) => `<g transform="matrix(${sy == null ? "1,0,0,.62" : `0.922,${sy},0,1`},${c[0]},${c[1]})"><text class="cl" x="0" y="-18" text-anchor="middle">${lab}</text><text class="cv" x="0" y="10" text-anchor="middle"><tspan data-k="${key}">${esc(v[key] || "—")}</tspan></text>${unit ? `<text class="cu" x="26" y="30" text-anchor="end">gal</text>` : ""}</g>`;   // gal 은 좌우 숫자 오른쪽 아래에 (2026-11-30)
+    const S = CUBE.surf(h), v = vals || {};
+    const face = (c, sy, lab, key, unit) => `<g transform="matrix(${sy == null ? "1,0,0,.62" : `0.922,${sy},0,1`},${c[0]},${c[1]})"><text class="cl" x="0" y="-18" text-anchor="middle">${lab}</text><text class="cv" x="0" y="10" text-anchor="middle"><tspan data-k="${key}">${esc(v[key] || "—")}</tspan></text>${unit ? `<text class="cu" x="${CUBE.GAL_END}" y="30">gal</text>` : ""}</g>`;   // gal 은 좌우 숫자 오른쪽 아래에 (2026-11-30)
     const img = c => `<image class="${c}" href="assets/glass-cube${c.includes("cb-d") ? "-dark" : ""}.webp" x="0" y="0" width="200" height="200"/>`;
     return `<svg viewBox="10 6 180 188" class="cube-svg" aria-hidden="true"><defs>
       <linearGradient id="cw${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--wl)"/><stop offset=".6" style="stop-color:var(--wm)"/><stop offset="1" style="stop-color:var(--wd)"/></linearGradient>
       <clipPath id="cc${id}"><polygon points="${CUBE.OUT}"/></clipPath>
       <radialGradient id="ch${id}" gradientUnits="userSpaceOnUse" cx="38" cy="48" r="78"><stop offset="0" stop-color="#fff" stop-opacity=".62"/><stop offset=".5" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
       ${img("cb-l")}${img("cb-d")}
-      <polygon class="cw-b" points="${body}" fill="url(#cw${id})"/><polygon class="cw-t" points="${top}"/>
+      <polygon class="cw-b" points="${CUBE.str(S.body)}" fill="url(#cw${id})"/><g class="cw-s">${S.strips.map(x => `<polygon points="${CUBE.str(x.p)}" fill="rgb(${CUBE.tone(x.n)})"/>`).join("")}</g><polyline class="cw-r" points="${CUBE.str(S.rim)}" fill="none"/>
       ${img("cb-l cb-top")}${img("cb-d cb-top")}
       <g class="cb-hl" clip-path="url(#cc${id})"><rect x="0" y="0" width="200" height="200" fill="url(#ch${id})"/>
 </g>
@@ -285,12 +313,17 @@ class CubeGauge {
   constructor(size) {
     this.el = document.createElement("div"); this.el.className = "cube"; this.el.style.cssText = `--d:${size}px`;
     this.el.innerHTML = CubeGauge.svg(++CUB, 0);
-    this.b = this.el.querySelector(".cw-b"); this.t = this.el.querySelector(".cw-t");
+    this.b = this.el.querySelector(".cw-b"); this.sp = [...this.el.querySelectorAll(".cw-s polygon")]; this.r = this.el.querySelector(".cw-r");
     this.gal = this.el.querySelector(".cu"); this.tx = {}; this.el.querySelectorAll("tspan[data-k]").forEach(e => { this.tx[e.dataset.k] = e; });
     this.h = 0; this.target = 0; this.raf = 0; this.dur = 900; this.kick = 0; this.kt = 0;
     this.draw(0); CubeTick.add(this);
   }
-  draw(h) { const now = performance.now(), [b, t] = CUBE.water(h, lowSpec.on() ? null : now / 1000, .075 + this.kick * Math.exp(-(now - this.kt) / 1200)); this.b.setAttribute("points", b); this.t.setAttribute("points", t); }
+  draw(h) {
+    const now = performance.now(), S = CUBE.surf(h, lowSpec.none() ? null : now / 1000, 1 + this.kick / .075 * Math.exp(-(now - this.kt) / 1200));
+    if (this.sp.length !== S.strips.length) { const g = this.el.querySelector(".cw-s"); g.innerHTML = S.strips.map(() => "<polygon/>").join(""); this.sp = [...g.children]; }   // 성능 모드를 바꾸면 띠 개수도 바뀐다
+    this.b.setAttribute("points", CUBE.str(S.body)); this.r.setAttribute("points", CUBE.str(S.rim));
+    S.strips.forEach((x, i) => { const e = this.sp[i]; e.setAttribute("points", CUBE.str(x.p)); e.setAttribute("fill", `rgb(${CUBE.tone(x.n)})`); });
+  }
   /** 0~1: 바닥에서 윗면까지. 원형 게이지처럼 부드럽게 오르내린다 */
   level(v) {
     v = clamp(v, 0, 1); const shown = v <= 0 ? 0 : Math.max(v, 0.045);
@@ -304,7 +337,7 @@ class CubeGauge {
   }
   /** 상하 · 앞뒤 · 좌우 (gal 숫자 글자) */
   vals(ud, fb, lr) {
-    for (const [k, x] of [["ud", ud], ["fb", fb], ["lr", lr]]) if (x != null && this.tx[k].textContent !== x) { this.tx[k].textContent = x; if (k === "lr" && this.gal) { try { this.gal.setAttribute("x", (this.tx.lr.getComputedTextLength() / 2).toFixed(1)); } catch (e) { /* 숨은 상태 */ } } }
+    for (const [k, x] of [["ud", ud], ["fb", fb], ["lr", lr]]) if (x != null && this.tx[k].textContent !== x) { this.tx[k].textContent = x; if (k === "lr" && this.gal) { try { this.gal.setAttribute("x", Math.min(this.tx.lr.getComputedTextLength() / 2 + (this.gal.getComputedTextLength() || 20) / 2, CUBE.GAL_END).toFixed(1)); } catch (e) { /* 숨은 상태 */ } } }
     return this;
   }
   quick(on) { this.el.classList.toggle("quick", on); return this; }

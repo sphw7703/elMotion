@@ -201,11 +201,12 @@ const videoMaker = (() => {
     const img = P.cubeGlass, flt = P.dark ? "brightness(1.35) contrast(1.05)" : "brightness(1.12) saturate(.75)";
     if (img) { g.filter = flt; g.drawImage(img, 0, 0, 200, 200); g.filter = "none"; }
     if (level > 0) {
-      const W = CUBE.water(Math.max(level, .045), ts).map(s => s.split(" ").map(p => p.split(",").map(Number)));
+      const S = CUBE.surf(Math.max(level, .045), ts, 1, 96);   // 영상은 성능 모드와 상관없이 가장 매끈하게(96띠)
       const poly = a => { g.beginPath(); a.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); };
       const lg = g.createLinearGradient(0, 0, 0, 200); lg.addColorStop(0, "#BBA3B8"); lg.addColorStop(.6, "#94657F"); lg.addColorStop(1, "#8A3A5A");
-      g.globalAlpha = a0 * .85; poly(W[0]); g.fillStyle = lg; g.fill();
-      g.globalAlpha = a0 * .6; poly(W[1]); g.fillStyle = "#BBA3B8"; g.fill(); g.globalAlpha = a0;
+      g.globalAlpha = a0 * .85; poly(S.body); g.fillStyle = lg; g.fill(); g.globalAlpha = a0;
+      for (const x of S.strips) { poly(x.p); g.fillStyle = `rgb(${CUBE.tone(x.n)})`; g.fill(); }
+      poly(S.rim); g.strokeStyle = "rgba(255,255,255,.5)"; g.lineWidth = 1.1; g.lineJoin = "round"; g.stroke();
     }
     if (img) { g.save(); g.filter = flt; g.globalCompositeOperation = "screen"; g.globalAlpha = a0 * (P.dark ? .3 : .4); g.drawImage(img, 0, 0, 200, 200); g.restore(); }
     // 좌측 상단 반사광 (앱의 .cb-hl과 같은 모양)
@@ -221,7 +222,7 @@ const videoMaker = (() => {
       g.font = F(800, 13.2); g.globalAlpha = a0 * .9; g.fillText(lab, 0, -18); g.globalAlpha = a0;
       g.font = F(800, 26.4);
       g.fillText(val, 0, 10);
-      if (unit) { const hw = g.measureText(val).width / 2; g.font = F(700, 13); g.globalAlpha = a0 * .9; g.textAlign = "right"; g.fillText("gal", hw, 30); g.textAlign = "center"; g.globalAlpha = a0; }   // gal은 좌우 숫자 오른쪽 아래에
+      if (unit) { const hw = g.measureText(val).width / 2; g.font = F(700, 13); const gw = g.measureText("gal").width; g.globalAlpha = a0 * .9; g.textAlign = "right"; g.fillText("gal", Math.min(hw + gw / 2, CUBE.GAL_END), 30); g.textAlign = "center"; g.globalAlpha = a0; }   // gal은 좌우 숫자 오른쪽 아래에
       g.restore();
     };
     face([1, 0, 0, .62, 99.8, 40.3], "상하", vals[0]);
