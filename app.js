@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.14.7";
+const APP_VERSION = "0.15.8";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, cube: 30 };   // cube: 흔들림 큐브 물 높이 (가중 p-p, 25 gal 넘으면 매우 나쁨)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, cube: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -73,36 +73,48 @@ const prefs = {
   set(k, v) { try { localStorage.setItem("elmotion." + k, v); } catch (e) { /* 저장 불가 환경 */ } },
 };
 
-/** 성능 모드 (2026-11-27): 기록 상세의 효과를 줄여 프레임 드랍을 막는다. 설정에서 고른다 (기본 꺼짐)
-    "0" 끔 · "2" 중사양(그래프 늦게 그리기·유리 효과 끔, AI 회전은 유지) · "1" 저사양(중사양 + 모든 애니메이션 끔) */
+/** 성능 모드 (2026-12-01): 다섯 단계. 고르는 값 prefs perf = "1" 최소 · "2" 낮음 · "3" 보통 · "4" 높음 · "5" 극한
+    최소 = 평면 디자인(유리·반투명·흐림 없음) + 영향 작은 애니메이션만 · 낮음 = 모든 애니메이션 끔 · 보통 = 영향 작은 것만(버튼·화면 전환 등. 물 높이 변화는 바로 바뀜: 2026-12-01 실기기에서 높음과 차이가 작아 더 낮춤)
+    높음 = + 영향 중간(카드 등장·숫자 올라가기·유리 흐림) · 극한 = 전부(그래프 그리기·AI 테두리·물결·큐브 찰랑임). 영상 만들기는 어느 단계에도 영향받지 않는다.
+    보통·높음은 유리 게이지의 곱하기·화면 합성(mix-blend-mode)을 일반 합성으로 바꾼 '가벼운 유리'(glass-lite, 보통은 한 걸음 더: 물 마스크도 없앤 glass-bare): 합성이 움직일 때 GPU를 많이 써서 (2026-12-01 실기기 확인)
+    옛 값 lowspec "1"(저사양) → 낮음, "2"(중사양) → 보통, 그 밖에는 높음 */
 const lowSpec = {
-  level() { const v = prefs.get("lowspec", "0"); return v === "1" || v === "2" ? v : "0"; },
-  on() { return this.level() !== "0"; },
-  none() { return this.level() === "1"; },
-  apply() { const c = document.documentElement.classList; c.toggle("lowspec", this.on()); c.toggle("lowspec-none", this.none()); },
+  n() { const v = prefs.get("perf", ""); if (v === "1" || v === "2" || v === "3" || v === "4" || v === "5") return +v; const o = prefs.get("lowspec", "0"); return o === "1" ? 2 : o === "2" ? 3 : 4; },
+  flat() { return this.n() === 1; },
+  none() { return this.n() === 2; },
+  water() { return this.n() >= 3; },   // 물 높이가 부드럽게 오르내림: 보통·높음·극한 (최소·낮음은 찬 상태로 바로)
+  mid() { return this.n() >= 4; },
+  full() { return this.n() === 5; },
+  apply() { const c = document.documentElement.classList, n = this.n(); for (let i = 1; i <= 5; i++) c.toggle("perf" + i, i === n); c.toggle("flat", n === 1); c.toggle("glass-lite", n === 3 || n === 4); c.toggle("glass-bare", n === 3); c.toggle("lowspec", n < 4); c.toggle("lowspec-none", n === 2); try { CubeTick.kick(); } catch (e) { /* 처음 불릴 때는 아직 없음 */ } },
 };
 lowSpec.apply();
 
 /** 숫자 연출 (2026-11-30 사용자 요청): 기록 열람의 숫자들이 한꺼번에 움직인다.
-    고사양 = 0에서 쭈르륵 올라감(0.25초 뒤 시작, 1.2초) · 중사양 = 아래에서 위로 떠오르며 나타남 · 저사양 = 없음
-    list: [{ el: 글자가 든 요소, fx: 중사양에서 움직일 요소(기본 el), right: 오른쪽 맞춤, svg: SVG 글자 }]. 영상은 고사양 연출을 그대로 쓴다(render.js) */
+    높음·극한 = 0에서 쭈르륵 올라감(0.25초 뒤 시작, 1.2초) · 보통·낮음 = 없음
+    list: [{ el: 글자가 든 요소, right: 오른쪽 맞춤, svg: SVG 글자 }]. 영상은 이 연출을 그대로 쓴다(render.js) */
 const numFx = {
   DELAY: 250, DUR: 1200, id: 0,
   parse(t) { const m = /^(-?\d+(?:\.(\d+))?)(°?)$/.exec(String(t).trim()); return m ? { to: parseFloat(m[1]), dec: m[2] ? m[2].length : 0, suf: m[3] } : null; },
   play(list) {
-    const lv = lowSpec.level(), id = ++this.id; if (lv === "1" || !list.length) return;
-    if (lv === "2") { list.forEach(o => (o.fx || o.el).classList.add("nrise")); return; }
+    const id = ++this.id; if (!lowSpec.mid() || !list.length) return;
+    // 가볍게 (2026-12-01): ①읽기를 먼저 모두 하고 쓰기는 나중에 (번갈아 하면 매번 배치를 다시 계산) ②글자 노드 값만 바꿈 ③초당 25번, 글자가 안 바뀌면 건너뜀
     const T = [];
     for (const o of list) {
-      const txt = o.el.textContent, q = this.parse(txt); if (!q) continue;
-      if (!o.svg) { const w = o.el.getBoundingClientRect().width; if (w > 0) { o.el.style.minWidth = w + "px"; o.el.style.textAlign = o.right ? "right" : "left"; } }   // 자릿수가 바뀌어도 자리가 흔들리지 않게 끝 값의 폭으로 고정
-      T.push({ el: o.el, txt, ...q }); o.el.textContent = (0).toFixed(q.dec) + q.suf;
+      const txt = o.el.textContent, q = this.parse(txt), node = o.el.firstChild; if (!q || !node || node.nodeType !== 3) continue;
+      const r = o.el.getBoundingClientRect();
+      T.push({ o, node, w: o.svg ? 0 : r.width, txt, last: "", ...q });
     }
-    const t0 = performance.now() + this.DELAY;
+    for (const x of T) {
+      if (x.w > 0) { x.o.el.style.minWidth = x.w + "px"; x.o.el.style.textAlign = x.o.right ? "right" : "left"; }   // 자릿수가 바뀌어도 자리가 흔들리지 않게 끝 값의 폭으로 고정
+      x.last = (0).toFixed(x.dec) + x.suf; x.node.nodeValue = x.last;
+    }
+    const t0 = performance.now() + this.DELAY; let prev = 0;
     const step = now => {
       if (id !== this.id) return;
-      const k = clamp((now - t0) / this.DUR, 0, 1), e = 1 - Math.pow(1 - k, 3);
-      for (const x of T) if (x.el.isConnected) x.el.textContent = k >= 1 ? x.txt : (x.to * e).toFixed(x.dec) + x.suf;
+      const k = clamp((now - t0) / this.DUR, 0, 1);
+      if (k < 1 && now - prev < 40) { requestAnimationFrame(step); return; }
+      prev = now; const e = 1 - Math.pow(1 - k, 3);
+      for (const x of T) { const s = k >= 1 ? x.txt : (x.to * e).toFixed(x.dec) + x.suf; if (s !== x.last) { x.last = s; x.node.nodeValue = s; } }
       if (k < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -133,12 +145,9 @@ function confirmDlg(title, text, yes = "예", no = "아니요", warn = false) {
 
 /** 아이콘 등장: 0.1초 간격 */
 function stagger(root, max = 14) {
-  const els = [...root.querySelectorAll(".pop")];
-  els.forEach((el, i) => {
-    el.classList.remove("in"); void el.offsetWidth;
-    el.style.setProperty("--delay", `${Math.min(i, max) * 0.1}s`);
-    el.classList.add("in");
-  });
+  const els = [...root.querySelectorAll(".pop")]; if (!els.length) return;
+  els.forEach(el => el.classList.remove("in")); void root.offsetWidth;   // 배치 계산은 한 번만 (예전: 아이콘마다 한 번, 2026-12-01)
+  els.forEach((el, i) => { el.style.setProperty("--delay", `${Math.min(i, max) * 0.1}s`); el.classList.add("in"); });
 }
 
 /* ───────── 테마 ───────── */
@@ -148,14 +157,20 @@ const theme = {
   resolved() { const p = this.pref; return p === "system" ? (this.mq && this.mq.matches ? "dark" : "light") : p; },
   apply() {
     const r = this.resolved();
-    document.documentElement.dataset.ui = r;
+    document.documentElement.dataset.ui = r; cssVarC.clear();   // 바로 아래 다시 그리기가 새 색을 읽도록
     const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = r === "dark" ? "#0A0E1B" : "#E9EDF5";
     document.querySelectorAll("#themeOpts .theme-opt").forEach(b => b.classList.toggle("on", b.dataset.theme === this.pref));
     charts.redrawAll();
   },
   set(p) { prefs.set("theme", p); this.apply(); },
 };
-const cssVar = n => (window.__cssOverride && window.__cssOverride[n]) || getComputedStyle(document.documentElement).getPropertyValue(n).trim();   // 영상 만들기 때 다크 색을 빌려 씀
+// 색 변수는 한 번 읽어 두고 :root의 클래스·테마가 바뀔 때만 다시 읽는다 (2026-12-01 최적화: 실시간 그래프가 그릴 때마다 스타일을 다시 계산하던 것)
+const cssVarC = new Map();
+if (typeof MutationObserver !== "undefined") new MutationObserver(() => cssVarC.clear()).observe(document.documentElement, { attributes: true });
+const cssVar = n => {
+  if (window.__cssOverride && window.__cssOverride[n]) return window.__cssOverride[n];   // 영상 만들기 때 다크 색을 빌려 씀
+  let v = cssVarC.get(n); if (v == null) { v = getComputedStyle(document.documentElement).getPropertyValue(n).trim(); cssVarC.set(n, v); } return v;
+};
 
 /* ───────── 유리 구슬 + 물 ───────── */
 let SPH = 0;
@@ -172,12 +187,13 @@ class Sphere {
       <svg class="water-svg" viewBox="0 0 200 200" aria-hidden="true"><defs>
       <clipPath id="sc${id}"><ellipse cx="100" cy="99.6" rx="95.5" ry="92"/></clipPath>
       <radialGradient id="sg${id}" cx="30%" cy="34%" r="82%"><stop offset="0" style="stop-color:var(--wl)"/><stop offset=".55" style="stop-color:var(--wm)"/><stop offset="1" style="stop-color:var(--wd)"/></radialGradient>
+      <clipPath id="sk${id}"><path class="water" style="transform:translateY(191px)" d="${WAVE}"/></clipPath>
       <radialGradient id="sv${id}" cx="42%" cy="38%" r="62%"><stop offset=".58" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".4"/></radialGradient></defs>
       <g clip-path="url(#sc${id})">
-        <rect x="0" y="0" width="200" height="200" fill="url(#sg${id})" mask="url(#sm${id})"/>
+        <rect x="0" y="0" width="200" height="200" fill="url(#sg${id})" mask="url(#sm${id})" style="--wc:url(#sk${id})"/>
         <mask id="sm${id}"><rect width="200" height="200" fill="#000"/><g class="water" style="transform:translateY(191px)"><path class="w1" d="${WAVE}" fill="#fff"/></g></mask>
         <g class="water wsurf" style="transform:translateY(191px)"><path class="wl" d="${WAVE_LINE}" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.4"/></g>
-        <ellipse cx="100" cy="99.6" rx="95.5" ry="92" fill="url(#sv${id})"/>
+        <ellipse class="sv-e" cx="100" cy="99.6" rx="95.5" ry="92" fill="url(#sv${id})"/>
       </g></svg>
       <div class="glass-top"></div><div class="nums"></div>`;
     this.waters = [...this.el.querySelectorAll(".water")];
@@ -215,11 +231,13 @@ const deco = {
   watch(el) { if (this.io && el) this.io.observe(el); return el; },
   init() {
     let t = 0; const root = document.documentElement;
-    document.addEventListener("scroll", () => { if (!t) root.classList.add("scrolling"); clearTimeout(t); t = setTimeout(() => { t = 0; root.classList.remove("scrolling"); }, 180); }, { capture: true, passive: true });
+    document.addEventListener("scroll", () => { if (!lowSpec.full()) return; if (!t) root.classList.add("scrolling"); clearTimeout(t); t = setTimeout(() => { t = 0; root.classList.remove("scrolling"); }, 180); }, { capture: true, passive: true });
   },
 };
 deco.init();
 let TRI = 0;
+/** 유리 삼각형 사진(glass-tri-sil.webp)의 윤곽선. 보통 모드는 마스크 대신 이 모양으로 clip-path를 건다 */
+const TRI_SIL = "M17.2 16.2L17.2 16.5L16.2 17.5L15.2 19.5L15.2 20.9L14.8 21.2L14.8 157.3L14.5 157.6L14.5 175.4L14.8 175.8L14.8 177.8L15.2 178.1L15.5 179.8L16.5 181.1L16.5 181.5L18.5 183.5L18.9 183.5L20.2 184.5L22.2 184.8L22.6 185.2L41.7 185.2L42.1 185.5L42.7 185.2L43.7 185.2L44.1 185.5L177.4 185.5L177.8 185.2L180.5 184.8L182.5 183.8L184.2 182.5L185.5 180.1L185.5 178.8L185.8 178.1L185.5 177.8L185.5 176.4L184.5 174.4L183.1 173.1L183.1 172.7L153.6 143.2L153.2 143.2L152.2 142.2L152.2 141.8L147.5 137.1L147.2 137.1L145.9 135.8L145.9 135.4L145.5 135.4L136.1 126.0L135.8 126.0L99.5 89.8L99.5 89.4L88.4 78.3L88.4 78.0L26.9 16.5L26.6 16.5L25.6 15.5L23.6 14.5L20.2 14.5L19.9 14.8L19.2 14.8L18.5 15.5Z";
 class TriGauge {
   static path(r = 24) {
     const P = [[14, 14], [14, 186], [186, 186]];
@@ -236,10 +254,12 @@ class TriGauge {
     const G = c => `<image class="${c}" href="assets/glass-tri${c.endsWith("d") ? "-dark" : ""}.webp" x="14" y="14" width="172" height="172"/>`;
     return `<svg viewBox="0 0 200 200" class="tri-svg" aria-hidden="true"><defs>
       <radialGradient id="gw${id}" cx="25%" cy="70%" r="95%"><stop offset="0" style="stop-color:var(--wl)"/><stop offset=".55" style="stop-color:var(--wm)"/><stop offset="1" style="stop-color:var(--wd)"/></radialGradient>
+      <clipPath id="fc${id}"><path d="${d}"/></clipPath><clipPath id="fb${id}"><path d="${TRI_SIL}"/></clipPath>
+      <clipPath id="wk${id}"><path class="water" style="transform:translateY(200px)" d="${WAVE}"/></clipPath>
       <mask id="s${id}"><image href="assets/glass-tri-sil.webp" x="14" y="14" width="172" height="172"/></mask>
       <mask id="m${id}"><rect width="200" height="200" fill="#000"/><g class="water" style="transform:translateY(200px)"><path class="w1" d="${WAVE}" fill="#fff"/></g></mask></defs>
-      ${G("tg-l")}${G("tg-d")}
-      <g mask="url(#s${id})"><g class="tg-w"><rect width="200" height="200" fill="url(#gw${id})" mask="url(#m${id})"/></g>
+      ${G("tg-l")}${G("tg-d")}<path class="tg-flat" d="${d}"/>
+      <g class="tg-mk" mask="url(#s${id})" style="--fc:url(#fc${id});--fb:url(#fb${id})"><g class="tg-w"><rect width="200" height="200" fill="url(#gw${id})" mask="url(#m${id})" style="--wc:url(#wk${id})"/></g>
         <g class="water" style="transform:translateY(200px)"><path class="wl" d="${WAVE_LINE}" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1.4"/></g></g>
       ${G("tg-l tg-top")}${G("tg-d tg-top")}</svg>`;
   }
@@ -282,12 +302,18 @@ const CUBE = {
       돌려주는 값: body(물 몸통 다각형), strips(수면 띠: p 네 꼭짓점·n -1~1 물결 높이), rim(수면 둘레선) — 모두 [x,y] 배열 */
   /** 'gal' 글자 끝이 닿을 수 있는 가장 오른쪽(오른쪽 면 글자 좌표): 물 오른쪽 벽(176.5)에서 2.5 안쪽 → (176.5-2.5-142.4)/.922 */
   GAL_END: 34.1,
+  /** 평면(최소) 큐브의 윗면: 윗꼭짓점을 L+R−F 로 내려 평행사변형으로 (사용자 표시, 2026-12-01) */
+  /** 최소 모드(평면)의 단순 정육면체: 윗면·왼쪽·오른쪽 면을 한 색씩 (색은 CSS --fl-cf-*). 평소에는 숨김 (2026-12-01) */
+  flat() { const P = this.PF, f = (c, ...k) => `<polygon class="${c}" points="${this.pts(k.map(x => P[x]))}"/>`; return `<g class="cb-flat">${f("cf-t", "T", "R", "F", "L")}${f("cf-l", "L", "F", "B", "LB")}${f("cf-r", "F", "R", "RB", "B")}</g>`; },
+  /** 평면 큐브의 모서리 세 줄(앞 꼭짓점에서 왼쪽·오른쪽·아래): 물 위에 얹는다 */
+  edges() { const P = this.PF, l = k => `<line x1="${P.F[0]}" y1="${P.F[1]}" x2="${P[k][0]}" y2="${P[k][1]}"/>`; return `<g class="cb-edge">${l("L")}${l("R")}${l("B")}</g>`; },
   SLOW: 4,
-  /** 수면 띠 개수: 성능 모드에 맞춰 저사양 24 · 중사양 48 · 고사양(끔) 96 (2026-11-30) */
-  strips() { const l = lowSpec.level(); return l === "1" ? 24 : l === "2" ? 48 : 96; },
-  surf(h, t, m, n) {
+  /** 수면 띠 개수: 극한·높음 96 (높음은 물결 모양만 멈춘 채로). 그 밖에는 수면이 평평하므로 띠 1개(모양·색 같음, 그리기 수십 배 가벼움) (2026-12-01) */
+  strips() { return lowSpec.mid() ? 96 : 1; },
+  FROZEN: 3.4,   // 높음에서 멈춰 보여 줄 물결의 시각 (마루·골 색 차이와 살짝 기운 수면만 보이고 움직이지 않음)
+  surf(h, t, m, n, fl) {   // fl: 평면(최소) 큐브의 윗면 꼭짓점을 쓴다 (영상은 넘기지 않음)
     if (t != null) t /= CUBE.SLOW;   // 찰랑임 속도: 시간을 늦춰 4배 천천히 (2026-11-30)
-    const P = this.P, C = [99.8, 99.8], q = p => [C[0] + (p[0] - C[0]) * .9, C[1] + (p[1] - C[1]) * .9], N = n || this.strips();
+    const P = fl ? this.PF : this.P, C = fl ? [99.9, 105.9] : [99.8, 99.8], q = p => [C[0] + (p[0] - C[0]) * .9, C[1] + (p[1] - C[1]) * .9], N = n || this.strips();
     const LB = q(P.LB), B = q(P.B), RB = q(P.RB), BK = q(P.BK), L = q(P.L), F = q(P.F), R = q(P.R), T = q(P.T);
     const wF = this.lerp(B, F, h), wR = this.lerp(RB, R, h), wL = this.lerp(LB, L, h), wT = this.lerp(BK, T, h), H = LB[1] - L[1], cl = v => Math.max(0, Math.min(1, v));
     const w = m == null ? 1 : m, on = t != null && h > 0, TA = .035 * w, AR = .028 * w;
@@ -320,32 +346,41 @@ const CUBE = {
   },
   str: a => a.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" "),
 };
+/** 평면(최소) 큐브의 꼭짓점 (2026-12-01 사용자 표시): 윗꼭짓점을 L+R−F 로 내려 윗면을 평행사변형으로, 세로 모서리는 모두 같은 길이(119)로 아랫면도 윗면과 나란히 */
+CUBE.PF = (() => { const P = CUBE.P, T = [99.7, 22], d = 119; return { T, L: P.L, F: P.F, R: P.R, LB: [P.L[0], P.L[1] + d], B: [P.F[0], P.F[1] + d], RB: [P.R[0], P.R[1] + d], BK: [T[0], T[1] + d] }; })();
 let CUB = 0;
-/** 큐브 물 출렁임: 화면에 있는 큐브를 한 번에 약 30프레임으로 다시 그린다 (성능 모드 저사양만 멈춤) */
+/** 큐브 물 출렁임: 화면에 있는 큐브를 한 번에 약 20프레임으로 다시 그린다 (극한에서만 움직임: 그 밖에는 잔잔한 평면) */
 const CubeTick = {
   set: new Set(), raf: 0, last: 0,
-  add(c) { this.set.add(c); if (!this.raf) this.raf = requestAnimationFrame(n => this.run(n)); },
+  add(c) { this.set.add(c); this.kick(); },
+  kick() { if (!this.raf && this.set.size && lowSpec.full()) this.raf = requestAnimationFrame(n => this.run(n)); },   // 극한이 아니면 루프를 아예 돌리지 않는다 (2026-12-01)
   run(now) {
     this.raf = 0;
-    if (now - this.last >= 33) { this.last = now; if (!lowSpec.none()) for (const c of this.set) { if (!c.el.isConnected) this.set.delete(c); else c.draw(c.h); } }
+    if (!lowSpec.full()) return;
+    // 가만히 있어도 GPU가 치솟던 원인 (2026-12-01): 30프레임 → 20프레임, 화면 밖·스크롤 중·탭이 가려진 때는 그리지 않는다
+    if (now - this.last >= 50) {
+      this.last = now;
+      const idle = !lowSpec.full() || document.hidden || document.documentElement.classList.contains("scrolling");
+      for (const c of this.set) { if (!c.el.isConnected) this.set.delete(c); else if (!idle && !c.el.classList.contains("off")) c.draw(c.h); }
+    }
     if (this.set.size) this.raf = requestAnimationFrame(n => this.run(n));
   },
 };
 class CubeGauge {
   static svg(id, h, vals) {
-    const S = CUBE.surf(h), v = vals || {};
-    const face = (c, sy, lab, key, unit) => `<g transform="matrix(${sy == null ? "1,0,0,.62" : `0.922,${sy},0,1`},${c[0]},${c[1]})"><text class="cl" x="0" y="-18" text-anchor="middle">${lab}</text><text class="cv" x="0" y="10" text-anchor="middle"><tspan data-k="${key}">${esc(v[key] || "—")}</tspan></text>${unit ? `<text class="cu" x="${CUBE.GAL_END}" y="30">gal</text>` : ""}</g>`;   // gal 은 좌우 숫자 오른쪽 아래에 (2026-11-30)
+    const S = CUBE.surf(h, null, null, null, lowSpec.flat()), v = vals || {};
+    const face = (c, sy, lab, key, unit, cls) => `<g${cls ? ` class="${cls}"` : ""} transform="matrix(${sy == null ? "1,0,0,.62" : `0.922,${sy},0,1`},${c[0]},${c[1]})"><text class="cl" x="0" y="-18" text-anchor="middle">${lab}</text><text class="cv" x="0" y="10" text-anchor="middle"><tspan data-k="${key}">${esc(v[key] || "—")}</tspan></text>${unit ? `<text class="cu" x="${CUBE.GAL_END}" y="30">gal</text>` : ""}</g>`;   // gal 은 좌우 숫자 오른쪽 아래에 (2026-11-30)
     const img = c => `<image class="${c}" href="assets/glass-cube${c.includes("cb-d") ? "-dark" : ""}.webp" x="0" y="0" width="200" height="200"/>`;
     return `<svg viewBox="10 6 180 188" class="cube-svg" aria-hidden="true"><defs>
       <linearGradient id="cw${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--wl)"/><stop offset=".6" style="stop-color:var(--wm)"/><stop offset="1" style="stop-color:var(--wd)"/></linearGradient>
       <clipPath id="cc${id}"><polygon points="${CUBE.OUT}"/></clipPath>
       <radialGradient id="ch${id}" gradientUnits="userSpaceOnUse" cx="38" cy="48" r="78"><stop offset="0" stop-color="#fff" stop-opacity=".62"/><stop offset=".5" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
-      ${img("cb-l")}${img("cb-d")}
+      ${img("cb-l")}${img("cb-d")}${CUBE.flat()}
       <polygon class="cw-b" points="${CUBE.str(S.body)}" fill="url(#cw${id})"/><g class="cw-s">${S.strips.map(x => `<polygon points="${CUBE.str(x.p)}" fill="rgb(${CUBE.tone(x.n)})"/>`).join("")}</g><polyline class="cw-r" points="${CUBE.str(S.rim)}" fill="none"/>
-      ${img("cb-l cb-top")}${img("cb-d cb-top")}
+      ${CUBE.edges()}${img("cb-l cb-top")}${img("cb-d cb-top")}
       <g class="cb-hl" clip-path="url(#cc${id})"><rect x="0" y="0" width="200" height="200" fill="url(#ch${id})"/>
 </g>
-      <g class="cube-txt">${face([99.8, 40.3], null, "상하", "ud")}${face([57.3, 112.8], .388, "앞뒤", "fb")}${face([142.4, 113.1], -.388, "좌우", "lr", true)}</g></svg>`;
+      <g class="cube-txt">${face([99.8, 40.3], null, "상하", "ud", false, "ft")}${face([57.3, 112.8], .388, "앞뒤", "fb", false, "fl")}${face([142.4, 113.1], -.388, "좌우", "lr", true, "fr")}</g></svg>`;
   }
   constructor(size) {
     this.el = document.createElement("div"); this.el.className = "cube"; this.el.style.cssText = `--d:${size}px`;
@@ -353,10 +388,10 @@ class CubeGauge {
     this.b = this.el.querySelector(".cw-b"); this.sp = [...this.el.querySelectorAll(".cw-s polygon")]; this.r = this.el.querySelector(".cw-r");
     this.gal = this.el.querySelector(".cu"); this.tx = {}; this.el.querySelectorAll("tspan[data-k]").forEach(e => { this.tx[e.dataset.k] = e; });
     this.h = 0; this.target = 0; this.raf = 0; this.dur = 900; this.kick = 0; this.kt = 0;
-    this.draw(0); CubeTick.add(this);
+    this.draw(0); deco.watch(this.el); CubeTick.add(this);
   }
   draw(h) {
-    const now = performance.now(), S = CUBE.surf(h, lowSpec.none() ? null : now / 1000, 1 + this.kick / .075 * Math.exp(-(now - this.kt) / 1200));
+    const now = performance.now(), S = CUBE.surf(h, lowSpec.full() ? now / 1000 : lowSpec.mid() ? CUBE.FROZEN : null, 1 + this.kick / .075 * Math.exp(-(now - this.kt) / 1200), null, lowSpec.flat());
     if (this.sp.length !== S.strips.length) { const g = this.el.querySelector(".cw-s"); g.innerHTML = S.strips.map(() => "<polygon/>").join(""); this.sp = [...g.children]; }   // 성능 모드를 바꾸면 띠 개수도 바뀐다
     this.b.setAttribute("points", CUBE.str(S.body)); this.r.setAttribute("points", CUBE.str(S.rim));
     S.strips.forEach((x, i) => { const e = this.sp[i]; e.setAttribute("points", CUBE.str(x.p)); e.setAttribute("fill", `rgb(${CUBE.tone(x.n)})`); });
@@ -367,7 +402,7 @@ class CubeGauge {
     if (Math.abs(shown - this.target) < 0.002) return this;
     this.kick = Math.min(.06, Math.abs(shown - this.target) * .175); this.kt = performance.now();   // 수위가 바뀌면 출렁임이 커졌다 잦아든다
     this.target = shown; cancelAnimationFrame(this.raf);
-    if (lowSpec.none()) { this.h = shown; this.draw(shown); return this; }
+    if (!lowSpec.water()) { this.h = shown; this.draw(shown); return this; }
     const from = this.h, t0 = performance.now(), D = this.el.classList.contains("quick") ? 350 : this.dur;
     const step = now => { const k = clamp((now - t0) / D, 0, 1), e = 1 - Math.pow(1 - k, 3); this.h = from + (shown - from) * e; this.draw(this.h); if (k < 1) this.raf = requestAnimationFrame(step); };
     this.raf = requestAnimationFrame(step); return this;
@@ -393,7 +428,7 @@ const brk = t => String(t).replace(/고 /, "고\n");
 /** 기록 목록용 작은 삼각형 게이지: 물 높이는 고정 (2026-11-26) */
 function triMini(kind, v, inner) {
   const id = "tm" + ++TRI, lv = clamp(v, 0, 1), y = 186 - (lv <= 0 ? -0.05 : Math.max(lv, 0.045)) * 172 - 6;
-  return `<div class="mini-tri tri k-${kind}" style="--d:70px">${TriGauge.svg(id, TriGauge.path()).replace(/translateY\(200px\)/g, `translateY(${y.toFixed(1)}px)`)}${inner}</div>`;
+  return `<div class="mini-tri tri k-${kind}" style="--d:56px">${TriGauge.svg(id, TriGauge.path()).replace(/translateY\(200px\)/g, `translateY(${y.toFixed(1)}px)`)}${inner}</div>`;
 }
 
 const charts = {
@@ -740,7 +775,11 @@ const ctl = {
   state: "idle",          // idle | wait(수동: 안정 기다림) | measure
   phase: "run",           // measure 안에서: run | pause(일시정지) | calib(재개 전 0.5초 보정)
   sensorOk: null, needPermission: false, gotEvent: false, demo: null,
-  progress: 0, needDisturb: false, dirty: true, wake: null,
+  progress: 0, needDisturb: false, wake: null,
+  // 화면 갱신은 바뀐 게 있을 때만 (2026-12-01 최적화): 예전에는 어느 화면에서든 매 프레임 루프가 돌아 폰이 쉬지 못했다
+  _dirty: true, _raf: 0,
+  get dirty() { return this._dirty; },
+  set dirty(v) { this._dirty = v; if (v && !this._raf) this._raf = requestAnimationFrame(() => { this._raf = 0; home.tick(); }); },
   get mode() { return prefs.get("mode", "auto"); },
   init() {
     this.stab = new Core.StabilityDetector(FS);
@@ -819,7 +858,7 @@ const ctl = {
     this.abn = this.mode === "auto" ? new Core.AbnormalDetector(cal, FS) : null;
     this.an = new Core.RideAnalyzer(FS);
     this.vert = []; this.lat = []; this.lon = [];
-    this.live = { acc: [], jerk: [], vibV: [], vibL: [], speed: [] };
+    this.live = { acc: [], jerk: [], vibV: [], vibF: [], vibL: [], speed: [] };   // vibF: 앞뒤 흔들림 (둘째 수평축이 없으면 NaN)
     this.o = null; this.startedAt = Date.now();
     this.inclReset(true);
     this.lockScreen();
@@ -840,7 +879,7 @@ const ctl = {
     }
     if (this.incl && this.idet.u) { const b = this.idet.b, u = this.idet.u; this.of = this.cF.push((l - b[1]) * u[0] + (h - b[2]) * u[1]); this.ol = this.cL.push(-(l - b[1]) * u[1] + (h - b[2]) * u[0]); }
     const L = this.live;
-    L.acc.push(o.acc); L.jerk.push(o.jerk); L.vibV.push(o.vibV); L.vibL.push(o.vibL); L.speed.push(o.speed);
+    L.acc.push(o.acc); L.jerk.push(o.jerk); L.vibV.push(o.vibV); L.vibF.push(o.vibF); L.vibL.push(o.vibL); L.speed.push(o.speed);
     if (L.acc.length > LIVE_WIN * 2) for (const k in L) L[k].splice(0, LIVE_WIN);
     this.o = o;
     if (this.vert.length % 4 === 0) this.dirty = true;
@@ -863,7 +902,7 @@ const ctl = {
   reset() {
     if (this.state !== "measure" || this.phase !== "run") return;
     this.vert = []; this.lat = []; this.lon = []; this.segs = [0]; this.distOff = 0; this.inclReset(true);
-    this.live = { acc: [], jerk: [], vibV: [], vibL: [], speed: [] };
+    this.live = { acc: [], jerk: [], vibV: [], vibF: [], vibL: [], speed: [] };   // vibF: 앞뒤 흔들림 (둘째 수평축이 없으면 NaN)
     this.o = null; this.startedAt = Date.now();
     this.phase = "calib"; this.rb = []; this.recalP = 0;     // 재개와 같은 0.5초 보정 → 새 분석기로 시작
     try { navigator.vibrate && navigator.vibrate(30); } catch (e) { /* 무시 */ }
@@ -1011,7 +1050,7 @@ const home = {
           <div class="stat glass"><div class="l">저크</div><div class="v" id="lvJ">0.00<small>m/s³</small></div></div>
           <div class="stat glass"><div class="l">상하 흔들림</div><div class="v" id="lvV">0.0<small>gal</small></div></div>
           <div class="stat glass"><div class="l">주행 거리</div><div class="v" id="lvD">0.0<small>m</small></div></div></div>`;
-      const cc = (s, i) => `<div class="chart-card glass fade-in"${lowSpec.on() ? "" : ` style="animation-delay:${0.1 + i * 0.08}s"`}><div class="h"><b>${s.title}</b><span>${s.unit}</span><em id="lv-${s.key}"></em></div><canvas class="chart" id="lc-${s.key}"></canvas></div>`;
+      const cc = (s, i) => `<div class="chart-card glass fade-in"${lowSpec.mid() ? ` style="animation-delay:${0.1 + i * 0.08}s"` : ""}><div class="h"><b>${s.title}</b><span>${s.unit}</span><em id="lv-${s.key}"></em></div><canvas class="chart" id="lc-${s.key}"></canvas></div>`;
       if (isFlip()) {
         // 플립 커버: 지표 한 쪽 + 그래프 한 쪽에 하나씩, 가로로 넘겨 본다
         const pg = SERIES.map((s, i) => `<section class="fl-pg">${cc(s, i)}</section>`);
@@ -1047,25 +1086,27 @@ const home = {
     const dy = Math.round(innerHeight / 2 - (r.top - pt + r.height / 2 - prev));
     if (dy !== prev) { this.capDy = dy; w.style.transform = `translateY(${dy}px)`; }
   },
-  updateSingle() {
+  updateSingle(tick) {   // tick: 센서 갱신에서 부름 → 글자가 그대로면 위치 다시 재지 않음 (2026-12-01)
     if (!this.big) return;
     const cap = $("#cap"), sub = $("#capSub"), btns = $("#capBtns");
     const settling = ctl.progress > 0.04;
     if (this.lift && this.liftOpen) this.lift.style.setProperty("--o", (1 - clamp(ctl.progress, 0, 1)).toFixed(3));
-    cap.textContent = settling ? "이제 측정을 시작할게요" : "측정 대기 중이에요";
+    const capT = settling ? "이제 측정을 시작할게요" : "측정 대기 중이에요", same = cap.textContent === capT;
+    if (!same) cap.textContent = capT;
     let subT = "", bt = "";
     if (ctl.sensorOk === false && !ctl.demo) { subT = "이 화면에서는 휴대폰 동작 센서를 쓸 수 없어요."; bt = `<button class="pill-btn" id="bDemo">${ICON.play}데모로 보기</button>`; }
     else if (ctl.mode === "manual" && ctl.state === "idle") { bt = `<button class="pill-btn primary" id="bStart">${ICON.play}측정 시작</button>`; }
     else if (ctl.mode === "manual" && ctl.state === "wait" && !settling) subT = "휴대폰이 1초 동안 안정되면 측정을 시작해요.";
     else if (ctl.needDisturb && ctl.mode === "auto") subT = "휴대폰을 다시 내려놓으면 새 측정을 시작해요.";
     if (this.detail && !subT) subT = "측정이 시작되면 그래프로 자세히 보여 드려요.";
-    if (sub.textContent !== subT) sub.textContent = subT;
-    if (btns.dataset.k !== bt) {
+    let ch = !same;
+    if (sub.textContent !== subT) { sub.textContent = subT; ch = true; }
+    if (btns.dataset.k !== bt) { ch = true;
       btns.dataset.k = bt; btns.innerHTML = bt;
       const bd = $("#bDemo"); if (bd) bd.onclick = () => ctl.startDemo();
       const bs = $("#bStart"); if (bs) bs.onclick = () => { if (ctl.sensorOk === false && !ctl.demo) return; ctl.state = "wait"; ctl.stab.reset(); home.render(); };
     }
-    this.centerCaption();
+    if (ch || !tick) this.centerCaption();
   },
   renderActions() {
     const measuring = ctl.state === "measure", ph = measuring ? ctl.phase : "";
@@ -1118,10 +1159,10 @@ const home = {
   },
   tick() {
     if (!ctl.dirty) return; ctl.dirty = false;
-    if (ctl.state !== "measure") { if (this.big) this.updateSingle(); return; }
+    if (ctl.state !== "measure") { if (this.big) this.updateSingle(true); return; }
     const o = ctl.o, sec = ctl.vert.length / FS;
     const lbl = ctl.phase === "pause" ? "일시정지" : ctl.phase === "calib" ? "보정 중" : "측정 중";
-    $("#liveTime").textContent = `${lbl} ${Math.floor(sec / 60)}:${p2(Math.floor(sec % 60))}`;
+    const lt = $("#liveTime"), ltT = `${lbl} ${Math.floor(sec / 60)}:${p2(Math.floor(sec % 60))}`; if (lt.textContent !== ltT) lt.textContent = ltT;
     if (ctl.phase === "calib") { const b = $("#bResume"); if (b) b.style.setProperty("--p", clamp(ctl.recalP || 0, 0, 1)); }
     if (!o) return;
     // 실시간 숫자 표시 주기 (2026-11-25 사용자 확정): 가감속 1초에 15번, 속력 1초에 30번, 흔들림(큐브) 1초에 8번 (2026-11-30)
@@ -1219,7 +1260,7 @@ const records = {
         <div class="rc-head"><span class="check"></span>
           <div class="t"><div class="rc-name"><span class="nm">${q ? finder.mark(m.name || fmtDate(m.startedAt), finder.find(q, m.name || fmtDate(m.startedAt))) : esc(m.name || fmtDate(m.startedAt))}</span>${m.demo ? '<span class="tag">데모</span>' : ""}${m.imported ? '<span class="tag">가져옴</span>' : ""}</div>
           <div class="rc-date">${m.name ? (q ? finder.mark(fmtDate(m.startedAt), finder.find(q, fmtDate(m.startedAt))) : fmtDate(m.startedAt)) + " · " : ""}${fmtDur(m.duration)}</div></div>
-          <button class="ic-btn pop" data-act="edit" aria-label="이름 변경">${ICON.edit}</button></div>
+          <button class="ic-btn${lowSpec.mid() ? " pop" : ""}" data-act="edit" aria-label="이름 변경">${ICON.edit}</button></div>
         <div class="rc-body"><div class="minis">${m.incl ? (() => {
           const I = m.incl, fl = I.lat, ft = fl == null ? "—" : fl.toFixed(1), st = I.speedMax.toFixed(1);
           return triMini("acc", Math.max(I.accMax, I.decMax) / LEGEND_INC.acc, `<span class="ms two"><b>${I.accMax.toFixed(2)}</b><b>${I.decMax.toFixed(2)}</b><i>m/s²</i></span>`)
@@ -1460,8 +1501,17 @@ const detail = {
     await records.render();
     toast("기록을 삭제했어요.");
   },
+  /** 간단히: 게이지 세 줄이 한 화면에 들어오게 크기를 줄인다 (2026-12-01). 세로(폰·폴더블 커버) 배치만 — 가로·플립은 원래 한 줄 */
+  fitOne(gs, min = 76) {
+    if (isWide() || isFlip()) return;
+    const box = $("#detailIn"); if (!box || box.clientHeight < 200) return;
+    const over = box.scrollHeight - box.clientHeight; if (over <= 0) return;
+    const d = Math.max(min, Math.floor(gs[0].size - over / gs.length) - 2);
+    if (d < gs[0].size) gs.forEach(g => g.el.style.setProperty("--d", d + "px"));
+  },
   /** 경사형 머리글: 경사각(바뀌었으면 처음 → 끝) · 수직/앞뒤 이동거리 */
-  inclHead(I) {
+  inclHead(I, brief) {
+    if (brief) return `<div class="incl-sec fade-in"><span class="tag">경사형 엘리베이터</span></div>`;   // 간단히: 경사·거리 글은 자세히 카드에 있어 뺌 (2026-12-01)
     const ang = I.changes.length ? `경사 ${[I.theta, ...I.changes.map(c => c.to)].map(v => v + "°").join(" → ")}` : `경사 ${I.theta}°`;
     return `<div class="incl-sec fade-in"><span class="tag">경사형 엘리베이터</span><span class="s">${ang} · 수직 ${I.distV.toFixed(1)} m · 앞뒤 ${I.distF.toFixed(1)} m</span></div>`;
   },
@@ -1478,22 +1528,22 @@ const detail = {
         b: { lv: "n", t: br.spd }, p: "" },   // '예요 (참고값)'·경사 변화 안내 뺌
     ];
     const size = isFlip() ? Math.round(clamp((innerWidth - 36) / 3.5, 66, 100)) : isWide() ? Math.round(clamp(Math.min(innerHeight * 0.36, innerWidth / 5.6), 140, 250)) : Math.round(clamp(innerWidth * 0.33, 110, 140));
-    body.innerHTML = this.inclHead(I) + `<div class="d-rows incl-rows">${rows.map((r, i) => `<div class="d-row fade-in" style="animation-delay:${0.1 + i * 0.1}s">
+    body.innerHTML = this.inclHead(I, true) + `<div class="d-rows incl-rows">${rows.map((r, i) => `<div class="d-row fade-in" style="animation-delay:${0.1 + i * 0.1}s">
         <div><div class="lbl">${r.lbl}</div><div class="g" id="ds-${r.k}"></div></div>
         <div class="ev"><b class="lv${r.b.lv}">${esc(brk(r.b.t))}</b></div></div>`).join("")}</div>`;
-    const nf = [];   // 숫자 연출 대상 (2026-11-30)
+    const nf = [], gs = [];   // 숫자 연출 대상 (2026-11-30) · 게이지 목록(한 화면 맞춤)
     rows.forEach((r, i) => {
       if (r.cube) {
-        const c = new CubeGauge(size); $(`#ds-${r.k}`).appendChild(c.el); c.vals(...r.c).level(0);
+        const c = new CubeGauge(size); $(`#ds-${r.k}`).appendChild(c.el); c.vals(...r.c).level(0); gs.push({ el: c.el, size });
         for (const k of ["ud", "fb", "lr"]) nf.push({ el: c.tx[k], fx: c.tx[k].closest("text"), svg: true });
         setTimeout(() => c.level(Math.max(r.lv, r.c.every(x => x === "—") ? 0 : 0.03)), 250 + i * 150); return;
       }
-      const g = new TriGauge(r.k, size, r.u); $(`#ds-${r.k}`).appendChild(g.el);
+      const g = new TriGauge(r.k, size, r.u); $(`#ds-${r.k}`).appendChild(g.el); gs.push({ el: g.el, size });
       g.vals(r.v, r.f, r.k === "spd" ? along.toFixed(1) : null).level(0);
       nf.push({ el: g.vb, right: true }, { el: g.hb }); if (g.sb) nf.push({ el: g.sb });
       setTimeout(() => g.level(Math.max(r.lv, r.v === "—" ? 0 : 0.03)), 250 + i * 150);
     });
-    numFx.play(nf);
+    this.fitOne(gs, 96); numFx.play(nf);   // 경사형 게이지 최소 96px (76px의 약 125%, 2026-12-01)
     fitLines(body);   // 게이지가 들어간 뒤의 칸 폭 기준으로 한 줄에 맞춤
   },
   simple(A) {
@@ -1512,19 +1562,19 @@ const detail = {
     body.innerHTML = `<div class="d-rows">${rows.map((r, i) => `<div class="d-row fade-in" style="animation-delay:${0.1 + i * 0.1}s">
         <div><div class="lbl">${r.lbl}</div><div id="ds-${r.k}"></div></div>
         <div class="ev"><b class="lv${r.b.lv}">${esc(brk(r.b.t))}</b></div></div>`).join("")}</div>`;
-    const nf = [];   // 숫자 연출 대상 (2026-11-30)
+    const nf = [], gs = [];   // 숫자 연출 대상 (2026-11-30) · 게이지 목록(한 화면 맞춤)
     rows.forEach((r, i) => {
       if (r.cube) {
-        const c = new CubeGauge(size); $(`#ds-${r.k}`).appendChild(c.el); c.vals(...r.c).level(0);
+        const c = new CubeGauge(size); $(`#ds-${r.k}`).appendChild(c.el); c.vals(...r.c).level(0); gs.push({ el: c.el, size });
         for (const k of ["ud", "fb", "lr"]) nf.push({ el: c.tx[k], fx: c.tx[k].closest("text"), svg: true });
         setTimeout(() => c.level(Math.max(r.lv, r.c.every(x => x === "—") ? 0 : 0.03)), 250 + i * 150); return;
       }
-      const s = new Sphere(r.k, size); $(`#ds-${r.k}`).appendChild(s.el);
+      const s = new Sphere(r.k, size); $(`#ds-${r.k}`).appendChild(s.el); gs.push({ el: s.el, size });
       s.text(r.n1, r.n2 != null ? r.n2 : null, r.u).level(0);
       s.nums.querySelectorAll(".n").forEach(el => nf.push({ el, right: true }));
       setTimeout(() => s.level(Math.max(r.lv, r.n1 === "—" ? 0 : 0.03)), 250 + i * 150);
     });
-    numFx.play(nf);
+    this.fitOne(gs); numFx.play(nf);
   },
   /** 자세히: AI 평가 + 9가지 지표 + 그래프 */
   full(A) {
@@ -1549,8 +1599,8 @@ const detail = {
     const series = SERIES.filter(s => (s.key !== "vibL" || m.vibL) && (s.key !== "vibF" || (!I && m.vibF && m.vibF.n))).concat(I ? SERIES_INC : []);
     const comment = { acc: ev.acc.s, jerk: ev.jerk.s, vibV: ev.vibV.s, vibL: ev.vibL ? ev.vibL.s : "", speed: ev.speed.s,
       fa: I ? (ev.fa.a === ev.fa.d ? ev.fa.a : `${ev.fa.a}·${ev.fa.d}`) : "", vibF: ev.vibF ? ev.vibF.s : "", speedF: I && I.changes.length ? "경사 변화 있음" : "" };
-    const LOW = lowSpec.on(), NOANI = lowSpec.none();
-    const card = (c, i) => `<div class="m6-card glass fade-in"${LOW ? "" : ` style="animation-delay:${0.05 + i * 0.04}s"`}>
+    const FULL = lowSpec.full(), MID = lowSpec.mid();
+    const card = (c, i) => `<div class="m6-card glass fade-in"${MID ? ` style="animation-delay:${0.05 + i * 0.04}s"` : ""}>
         <div class="l">${c.l}</div>
         ${c.v2 ? `<div class="v2">${c.v2.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("")}</div><div class="u">${c.u}</div>`
                : `<div class="v"><span class="cn">${c.v}</span><small>${c.u}</small></div>`}
@@ -1584,7 +1634,7 @@ const detail = {
         <div class="h"><b>${s.title}</b><span>${s.unit}</span><em>${esc(comment[s.key] || "")}</em></div>
         <canvas class="chart" id="dc-${s.key}" style="height:180px"></canvas></div>`).join("")}</div>`;
     numFx.play([...box.querySelectorAll(".m6-card .cn, .m6-card .v2 b")].map(el => ({ el })));   // 지표 카드 숫자 (2026-11-30)
-    series.forEach(s => new Chart($(`#dc-${s.key}`), { values: S[s.key], rate: r.rate, color: s.color, half: s.half, dec: s.dec, unit: s.unit, animate: !(LOW && I) && !NOANI, lazy: LOW, tap: true, marks: s.key === "speed" || s.key === "speedF" ? "peak" : true, spans: (s.key === "vibV" || s.key === "vibL" || s.key === "vibF") && A.m.cruise.length ? A.m.cruise : null, pauses: A.m.pauses }));
+    series.forEach(s => new Chart($(`#dc-${s.key}`), { values: S[s.key], rate: r.rate, color: s.color, half: s.half, dec: s.dec, unit: s.unit, animate: FULL, lazy: !FULL, tap: true, marks: s.key === "speed" || s.key === "speedF" ? "peak" : true, spans: (s.key === "vibV" || s.key === "vibL" || s.key === "vibF") && A.m.cruise.length ? A.m.cruise : null, pauses: A.m.pauses }));
   },
 };
 
@@ -1603,11 +1653,10 @@ const settings = {
       <div class="acts"><button class="solid" id="dOk">확인</button></div>`, (b, close) => { b.querySelector("#dOk").onclick = close; });
     const ps = $("#perfSeg");
     if (ps) {
-      const show = () => ps.querySelectorAll("button").forEach(b => { const on = b.dataset.perf === lowSpec.level(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+      const show = () => ps.querySelectorAll("button").forEach(b => { const on = b.dataset.perf === String(lowSpec.n()); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
       show();
       ps.querySelectorAll("button").forEach(b => b.onclick = () => {
-        prefs.set("lowspec", b.dataset.perf); lowSpec.apply(); show();
-        toast({ "0": "성능 모드를 껐어요.", "2": "중사양 모드를 켰어요. 기록 상세부터 적용돼요.", "1": "저사양 모드를 켰어요. 기록 상세부터 적용돼요." }[b.dataset.perf]);
+        prefs.set("perf", b.dataset.perf); lowSpec.apply(); CubeTick.set.forEach(c => c.draw(c.h)); show();
       });
     }
     this.renderMode();
@@ -1700,16 +1749,19 @@ const help = {
  *  자세히 → 간단히: 내용이 길어 읽으며 스크롤하므로 맨 아래에 있을 때만 받는다 (스크롤하다 갑자기 접히지 않게).
  *  터치 이벤트로 받는다: 화면이 스크롤되기 시작해도 끝까지 따라가려고 */
 function vswipe(el, onToggle, canStart = () => true, isDetail = () => false) {
-  let sx = 0, sy = 0, t0 = 0, on = false, atTop = false, atBottom = false;
+  let sx = 0, sy = 0, t0 = 0, on = false, atTop = false, atBottom = false, left = 0;
   el.addEventListener("touchstart", e => {
     if (e.touches.length !== 1 || !canStart(e)) { on = false; return; }
     const t = e.touches[0]; sx = t.clientX; sy = t.clientY; t0 = performance.now(); on = true;
     atTop = el.scrollTop <= 2; atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+    left = Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop);   // 아래로 더 내릴 수 있는 거리
   }, { passive: true });
   el.addEventListener("touchend", e => {
     if (!on) return; on = false;
     const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy, dt = performance.now() - t0;
-    if (dt > 700 || Math.abs(dy) < 70 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
+    // 살짝 쓸면 화면 바닥까지만 내려가고, 바닥에 닿고도 더 쓸 만큼(남은 거리 + 70px, 최대 230px) 강하게 쓸어야 자세히로 넘어간다 (2026-12-01)
+    const need = isDetail() ? 70 : Math.min(left + 70, 230);
+    if (dt > 700 || Math.abs(dy) < need || Math.abs(dy) < Math.abs(dx) * 1.5) return;
     if (dy < 0 && (atBottom || !isDetail())) onToggle();
   }, { passive: true });
   el.addEventListener("touchcancel", () => { on = false; }, { passive: true });
@@ -1932,7 +1984,7 @@ const heal = {
     if (WIDE_MQ && WIDE_MQ.addEventListener) WIDE_MQ.addEventListener("change", () => this.run(true));
     setInterval(() => { if (!document.hidden) this.run(false); }, 60000);
   },
-  /** 화면 종류가 바뀔 때만 전환 효과 (끔·중사양에서만, 저사양은 즉시) */
+  /** 화면 종류가 바뀔 때만 전환 효과 (낮음을 뺀 모드에서만, 낮음은 즉시) */
   run(force) {
     if (uiMode() !== document.documentElement.dataset.layout && !lowSpec.none() && !document.hidden
         && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) {
@@ -2046,6 +2098,5 @@ const installer = {
   $("#fileIn").onchange = e => { const f = [...e.target.files]; e.target.value = ""; records.importFiles(f); };
   $("#btnExport").onclick = () => (records.selecting ? nav.back() : records.startSelect("export"));
   $("#btnDelete").onclick = () => (records.selecting ? nav.back() : records.startSelect("delete"));
-  const loop = () => { home.tick(); requestAnimationFrame(loop); };
-  requestAnimationFrame(loop);
+  ctl.dirty = true;   // 첫 그리기 (그 뒤로는 dirty가 켜질 때만 한 프레임 예약)
 })();

@@ -71,16 +71,13 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 
 /* 아이콘 등장: 0.1초 간격 */
 .pop { opacity: 0; transform: translateY(6px) scale(.8); }
-.pop.in { animation: pop .45s cubic-bezier(.2,1.3,.4,1) forwards; animation-delay: var(--delay, 0s); }
-@keyframes pop { to { opacity: 1; transform: none; } }
-/* 숫자 연출 (2026-11-30): 중사양 = 아래에서 위로 떠오르며 나타남 (고사양의 0→값 올라가기는 app.js numFx). translate 속성을 써서 글자에 이미 걸린 transform은 건드리지 않는다 */
-.nrise { animation: numRise .6s cubic-bezier(.2,.7,.2,1) .25s backwards; }
-@keyframes numRise { from { opacity: 0; translate: 0 var(--rise, 12px); } }
-.sphere .n.nrise { --rise: calc(var(--d) * .07); }
-.cube-txt .nrise { --rise: 8px; }
+.pop.in { opacity: 1; transform: none; animation: pop .45s cubic-bezier(.2,1.3,.4,1) backwards; animation-delay: var(--delay, 0s); }   /* 끝 상태는 정적으로 두고 애니메이션은 시작 쪽만 (2026-12-01) */
+@keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.8); } }
+/* 숫자 연출 (2026-11-30): 0에서 올라가는 연출은 app.js numFx (높음·극한). 옛 중사양의 떠오르기(nrise)는 5단계로 나누며 없앴다 (2026-12-01) */
 .m6-card .v .cn { display: inline-block; }
-.fade-in { animation: fadeUp .45s ease both; }
-@keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.sphere .n, .tri-v b, .tri-h b, .tri-s b, .m6-card .cn, .m6-card .v2 b { contain: layout style; }   /* 숫자가 올라가는 동안 바깥 배치를 다시 계산하지 않게 */
+.fade-in { animation: fadeUp .45s ease backwards; }   /* both → backwards: 끝난 뒤에는 일반 상태 (애니메이션 층을 붙들고 있지 않게, 2026-12-01) */
+@keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } }
 
 /* 유리 게이지 (게이지.png + 원형 게이지 레퍼런스 2) */
 .sphere { position: relative; width: var(--d); height: var(--d); flex: none; }
@@ -91,7 +88,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 :root[data-ui="dark"] .sphere .glass-top { opacity: .75; }
 .sphere .water { transition: transform 1.2s cubic-bezier(.25,.8,.25,1); }
 .sphere.quick .water { transition: transform .35s linear; }
-.sphere .w1, .sphere .wl { animation: wave 7s linear infinite; }
+.sphere .w1, .sphere .wl { animation: wave 7s steps(70) infinite; }   /* 가만히 있어도 GPU가 치솟던 원인: 물결이 60fps로 계속 다시 그려졌음 → 초당 10번만 (2026-12-01) */
 @keyframes wave { from { transform: translateX(0); } to { transform: translateX(-200px); } }
 .sphere .nums { position: absolute; inset: 0; display: grid; place-items: center; padding-top: calc(var(--d) * .05); pointer-events: none; }
 .sphere .stack { display: flex; flex-direction: column; align-items: flex-end; }
@@ -168,7 +165,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 .cube-txt .cv { font-weight: 800; font-size: 26.4px; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
 .cube-txt .cl { font-weight: 800; font-size: 13.2px; opacity: .9; }
 .cube-txt .cu { font-size: 13px; font-weight: 700; opacity: .9; text-anchor: end; }   /* 글자 끝을 기준으로, 물 오른쪽 벽 안쪽까지만 (2026-11-30) */
-.tri .w1, .tri .wl { animation: wave 7s linear infinite; }
+.tri .w1, .tri .wl { animation: wave 7s steps(70) infinite; }
 .tri.k-acc { --wl: #6E80D4; --wm: #2C46BE; --wd: #17289A; }
 .tri.k-lat { --wl: #BBA3B8; --wm: #94657F; --wd: #8A3A5A; }
 .tri.k-spd { --wl: #A6A3C8; --wm: #65518E; --wd: #452F74; }
@@ -265,10 +262,11 @@ canvas.chart { display: block; width: 100%; height: 150px; touch-action: pan-y; 
 .minis:has(.mini-tri) { gap: 8px; }
 .rc-body:has(.mini-tri) .rc-line { margin-left: -22px; word-break: keep-all; }   /* 마지막 삼각형의 비어 있는 오른쪽 위로 당긴다 */
 .mini-tri .ms { position: absolute; left: 12%; bottom: 9%; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; line-height: 1; }
-.mini-tri b { font-size: 12px; font-weight: 800; color: #fff; letter-spacing: -.02em; line-height: .95; font-variant-numeric: tabular-nums; text-shadow: .8px 1.2px 2.2px rgba(14,20,62,.7), 0 0 1px rgba(14,20,62,.35); }
-.mini-tri b[style*="12px"] { font-size: 11px !important; }   /* 100.0 같은 다섯 글자 */
-.mini-tri .ms.two b { font-size: 10.5px; line-height: 1; }
-.mini-tri i { font-style: normal; font-weight: 100; font-size: 8.5px; color: #fff; margin-top: 1px; text-shadow: .6px 1px 1.8px rgba(14,20,62,.75), 0 0 1px rgba(14,20,62,.4); }
+.mini-tri b { font-size: 10px; font-weight: 800; color: #fff; letter-spacing: -.02em; line-height: .95; font-variant-numeric: tabular-nums; text-shadow: .8px 1.2px 2.2px rgba(14,20,62,.7), 0 0 1px rgba(14,20,62,.35); }
+.mini-tri b[style*="12px"] { font-size: 9px !important; }
+.mini-tri b[style*="10.5px"] { font-size: 8.4px !important; }   /* 100.0 같은 다섯 글자 */
+.mini-tri .ms.two b { font-size: 8.8px; line-height: 1; }
+.mini-tri i { font-style: normal; font-weight: 100; font-size: 7px; color: #fff; margin-top: 1px; text-shadow: .6px 1px 1.8px rgba(14,20,62,.75), 0 0 1px rgba(14,20,62,.4); }
 .mini.k-acc { --c1: #6F80D0; --c2: #2338B0; } .mini.k-lat { --c1: #B39AB0; --c2: #8C5573; } .mini.k-spd { --c1: #9E9AC0; --c2: #574383; }
 .rc-line { font-size: 13px; color: var(--ink-2); line-height: 1.45; }
 .tag { font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 5px; background: var(--surface-2); color: var(--ink-2); margin-left: 6px; vertical-align: 2px; }
@@ -373,9 +371,11 @@ canvas.chart { display: block; width: 100%; height: 150px; touch-action: pan-y; 
 .d-row .lbl { font-size: 25px; letter-spacing: -.02em; font-weight: 800; color: var(--ink-2); text-align: center; margin-bottom: 4px; }
 /* 2026-11-27: 오른쪽 글은 제목이 아니라 게이지 높이의 가운데에 맞춤 (세로 기본 배치만) */
 :root:not(.wide):not(.ui-flip) .d-row > div:first-child { display: contents; }
-:root:not(.wide):not(.ui-flip) .d-row .lbl { grid-column: 1; grid-row: 1; }
-:root:not(.wide):not(.ui-flip) .d-row > div:first-child > div:not(.lbl) { grid-column: 1; grid-row: 2; }
-:root:not(.wide):not(.ui-flip) .d-row .ev { grid-column: 2; grid-row: 2; align-self: center; }
+/* 2026-12-01: 간단히 세 줄이 한 화면에 들어오게 — 게이지는 왼쪽, 제목은 오른쪽 글 위 (게이지 크기는 app.js fitOne이 화면 높이에 맞춤) */
+:root:not(.wide):not(.ui-flip) .d-row { padding: 10px 0; }
+:root:not(.wide):not(.ui-flip) .d-row .lbl { grid-column: 2; grid-row: 1; align-self: end; text-align: left; font-size: 22px; margin: 0 0 2px; }
+:root:not(.wide):not(.ui-flip) .d-row > div:first-child > div:not(.lbl) { grid-column: 1; grid-row: 1 / span 2; }
+:root:not(.wide):not(.ui-flip) .d-row .ev { grid-column: 2; grid-row: 2; align-self: start; }
 .d-row .ev b { display: block; white-space: pre-line; font-size: 17px; font-weight: 800; margin-bottom: 4px; letter-spacing: -.3px; }
 .d-row .ev p { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.5; }
 .lvn { color: var(--ink); }   /* 성격(가감속 세기 등): 좋고 나쁨이 아니라 색 없이 */
@@ -438,6 +438,7 @@ canvas.chart { display: block; width: 100%; height: 150px; touch-action: pan-y; 
 .ai-chip { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 12.5px; font-weight: 800; }
 .ai-chip .ai-star { width: 14px; height: 14px; flex: none; }   /* 별(파티클): 별 모양에 맞춘 틀이라 가운데가 옆 글자 가운데와 맞는다 */
 .ai-chip .ai-t { line-height: 1; }
+.ai-box .ai-chip > * { position: relative; z-index: 1; }   /* 칩 안의 별·글자는 소용돌이(::before) 위에 항상 (2026-12-01) */
 .m6 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .round-btn.del { color: #fff; background: var(--danger); border-color: transparent; }
 /* 보이지 않는 쪽·시트 아래의 물결은 멈춘다 (오래 켜 둘 때 그래픽 부담을 줄임) */
@@ -507,7 +508,7 @@ body { background: var(--page-bg); background-attachment: fixed; }
 .ai-chip { background: var(--navy-grad); color: var(--on-accent); box-shadow: 0 6px 16px -6px rgba(27,42,99,.6); }
 :root[data-ui="dark"] .ai-chip { box-shadow: 0 0 18px -4px rgba(91,140,255,.7); }
 .m6-card, .chart-card, .rec-card, .ai-box { border-radius: 22px; }
-/* 저사양 모드 (2026-11-27): 기록 상세의 카드·그래프 상자 20여 개에 뒷배경 흐림(backdrop-filter)을 쓰면 스크롤·등장 때 프레임이 크게 떨어진다 → 흐림만 빼고 모양은 같게 */
+/* 성능 모드 (2026-12-01): 최소·낮음·보통에서는 뒷배경 흐림(backdrop-filter)을 뺀다 — 카드·그래프 상자 20여 개에 쓰면 스크롤·등장 때 프레임이 크게 떨어진다 (모양은 같게) */
 :root.lowspec .m6-card.glass, :root.lowspec .chart-card.glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* AI 평가 (2026-11-25 사용자 확정): 레퍼런스(빛나는 유리 구슬)의 색과 질감
    · 칩(타원): 유리 안에서 번진 색 덩어리가 천천히 소용돌이치고, 윗면 광택 + 가는 빛 테두리 + 바깥으로 번지는 빛
@@ -530,7 +531,7 @@ body { background: var(--page-bg); background-attachment: fixed; }
   background: radial-gradient(circle at 28% 32%, var(--c1) 0 12%, transparent 34%), radial-gradient(circle at 72% 30%, var(--c2) 0 10%, transparent 32%),
     radial-gradient(circle at 70% 70%, var(--c5) 0 12%, transparent 34%), radial-gradient(circle at 30% 72%, var(--c4) 0 10%, transparent 32%),
     radial-gradient(circle at 50% 50%, var(--c6) 0 14%, transparent 40%), radial-gradient(circle at 50% 12%, var(--c3) 0 8%, transparent 28%);
-  filter: blur(7px) saturate(115%); opacity: .95; animation: aiSwirl 9s linear infinite; will-change: transform; }
+  filter: blur(7px) saturate(115%); opacity: .95; animation: aiSwirl 9s linear infinite; }
 .ai-box .ai-chip::after { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
   background: linear-gradient(180deg, rgba(255, 255, 255, .62) 0%, rgba(255, 255, 255, .12) 48%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, .25) 100%); }
 :root[data-ui="dark"] .ai-box .ai-chip { color: #fff; background: #191428; text-shadow: 0 0 6px rgba(255, 220, 245, .55);
@@ -548,17 +549,21 @@ body { background: var(--page-bg); background-attachment: fixed; }
 .ai-box.glass::before, .ai-glow i { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
   background: conic-gradient(from var(--ai-a), var(--c1), var(--c2), var(--c3), var(--c4), var(--c5), var(--c6), var(--c1));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
-  animation: aiSpin 6s steps(120) infinite; }   /* 성능 ③ (2026-11-26): 테두리 색 회전은 1초에 20번만 다시 그린다 */
+  animation: aiSpin 6s steps(60) infinite; }   /* 성능 (2026-12-01): 테두리·빛 번짐 색 회전은 1초에 10번만 다시 그린다 (20번 → 10번, 가만히 있어도 GPU를 쓰던 주범) */
 .ai-box.glass::before { padding: 1.5px; z-index: -1; }
 .ai-glow { position: absolute; inset: 0; border-radius: inherit; z-index: -2; pointer-events: none; filter: blur(7px); opacity: .9; }
 .ai-glow i { padding: 4px; }
 :root[data-ui="dark"] .ai-glow { opacity: .75; filter: blur(9px); }
 @media (prefers-reduced-motion: reduce) { .ai-box .ai-chip::before, .ai-box.glass::before, .ai-glow i { animation: none; } }
-/* 저사양 모드 (2026-11-27): AI 알약의 소용돌이와 상자 테두리·빛 번짐의 회전을 멈춘다 */
-#perfSeg button { padding: 0 11px; font-size: 13px; }
+/* 성능 모드 5단계 (2026-12-01): 최소=평면 디자인+작은 애니메이션 · 낮음=애니메이션 전부 끔 · 보통=작은 것만 · 높음=+중간(카드 등장·숫자) · 극한=전부
+   영향 큰 애니메이션(물결·AI 테두리·칩 소용돌이)은 극한에서만, 영향 중간(카드 등장)은 높음부터 */
+#perfSeg button { padding: 0 9px; font-size: 13px; }
 #perfSeg button.on { background: var(--navy-grad); box-shadow: 0 6px 14px -6px rgba(27,42,99,.6); }
 :root.lowspec-none *, :root.lowspec-none *::before, :root.lowspec-none *::after { animation: none !important; transition: none !important; }
 :root.lowspec-none .pop { opacity: 1; transform: none; }
+:root.lowspec .fade-in, :root.lowspec #homeBody { animation: none; transition: none; }
+:root:not(.perf5) .sphere .w1, :root:not(.perf5) .sphere .wl, :root:not(.perf5) .tri .w1, :root:not(.perf5) .tri .wl,
+:root:not(.perf5) .ai-box .ai-chip::before, :root:not(.perf5) .ai-box.glass::before, :root:not(.perf5) .ai-glow i { animation: none; }
 /* 성능 ③ (2026-11-26): 화면 밖이거나 스크롤하는 동안에는 장식 애니메이션(AI 테두리·칩 소용돌이·게이지 물결)을 멈춘다 */
 :root.scrolling .ai-box.glass::before, :root.scrolling .ai-glow i, :root.scrolling .ai-box .ai-chip::before,
 :root.scrolling .sphere .w1, :root.scrolling .sphere .wl, :root.scrolling .tri .w1, :root.scrolling .tri .wl,
@@ -792,6 +797,58 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.ui-flip .sheet-in.fl-full { display: flex; flex-direction: column; overflow: hidden; }
 :root.ui-flip .fl-full .ai-box, :root.ui-flip .fl-full .toggle-wrap { display: none; }
 :root.ui-flip .fl-full #dBody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* 가벼운 유리 (보통·높음, 2026-12-01): 곱하기·화면 합성(mix-blend-mode)은 게이지가 움직이거나 아래 화면이 움직일 때마다 뒷배경을 다시 읽어 GPU를 많이 쓴다
+   → 물은 일반 합성으로, 윗면 광택 사진은 같은 자리의 반사광 그라데이션으로 바꾼다. 극한·낮음은 원래 유리 그대로 */
+:root.glass-lite .sphere svg.water-svg, :root.glass-lite .tri .tg-w { mix-blend-mode: normal; opacity: .85; }
+:root.glass-lite .sphere .glass-top, :root.glass-lite .mini::after { mix-blend-mode: normal; opacity: 1; background: radial-gradient(ellipse 26% 15% at 38% 21%, rgba(255, 255, 255, .5), transparent 70%); }
+:root.glass-lite .mini::before { mix-blend-mode: normal; opacity: .85; }
+:root.glass-lite .tri .tg-top, :root.glass-lite .cube .cb-top { display: none; }
+/* 물 차오름 (2026-12-01): 보통·높음·극한은 물이 차오르는 전환이 있고(물결 일렁임은 극한만), 최소·낮음은 찬 상태로 바로 보인다 */
+:root.flat .sphere .water, :root.flat .tri .water { transition: none; }
+:root.perf2 * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }   /* 배경 흐림: 낮음은 모두 끔, 보통은 카드 일부만 끔 (2026-12-01, 낮음과 보통의 배경 처리를 맞바꿈) */
+/* 더 가벼운 유리 (보통만, 2026-12-01): 물 모양을 마스크(두 겹 합성)로 오리지 않고 clip-path로 자른다. 색은 높음과 같은 그라데이션 그대로, 삼각형 바깥은 도형 모양 clip-path */
+:root.glass-bare .sphere rect[mask], :root.glass-bare .tri .tg-w rect { mask: none; clip-path: var(--wc); }
+:root.glass-bare .tri .tg-mk { mask: none; clip-path: var(--fb); }
+/* 삼각형 물 농도: 높음은 사진 마스크의 평균 농도(0.79)×0.85 ≈ 0.68로 비친다 → 같은 평균 색이 되도록 */
+:root.glass-bare .tri .tg-w { opacity: .68; }
+/* ═════ 최소 모드: 평면 디자인 (2026-12-01) ═════
+   유리·반투명·뒷배경 흐림·그라데이션을 버리고, 단색 면 + 살짝 번지는 그림자로. 게이지는 단색 구슬·단색 삼각형·단순 정육면체.
+   영상 만들기(render.js)는 이 값을 쓰지 않는다. 기존 변수는 건드리지 않고 --fl-* 를 따로 둔다 */
+:root { --fl-card: #FFFFFF; --fl-sh: 0 3px 12px -3px rgba(27, 42, 99, .16), 0 1px 2px rgba(27, 42, 99, .07); --fl-gauge: #A9B4D4; --fl-gsh: rgba(27, 42, 99, .30);
+  --fl-cf-t: #BEC8E2; --fl-cf-l: #A6B1D2; --fl-cf-r: #8E9BC1; }
+:root[data-ui="dark"] { --fl-card: #171D2E; --fl-sh: 0 3px 12px -3px rgba(0, 0, 0, .55); --fl-gauge: #2D3756; --fl-gsh: rgba(0, 0, 0, .5);
+  --fl-cf-t: #3C4870; --fl-cf-l: #2F3A5C; --fl-cf-r: #232C48; }
+.tg-flat, .cb-flat, .cb-edge { display: none; }
+:root.flat * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+:root.flat body, :root.flat .sheet .bgfill { background: var(--bg); }
+:root.flat .glass, :root.flat .round-btn { border-color: transparent; box-shadow: var(--fl-sh); }
+:root.flat .glass, :root.flat .round-btn:not(.del) { background: var(--fl-card); }
+:root.flat .pill-btn, :root.flat .ai-chip, :root.flat[data-ui] .ai-box .ai-chip { background: var(--accent) !important; color: var(--on-accent) !important; box-shadow: var(--fl-sh) !important; text-shadow: none !important; }
+:root.flat .ai-box.glass { background: var(--fl-card); }
+:root.flat .ai-box.glass::before, :root.flat .ai-glow, :root.flat .ai-box .ai-chip::before, :root.flat .ai-box .ai-chip::after { display: none !important; }
+:root.flat .seg button.on, :root.flat #perfSeg button.on { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+/* 구슬: 단색 원 + 단색 물 */
+:root.flat .sphere .glass-base { inset: 3.8% 2.25% 4.2%; border-radius: 50%; background: var(--fl-gauge); box-shadow: 0 calc(var(--d) * .04) calc(var(--d) * .07) calc(var(--d) * -.025) var(--fl-gsh); }
+:root.flat .sphere .glass-top, :root.flat .sphere .sv-e, :root.flat .sphere .wl, :root.flat .tri .wl, :root.flat .tri .tg-top, :root.flat .tri .tg-l, :root.flat .tri .tg-d { display: none; }
+:root.flat .sphere svg.water-svg, :root.flat .tri .tg-w { mix-blend-mode: normal; opacity: 1; }
+:root.flat .sphere stop, :root.flat .tri stop, :root.flat .cube stop { stop-color: var(--wm) !important; }
+/* 삼각형: 단색 삼각형, 물은 같은 모양으로 잘라서 */
+:root.flat .tri .tg-flat { display: inline; fill: var(--fl-gauge); filter: drop-shadow(2px 5px 5px var(--fl-gsh)); }
+:root.flat .tri .tg-mk { mask: none; clip-path: var(--fc); }
+/* 큐브: 세 면을 한 색씩 칠한 단순 정육면체, 물은 단색, 앞 꼭짓점에서 뻗는 모서리 세 줄 */
+:root.flat .cube .cb-l, :root.flat .cube .cb-d, :root.flat .cube .cb-hl, :root.flat .cube .cw-s, :root.flat .cube .cw-r { display: none; }
+:root.flat .cube .cb-flat { display: inline; filter: drop-shadow(3px 6px 5px var(--fl-gsh)); }
+:root.flat .cube .cf-t { fill: var(--fl-cf-t); } :root.flat .cube .cf-l { fill: var(--fl-cf-l); } :root.flat .cube .cf-r { fill: var(--fl-cf-r); }
+:root.flat .cube .cw-b { opacity: 1; fill: var(--wm); }
+:root.flat .cube .cb-edge { display: inline; stroke: rgba(255, 255, 255, .55); stroke-width: 1.2; stroke-linecap: round; }
+:root.flat .cube-txt .fl { transform: matrix(.922, .29, 0, 1, 57.5, 118); }   /* 옆면 한가운데, 윗면 모서리와 같은 기울기 */
+:root.flat .cube-txt .fr { transform: matrix(.922, -.29, 0, 1, 142.5, 118.3); }
+:root.flat .cube-txt .ft { transform: matrix(1, 0, 0, .55, 99.9, 46.4); }   /* 윗면(평행사변형) 한가운데 (사용자 표시) */
+:root.flat .cube-txt { filter: drop-shadow(0 1px 1px rgba(19, 26, 43, .3)); }
+/* 기록 목록의 작은 구슬 */
+:root.flat .mini { background: radial-gradient(ellipse 47.6% 46% at 50% 49.8%, var(--fl-gauge) 0 98%, transparent 100%); filter: drop-shadow(0 3px 3px var(--fl-gsh)); }
+:root.flat .mini::before { mix-blend-mode: normal; opacity: 1; background: linear-gradient(to top, var(--c2) calc(4% + var(--lv) * .92), transparent calc(4% + var(--lv) * .92)); }
+:root.flat .mini::after { display: none; }
 </style>
 </head>
 <body>
@@ -856,7 +913,7 @@ body.selecting #recList { padding-bottom: 150px; }
         <div class="set-card glass">
           <div class="set-row">
             <div class="t"><h3 style="margin:0">성능 모드</h3></div>
-            <div class="seg" id="perfSeg"><button data-perf="0">끔</button><button data-perf="2">중사양</button><button data-perf="1">저사양</button></div>
+            <div class="seg" id="perfSeg"><button data-perf="1">최소</button><button data-perf="2">낮음</button><button data-perf="3">보통</button><button data-perf="4">높음</button><button data-perf="5">극한</button></div>
           </div>
         </div>
         <div class="set-card glass" id="syncCard">
