@@ -82,3 +82,5 @@
 - 0.16.2 setup-node npm 캐시 옵션 삭제 / 0.16.3 Firebase 설정값 적용 / 0.16.4 아이콘 스크립트 보강·setup-java v5: APK 빌드 성공, 설치까지 확인.
 - 0.16.5 (bf5e6b2): 로그인 버튼 nowrap, 앱에서 1.5초 안 취소는 오류 이유 토스트(9초). Google 로그인 무응답 원인은 기기에서 이유 문구 확인 필요(SHA-1·google-services.json 의심).
 - 다음: 새 APK 설치 → Google 버튼 → 이유 문구 확인. 애플 로그인은 보류.
+- 0.16.6 (94810ce): 앱 로그인 취소·무응답 이유 표시. 확인: 패키지·SHA-1·Google 사용 설정 모두 정상, 15초 무응답 알림 확인됨.
+- 0.16.7: 원인 = android/variables.gradle에 rgcfaIncludeGoogle=true, androidxCredentialsVersion='1.3.0' 없음 → tools/android-setup.sh에 추가(멱등). 다음: 새 APK 설치 후 Google 로그인 확인. 스크린샷 촬영은 Artifact 테스트 본, 폰 세로 하나(사용자 선택), JS는 claude.ai에서 막혀 클릭·스크린샷만.
