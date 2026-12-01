@@ -1,0 +1,9 @@
+/* elMotion · Firebase 웹 앱 설정 (로그인·기록 동기화)
+   Firebase 콘솔 → 프로젝트 설정 → '내 앱'의 웹 앱(</>) → firebaseConfig 값을 아래에 붙여 넣는다.
+   이 값은 공개되어도 되는 식별 값이다(보안은 Firestore 규칙과 로그인이 맡는다). 값이 비어 있으면 앱은 로그인을 '준비 중'으로 보여 준다. */
+window.ELM_FIREBASE = {
+  apiKey: "",
+  authDomain: "",
+  projectId: "",
+  appId: "",
+};

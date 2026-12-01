@@ -1,138 +1,198 @@
-/* elMotion · 기기 연동 (2026-11-25 사용자 확정)
-   태블릿·휴대폰의 기록(직접 잰 것 + 가져온 파일)을 사용자의 구글 드라이브 '앱 전용 공간'(appDataFolder)에 모아 서로 맞춘다.
-   - 앱 전용 공간: 이 앱만 읽고 쓰는 숨은 폴더. 드라이브의 다른 파일은 볼 수 없다 (drive.appdata, 구글 심사가 필요 없는 범위).
-   - 기록 하나 = 파일 하나 (<기록 id>.json). 목록만 받아도 비교할 수 있게 appProperties에 요약을 단다.
-       rid 기록 id · upd 마지막 수정 시각 · del 지운 시각(0 = 살아 있음) · key 가져온 파일의 '이름+용량' 지문 · nm 이름 앞부분 · st 측정 시각
+/* elMotion · 로그인 + 기기 연동 (2026-12-02)
+   구글 또는 애플 계정으로 로그인(Firebase Authentication)하고, 기록(직접 잰 것 + 가져온 파일)을 계정별 Firestore에 모아 기기끼리 맞춘다.
+   (이전: 구글 드라이브 앱 전용 공간. 애플 로그인은 드라이브를 쓸 수 없어 Firestore로 바꿨다.)
+   - 저장 위치: users/{uid}/rides/{기록 id}  (요약: rid 기록 id · upd 마지막 수정 시각 · del 지운 시각(0 = 살아 있음) · key 가져온 파일의 '이름+용량' 지문 · nm 이름 앞부분 · st 측정 시각 · n 조각 수 · z 압축 여부)
+     본문(JSON을 gzip·base64)은 70만 글자씩 users/{uid}/rides/{id}/parts/{0,1,...}에 나눠 담는다 (문서 하나 1MiB 제한).
    - 같은 파일: 가져온 파일의 이름과 용량이 모두 같으면 같은 기록으로 보고 하나만 남긴다 (id가 작은 쪽).
-   - 지우기: 어느 기기에서 지우든 모든 기기에서 지운다. 드라이브에는 30일 동안 남겨 '지운 기록'에서 되살릴 수 있다.
+   - 지우기: 어느 기기에서 지우든 모든 기기에서 지운다. 서버에는 30일 동안 남겨 '지운 기록'에서 되살릴 수 있다.
    - 고친 기록(이름 바꾸기 등): 나중에 고친 쪽이 이긴다.
-   - 신호가 없을 때(엘리베이터 안)는 그대로 쓰고, 신호가 돌아오면 맞춘다. */
-const GSYNC_CLIENT_ID = "644111210876-nurq623vl9hj7dfoofniqsojbcsl1tk5.apps.googleusercontent.com";   // 구글 클라우드의 OAuth 클라이언트 ID (웹 애플리케이션, 승인된 출처 https://sphw7703.github.io)
+   - 신호가 없을 때(엘리베이터 안)는 그대로 쓰고, 신호가 돌아오면 맞춘다.
+   - 웹(브라우저)은 Firebase 웹 SDK 팝업 로그인, 안드로이드 앱은 @capacitor-firebase/authentication 네이티브 로그인. 서버 통신은 둘 다 Firestore REST + 로그인 ID 토큰. */
+const FB_SDK = "11.0.2";
+
+const fbauth = {
+  user: null, _web: null, webReady: false,
+  get cfg() { return window.ELM_FIREBASE || {}; },
+  get ready() { const c = this.cfg; return !!(c.apiKey && c.projectId && c.appId); },
+  get native() { return typeof isNative === "function" && isNative(); },
+  plug() { return window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.FirebaseAuthentication; },
+  pick(u) { return { uid: u.uid, email: u.email || "", name: u.displayName || "" }; },
+  /** 웹: Firebase SDK를 미리 불러 둔다 (로그인 팝업은 버튼을 누른 그 순간에 열어야 막히지 않아서) */
+  webSdk() {
+    if (!this._web) {
+      this._web = (async () => {
+        const base = `https://www.gstatic.com/firebasejs/${FB_SDK}/`;
+        const [app, auth] = await Promise.all([import(base + "firebase-app.js"), import(base + "firebase-auth.js")]);
+        const au = auth.getAuth(app.initializeApp(this.cfg));
+        await au.authStateReady();
+        this.webReady = true;
+        return { A: auth, au };
+      })().catch(e => { this._web = null; throw e; });
+    }
+    return this._web;
+  },
+  /** 앱을 켤 때: 이전에 로그인했으면 그 계정을 되살린다 */
+  async restore() {
+    if (!this.ready) return null;
+    try {
+      if (this.native) { const r = await this.plug().getCurrentUser(); this.user = r && r.user ? this.pick(r.user) : null; }
+      else { const w = await this.webSdk(); this.user = w.au.currentUser ? this.pick(w.au.currentUser) : null; }
+    } catch (e) { this.user = null; }
+    return this.user;
+  },
+  /** kind: "google" | "apple" */
+  async signIn(kind) {
+    if (this.native) {
+      const P = this.plug(); if (!P) throw new Error("no-plugin");
+      const r = kind === "apple" ? await P.signInWithApple() : await P.signInWithGoogle();
+      this.user = this.pick(r.user); return this.user;
+    }
+    if (!this.webReady) { this.webSdk().catch(() => {}); const e = new Error("not-ready"); e.notReady = true; throw e; }
+    const { A, au } = await this._web;
+    let prov;
+    if (kind === "apple") { prov = new A.OAuthProvider("apple.com"); prov.addScope("email"); prov.addScope("name"); }
+    else prov = new A.GoogleAuthProvider();
+    const r = await A.signInWithPopup(au, prov);
+    this.user = this.pick(r.user); return this.user;
+  },
+  async idToken(force) {
+    if (this.native) { const r = await this.plug().getIdToken({ forceRefresh: !!force }); return r && r.token; }
+    const { au } = await this.webSdk();
+    return au.currentUser ? au.currentUser.getIdToken(!!force) : null;
+  },
+  async signOut() {
+    try { if (this.native) await this.plug().signOut(); else { const { A, au } = await this.webSdk(); await A.signOut(au); } } catch (e) { /* 무시 */ }
+    this.user = null;
+  },
+};
+const isCancel = e => !!e && (/cancel|closed|dismiss/i.test(String(e.code || "") + " " + String(e.message || "")));
 
 const gsync = {
-  clientId: GSYNC_CLIENT_ID,
-  SCOPE: "https://www.googleapis.com/auth/drive.appdata",
-  KEEP: 30 * 864e5,                 // 지운 기록을 드라이브에 남겨 두는 기간
-  token: null, exp: 0, client: null, gis: null, busy: false, again: false, timer: 0, state: "", _res: null,
+  KEEP: 30 * 864e5,                 // 지운 기록을 서버에 남겨 두는 기간
+  CH: 700000,                       // 본문 조각 하나의 글자 수
+  busy: false, again: false, timer: 0, state: "", checking: false,
 
-  get ready() { return !!this.clientId; },
+  get ready() { return fbauth.ready; },
   get on() { return prefs.get("sync.on", "0") === "1"; },
   set on(v) { prefs.set("sync.on", v ? "1" : "0"); },
   get dead() { try { return JSON.parse(prefs.get("sync.dead", "{}")) || {}; } catch (e) { return {}; } },
   set dead(o) { prefs.set("sync.dead", JSON.stringify(o)); },
   get last() { return +prefs.get("sync.last", "0") || 0; },
+  tokenOk() { return !!fbauth.user; },                                  // (이름은 예전 그대로) 로그인되어 있는가
+  get live() { return this.on && !!fbauth.user; },
 
   init() {
-    try { const t = JSON.parse(prefs.get("sync.tok", "null")); if (t && t.exp > Date.now() + 60e3) { this.token = t.v; this.exp = t.exp; } } catch (e) { /* 무시 */ }
-    if (this.on) this.preload();
     this.render();
-    if (this.on && this.tokenOk()) this.soon(800);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden && this.on && this.tokenOk()) this.soon(400); });
-    window.addEventListener("online", () => { if (this.on && this.tokenOk()) this.soon(400); });
-  },
-  tokenOk() { return !!this.token && this.exp > Date.now() + 60e3; },
-
-  /** 구글 로그인 도구를 미리 불러 둔다 (로그인 창은 버튼을 누른 그 순간에 열어야 막히지 않아서) */
-  preload() {
-    if (!this.ready || this.gis) return this.gis;
-    this.gis = new Promise(res => {
-      if (window.google && google.accounts && google.accounts.oauth2) return res(true);
-      const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true;
-      s.onload = () => res(true); s.onerror = () => { this.gis = null; res(false); };
-      document.head.appendChild(s);
+    if (!fbauth.ready) return;
+    this.checking = true; this.render();
+    fbauth.restore().then(u => {
+      this.checking = false;
+      if (u) this.on = true;                                             // 로그인 상태가 남아 있으면 연동 켬
+      this.render(); if (this.live) this.soon(800);
     });
-    return this.gis;
+    this.preload();
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && this.live) this.soon(400); });
+    window.addEventListener("online", () => { if (this.live) this.soon(400); });
   },
-  /** 버튼을 누른 순간에만 부른다: 구글 계정 창 → 토큰 */
-  askToken(prompt) {
-    return new Promise(res => {
-      if (!(window.google && google.accounts && google.accounts.oauth2)) { this.preload(); toast("구글 연결을 준비하고 있어요. 잠시 뒤 다시 눌러 주세요."); return res(false); }
-      if (!this.client) this.client = google.accounts.oauth2.initTokenClient({
-        client_id: this.clientId, scope: this.SCOPE,
-        callback: r => this._got(r), error_callback: () => this._got(null),
-      });
-      this._res = res;
-      const hint = prefs.get("sync.email", "");
-      this.client.requestAccessToken(hint ? { prompt: prompt || "", hint } : { prompt: prompt || "" });
-    });
-  },
-  _got(r) {
-    const ok = !!(r && r.access_token && google.accounts.oauth2.hasGrantedAllScopes(r, this.SCOPE));
-    if (ok) { this.token = r.access_token; this.exp = Date.now() + (r.expires_in || 3600) * 1000; prefs.set("sync.tok", JSON.stringify({ v: this.token, exp: this.exp })); }
-    const f = this._res; this._res = null; if (f) f(ok);
-  },
+  preload() { if (fbauth.ready && !fbauth.native) fbauth.webSdk().then(() => this.render()).catch(() => {}); },
 
-  /* ───── 연결 · 끊기 ───── */
-  async connect() {
-    if (!(await this.askToken(""))) { toast("구글 드라이브에 연결하지 못했어요."); return; }
-    try { const a = await (await this.api("drive/v3/about?fields=user(emailAddress)")).json(); if (a.user && a.user.emailAddress) prefs.set("sync.email", a.user.emailAddress); } catch (e) { /* 계정 표시만 못 함 */ }
-    this.on = true; this.render(); toast("구글 드라이브에 연결했어요. 동기화할게요.");
+  /* ───── 로그인 · 로그아웃 ───── */
+  async connect(kind) {
+    if (!fbauth.ready) { toast("로그인 설정이 아직 없어요."); return; }
+    try { await fbauth.signIn(kind); }
+    catch (e) {
+      if (e && e.notReady) toast("로그인을 준비하고 있어요. 잠시 뒤 다시 눌러 주세요.");
+      else if (!isCancel(e)) toast(kind === "apple" ? "Apple로 로그인하지 못했어요." : "Google로 로그인하지 못했어요.");
+      return;
+    }
+    const u = fbauth.user;
+    prefs.set("sync.who", u.email || u.name || (kind === "apple" ? "Apple 계정" : "Google 계정"));
+    this.on = true; this.render(); toast("로그인했어요. 동기화할게요.");
     this.run();
   },
   async disconnect() {
-    if (!(await confirmDlg("기기 연동을 끌까요?", "이 기기의 기록은 그대로 남고, 드라이브의 기록도 지워지지 않아요."))) return;
-    try { if (this.token && window.google) google.accounts.oauth2.revoke(this.token, () => {}); } catch (e) { /* 무시 */ }
-    this.token = null; this.exp = 0; prefs.set("sync.tok", "null"); this.on = false; this.state = ""; this.render(); toast("기기 연동을 껐어요.");
+    if (!(await confirmDlg("로그아웃할까요?", "이 기기의 기록은 그대로 남고, 서버의 기록도 지워지지 않아요."))) return;
+    await fbauth.signOut();
+    this.on = false; this.state = ""; this.render(); toast("로그아웃했어요.");
   },
-  /** 기록 줄의 상태 글자를 누르거나 '지금 맞추기': 토큰이 끝났으면 다시 받고 맞춘다 */
+  /** '지금 맞추기' */
   async now() {
     if (!this.on) return;
-    if (!this.tokenOk() && !(await this.askToken(""))) { this.setState("need"); return; }
+    if (!fbauth.user) { this.setState("need"); toast("다시 로그인해 주세요."); return; }
     this.run();
   },
 
   /* ───── 기록 저장소에서 부르는 곳 ───── */
   touched(id, deleted) {
     if (deleted) { const d = this.dead; d[id] = Date.now(); this.dead = d; }
-    if (this.on) this.soon(1500);
+    if (this.live) this.soon(1500);
   },
   soon(ms) { clearTimeout(this.timer); this.timer = setTimeout(() => this.run(), ms); },
 
-  /* ───── 드라이브 ───── */
-  async api(path, opt) {
+  /* ───── Firestore (REST) ───── */
+  url(path) { return `https://firestore.googleapis.com/v1/projects/${fbauth.cfg.projectId}/databases/(default)/documents/users/${fbauth.user.uid}${path}`; },
+  async api(path, opt, retry = true) {
+    if (!fbauth.user) { const e = new Error("auth"); e.auth = true; throw e; }
+    const tok = await fbauth.idToken(!retry);
+    if (!tok) { const e = new Error("auth"); e.auth = true; throw e; }
     opt = opt || {};
-    const r = await fetch("https://www.googleapis.com/" + path, Object.assign({}, opt, { headers: Object.assign({}, opt.headers || {}, { Authorization: "Bearer " + this.token }) }));
-    if (r.status === 401) { this.token = null; prefs.set("sync.tok", "null"); const e = new Error("auth"); e.auth = true; throw e; }
-    if (!r.ok && r.status !== 404) throw new Error("drive " + r.status);
+    const r = await fetch(this.url(path), Object.assign({}, opt, { headers: Object.assign({ "Content-Type": "application/json" }, opt.headers || {}, { Authorization: "Bearer " + tok }) }));
+    if (r.status === 401) { if (retry) return this.api(path, opt, false); const e = new Error("auth"); e.auth = true; throw e; }
+    if (!r.ok && r.status !== 404) throw new Error("firestore " + r.status);
     return r;
   },
+  fields(o) { const f = {}; for (const k of Object.keys(o)) f[k] = { stringValue: String(o[k]) }; return f; },
+  plain(f) { const o = {}; for (const k of Object.keys(f || {})) o[k] = f[k].stringValue != null ? f[k].stringValue : f[k].integerValue != null ? f[k].integerValue : ""; return o; },
   async listRemote() {
     const files = []; let pt = "";
     do {
-      const q = `drive/v3/files?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,name,appProperties)${pt ? "&pageToken=" + encodeURIComponent(pt) : ""}`;
-      const r = await (await this.api(q)).json(); files.push(...(r.files || [])); pt = r.nextPageToken || "";
+      const r = await (await this.api(`/rides?pageSize=300${pt ? "&pageToken=" + encodeURIComponent(pt) : ""}`)).json();
+      for (const d of r.documents || []) files.push({ id: d.name.split("/").pop(), appProperties: this.plain(d.fields) });
+      pt = r.nextPageToken || "";
     } while (pt);
     return files;
   },
+  async getMeta(id) { const r = await this.api(`/rides/${id}`); return r.status === 404 ? null : this.plain((await r.json()).fields); },
   props(rec, del) {
     return { rid: rec.id, upd: String(rec.updatedAt || 0), del: String(del || 0), key: rec.srcKey || "",
       nm: (rec.name || "").slice(0, 30), st: String(rec.startedAt || 0) };
   },
-  async upload(rec, fileId) {
-    const meta = { name: rec.id + ".json", mimeType: "application/json", appProperties: this.props(rec) };
-    if (!fileId) meta.parents = ["appDataFolder"];
-    const b = "elm" + Math.random().toString(36).slice(2);
-    const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${packRec(rec)}\r\n--${b}--`;
-    const r = await this.api(`upload/drive/v3/files${fileId ? "/" + fileId : ""}?uploadType=multipart&fields=id`,
-      { method: fileId ? "PATCH" : "POST", headers: { "Content-Type": `multipart/related; boundary=${b}` }, body });
-    return (await r.json()).id;
+  async upload(rec) {
+    const id = rec.id, { s, z } = await zipText(packRec(rec));
+    const n = Math.max(1, Math.ceil(s.length / this.CH));
+    let old = 0; try { const m = await this.getMeta(id); old = m ? +m.n || 0 : 0; } catch (e) { /* 새 기록 */ }
+    for (let k = 0; k < n; k++)                                        // 본문 조각을 먼저, 요약은 맨 마지막에 (요약이 있으면 본문이 다 올라간 것)
+      await this.api(`/rides/${id}/parts/${k}`, { method: "PATCH", body: JSON.stringify({ fields: this.fields({ s: s.slice(k * this.CH, (k + 1) * this.CH) }) }) });
+    await this.api(`/rides/${id}`, { method: "PATCH", body: JSON.stringify({ fields: this.fields(Object.assign(this.props(rec), { n, z: z ? 1 : 0 })) }) });
+    for (let k = n; k < old; k++) await this.api(`/rides/${id}/parts/${k}`, { method: "DELETE" });
+    return id;
   },
-  async pull(fileId) {
-    const rec = unpackRec(await (await this.api(`drive/v3/files/${fileId}?alt=media`)).text());
+  async pull(id) {
+    const m = await this.getMeta(id); if (!m) throw new Error("missing");
+    const n = +m.n || 1, parts = [];
+    for (let k = 0; k < n; k++) parts.push(this.plain((await (await this.api(`/rides/${id}/parts/${k}`)).json()).fields).s || "");
+    const rec = unpackRec(await unzipText(parts.join(""), m.z === "1"));
     await store.put(rec, { quiet: true });
     return rec;
   },
-  patchMeta(fileId, p) {
-    return this.api(`drive/v3/files/${fileId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ appProperties: p }) });
+  patchMeta(id, p) {
+    const mask = Object.keys(p).map(k => "updateMask.fieldPaths=" + encodeURIComponent(k)).join("&");
+    return this.api(`/rides/${id}?${mask}`, { method: "PATCH", body: JSON.stringify({ fields: this.fields(p) }) });
   },
-  drop(fileId) { return this.api(`drive/v3/files/${fileId}`, { method: "DELETE" }); },
+  async drop(id) {
+    try {
+      const r = await (await this.api(`/rides/${id}/parts?pageSize=300`)).json();
+      for (const d of r.documents || []) await this.api(`/rides/${id}/parts/${d.name.split("/").pop()}`, { method: "DELETE" });
+    } catch (e) { /* 조각이 없으면 넘어간다 */ }
+    return this.api(`/rides/${id}`, { method: "DELETE" });
+  },
 
   /* ───── 맞추기 ───── */
   async run() {
-    if (!this.on || !this.ready) return;
+    if (!this.on || !fbauth.ready) return;
     if (this.busy) { this.again = true; return; }
     if (!navigator.onLine) { this.setState("offline"); return; }
-    if (!this.tokenOk()) { this.setState("need"); return; }
+    if (!fbauth.user) { this.setState("need"); return; }
     this.busy = true; this.setState("busy");
     let changed = false;
     try {
@@ -154,7 +214,7 @@ const gsync = {
       for (const [rid, f] of R) {
         const m = L.get(rid);
         if (f.del) {                                            // 지운 기록 (어느 기기에서든)
-          delete dead[rid];                                     // 드라이브에 이미 반영됨
+          delete dead[rid];                                     // 서버에 이미 반영됨
           if (now - f.del > this.KEEP) await this.drop(f.id);
           else if (m) { await store.del(rid, { quiet: true }); changed = true; }
           continue;
@@ -168,7 +228,7 @@ const gsync = {
         if (!m) { await this.pull(f.id); changed = true; continue; }                          // 다른 기기의 새 기록
         const lu = m.updatedAt || 0;
         if (f.upd > lu) { await this.pull(f.id); changed = true; }
-        else if (lu > f.upd) { const rec = await store.get(rid); if (rec) await this.upload(rec, f.id); }
+        else if (lu > f.upd) { const rec = await store.get(rid); if (rec) await this.upload(rec); }
       }
       for (const m of metas) {                                  // 이 기기에만 있는 기록
         if (R.has(m.id) || dead[m.id]) continue;
@@ -190,7 +250,7 @@ const gsync = {
 
   /* ───── 지운 기록 (30일) ───── */
   async trash() {
-    if (!this.tokenOk() && !(await this.askToken(""))) { toast("구글 드라이브에 연결하지 못했어요."); return; }
+    if (!fbauth.user) { toast("먼저 로그인해 주세요."); return; }
     let list = [];
     try {
       const now = Date.now();
@@ -202,7 +262,7 @@ const gsync = {
       const nm = x.p.nm || fmtDate(+x.p.st || 0);
       return `<div class="trash-row"><div class="t"><b>${esc(nm)}</b><span>${left}일 뒤 완전히 지워져요</span></div><button class="pill-btn" data-fid="${x.id}">되살리기</button></div>`;
     };
-    dialog(`<h3>지운 기록</h3><p>지운 기록은 30일 동안 드라이브에 남아 있어요.</p>
+    dialog(`<h3>지운 기록</h3><p>지운 기록은 30일 동안 서버에 남아 있어요.</p>
       <div class="trash-list">${list.length ? list.map(row).join("") : `<p class="empty">지운 기록이 없어요.</p>`}</div>
       <div class="acts"><button class="solid" id="tOk">닫기</button></div>`, (b, close) => {
       b.querySelector("#tOk").onclick = close;
@@ -211,7 +271,7 @@ const gsync = {
         try {
           const rec = await this.pull(btn.dataset.fid);
           rec.updatedAt = Date.now(); await store.put(rec, { quiet: true });
-          await this.upload(rec, btn.dataset.fid);                // del 0 + 새 수정 시각
+          await this.upload(rec);                                  // del 0 + 새 수정 시각
           const d = this.dead; delete d[rec.id]; this.dead = d;
           btn.closest(".trash-row").remove(); await records.render(); toast("기록을 되살렸어요.");
         } catch (e) { btn.disabled = false; toast("되살리지 못했어요."); }
@@ -223,24 +283,45 @@ const gsync = {
   setState(s) { this.state = s; this.render(); },
   render() {
     const card = $("#syncCard"); if (!card) return;
-    const desc = $("#syncDesc"), btn = $("#syncBtn"), acts = $("#syncActs"), icons = $("#syncIcons");   // 동기화 상태는 설정에서만 보여 준다 (2026-11-25)
-    icons.hidden = !(this.ready && this.on);
+    const desc = $("#syncDesc"), login = $("#syncLogin"), acts = $("#syncActs"), icons = $("#syncIcons");   // 동기화 상태는 설정에서만 보여 준다 (2026-11-25)
+    const live = this.live;
+    icons.hidden = !live;
     $("#syncNow").classList.toggle("spin", this.state === "busy");      // 동기화 중: 새로 고침 아이콘이 돈다
     const t = this.last ? fmtClock(this.last) : "";
-    if (!this.ready) { desc.textContent = "준비 중이에요. 구글 앱 키를 넣으면 쓸 수 있어요."; btn.hidden = true; acts.hidden = true; }
-    else if (!this.on) { desc.textContent = "태블릿과 휴대폰의 기록을 구글 드라이브로 동기화해요."; btn.hidden = false; btn.textContent = "구글로 연결"; acts.hidden = true; }
+    if (!fbauth.ready) { desc.textContent = "준비 중이에요. Firebase 설정을 넣으면 로그인할 수 있어요."; login.hidden = true; acts.hidden = true; }
+    else if (this.checking) { desc.textContent = "로그인 상태를 확인하고 있어요..."; login.hidden = true; acts.hidden = true; }
+    else if (!live) {
+      desc.textContent = this.on ? "로그인이 풀렸어요. 다시 로그인하면 기록을 이어서 동기화해요." : "로그인하면 태블릿과 휴대폰의 기록을 내 계정으로 동기화해요.";
+      login.hidden = false; acts.hidden = true;
+      const ap = $("#syncApple"); if (ap) ap.hidden = false;
+    }
     else {
-      const who = prefs.get("sync.email", "");
+      const who = prefs.get("sync.who", "") || fbauth.user.email || fbauth.user.name;
       const st = this.state === "busy" ? "동기화 중..."
         : this.state === "err" ? "동기화하지 못했어요. 새로 고침을 눌러 주세요"
         : this.state === "offline" ? "신호가 돌아오면 동기화해요"
-        : this.state === "need" || (!this.tokenOk() && this.state !== "ok") ? (t ? `${t}에 동기화됨 · 새로 고침을 눌러 다시 동기화` : "새로 고침을 눌러 동기화해요")
-        : t ? `${t}에 동기화됨` : "연결됨";
+        : this.state === "need" ? "다시 로그인해 주세요"
+        : t ? `${t}에 동기화됨` : "로그인됨";
       desc.textContent = `${who ? who + " · " : ""}${st}`;
-      btn.hidden = true; acts.hidden = false;
+      login.hidden = true; acts.hidden = false;
     }
   },
 };
+
+/** 글자 ↔ 압축 + base64 (CompressionStream이 없는 오래된 웹뷰는 압축 없이) */
+function bytesB64(u) { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+function b64Bytes(b) { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+async function zipText(text) {
+  if (typeof CompressionStream === "undefined") return { s: bytesB64(new TextEncoder().encode(text)), z: 0 };
+  const buf = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  return { s: bytesB64(buf), z: 1 };
+}
+async function unzipText(b64, z) {
+  const u = b64Bytes(b64);
+  if (!z) return new TextDecoder().decode(u);
+  if (typeof DecompressionStream === "undefined") throw new Error("no-gunzip");
+  return new TextDecoder().decode(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+}
 
 /* 기록 ↔ 글자: 숫자 배열(Float32Array 등)은 base64로 담아 크기와 정밀도를 지킨다 */
 function packRec(rec) {

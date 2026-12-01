@@ -1,0 +1,13 @@
+{
+  "appId": "io.github.sphw7703.elmotion",
+  "appName": "elMotion",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "FirebaseAuthentication": {
+      "skipNativeAuth": false,
+      "providers": ["google.com", "apple.com"]
+    }
+  }
+}

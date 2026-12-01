@@ -1,0 +1,86 @@
+name: Android APK
+
+# 수동 실행(Actions 탭 → Android APK → Run workflow) 또는 'apk-0.16.1' 같은 태그를 올리면 APK를 만든다.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["apk-*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+
+      - name: 의존성 설치
+        run: npm install --no-audit --no-fund
+
+      - name: 웹 파일 모으기
+        run: bash tools/prepare-www.sh
+
+      - name: 안드로이드 프로젝트 만들기
+        run: |
+          npx cap add android
+          bash tools/android-setup.sh
+
+      - name: Firebase 설정 파일 넣기 (있을 때만)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "google-services.json 적용"
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON 비밀값이 없어 앱 안 구글·애플 로그인이 동작하지 않아요."
+          fi
+
+      - name: 웹 → 앱 동기화
+        run: npx cap sync android
+
+      - name: APK 빌드
+        working-directory: android
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          chmod +x gradlew
+          if [ -n "$KS_B64" ]; then ./gradlew assembleRelease --no-daemon; else ./gradlew assembleDebug --no-daemon; fi
+
+      - name: 서명 (키스토어가 있으면 고정 키로, 없으면 임시 디버그 키)
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p out
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > release.keystore
+            "$BT/zipalign" -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk out/aligned.apk
+            "$BT/apksigner" sign --ks release.keystore --ks-pass "pass:$KS_PASS" --ks-key-alias "$KS_ALIAS" --key-pass "pass:${KEY_PASS:-$KS_PASS}" --out out/elMotion.apk out/aligned.apk
+            rm -f out/aligned.apk release.keystore
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk out/elMotion.apk
+            echo "::warning::키스토어 비밀값이 없어 매번 바뀌는 임시 키로 서명했어요. 구글 로그인(SHA-1 등록)과 '덮어 설치'를 쓰려면 고정 키스토어를 등록하세요."
+          fi
+          "$BT/apksigner" verify --print-certs out/elMotion.apk | grep -i "SHA-1\|SHA-256" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: elMotion-apk
+          path: out/elMotion.apk
+
+      - name: 릴리스에 첨부 (태그로 실행했을 때)
+        if: startsWith(github.ref, 'refs/tags/apk-')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/elMotion.apk

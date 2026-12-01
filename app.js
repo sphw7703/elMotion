@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.15.9";
+const APP_VERSION = "0.16.1";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, cube: 30 };   // cube: 흔들림 큐브 물 높이 (가중 p-p, 25 gal 넘으면 매우 나쁨)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, cube: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -144,6 +144,14 @@ function confirmDlg(title, text, yes = "예", no = "아니요", warn = false) {
 }
 
 /** 아이콘 등장: 0.1초 간격 */
+/** 쓸어 넘긴 직후 스크롤 영역에 남는 관성·늘어남(오버스크롤) 효과를 끊는다 (2026-12-02).
+ *  바닥에서 위로 쓸면 '늘어나는' 효과가 도는 중에 내용이 바뀌는데, 이때 바뀐 화면이 위아래로 늘어진 채 굳는 버그가 있었다.
+ *  스크롤 영역을 두 프레임 동안 잠갔다가 풀면 효과가 초기화된다 */
+function unstick(el) {
+  if (!el) return;
+  el.style.overflowY = "hidden"; el.scrollTop = 0;
+  requestAnimationFrame(() => requestAnimationFrame(() => { el.style.overflowY = ""; el.scrollTop = 0; }));
+}
 function stagger(root, max = 14) {
   const els = [...root.querySelectorAll(".pop")]; if (!els.length) return;
   els.forEach(el => el.classList.remove("in")); void root.offsetWidth;   // 배치 계산은 한 번만 (예전: 아이콘마다 한 번, 2026-12-01)
@@ -766,6 +774,7 @@ const store = {
   },
 };
 
+const isNative = () => !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());   // 안드로이드 앱(Capacitor) 안인가
 const inPreview = () => !!(window.claude && window.claude.use);
 
 /* ════════════════════════════════════════════════════════════════
@@ -1128,7 +1137,7 @@ const home = {
       const reset = measuring ? `<button class="pill-btn round hold" id="bReset" aria-label="리셋 (0.3초 이상 누르고 떼기)" title="0.3초 이상 누르고 떼면 리셋"><i class="fill"></i>${ICON.reset}</button>` : "";
       box.innerHTML = `<div class="toggle-wrap act-row">${tog}${measuring ? `<span class="act-grp">${reset}${pause}${stop}</span>` : cancel}</div>`;
     }
-    if ($("#bTog")) $("#bTog").onclick = () => { this.detail = !this.detail; this.render(); };
+    if ($("#bTog")) $("#bTog").onclick = () => { this.detail = !this.detail; this.render(); unstick($("#pHome")); };
     if ($("#bPause")) {
       // 누르기 시작한 순간의 위치를 기억해 두었다가, 그 0.2초 전까지만 남긴다
       let at = null;
@@ -1431,6 +1440,13 @@ async function saveFile(filename, text) {
     try { await downloads.save({ filename, data }); return true; }
     catch (e) { if (e && e.code === "declined") return false; toast("파일을 저장하지 못했어요."); return false; }
   }
+  if (isNative()) {   // 안드로이드 앱: 웹뷰는 a[download]가 안 되어 캐시에 쓴 뒤 공유 창(저장·드라이브·메신저)을 연다 (2026-12-02)
+    try {
+      const P = Capacitor.Plugins, r = await P.Filesystem.writeFile({ path: filename, data, directory: "CACHE", encoding: "utf8" });
+      await P.Share.share({ title: filename, url: r.uri, dialogTitle: "기록 CSV 저장·공유" });
+      return true;
+    } catch (e) { if (e && /cancel/i.test(String(e.message || e))) return false; toast("파일을 저장하지 못했어요."); return false; }
+  }
   try {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([data], { type: "text/csv" })); a.download = filename;
@@ -1469,7 +1485,7 @@ const detail = {
   /** 간단히 ↔ 자세히: 자세히는 뒤로 가기 한 단계로 쌓아서, 뒤로 가면 간단히로 돌아온다 */
   setDetail(on) {
     if (on === this.detail) return;
-    this.detail = on; relay(); this.render(); $("#detailIn").scrollTop = 0;
+    this.detail = on; relay(); this.render(); unstick($("#detailIn"));
   },
   render() {
     const r = this.rec, A = analysisOf(r), ev = A.m.eval, box = $("#detailIn");
@@ -1679,7 +1695,7 @@ const settings = {
    도움말
    ════════════════════════════════════════════════════════════════ */
 const help = {
-  i: 0,
+  i: 0, first: false, P: [], N: 0, sec: [],
   build() {
     const phone = (x, y, w, h, extra = "") => `<g ${extra}><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${w * .18}" fill="var(--ink)"/><rect x="${x + 3}" y="${y + 3}" width="${w - 6}" height="${h - 6}" rx="${w * .14}" fill="url(#hscr)"/><circle cx="${x + w / 2}" cy="${y + h * .42}" r="${w * .22}" fill="rgba(255,255,255,.5)" stroke="#fff" stroke-width="1.2"/><path d="M${x + w * .28} ${y + h * .46} q${w * .11} -4 ${w * .22} 0 t${w * .22} 0 v${w * .12} h-${w * .44} z" fill="#2C46BE" opacity=".85"/></g>`;
     const defs = `<defs><linearGradient id="hscr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E3E9F2"/><stop offset="1" stop-color="#D8E0EC"/></linearGradient>
@@ -1706,6 +1722,78 @@ const help = {
     const s3 = `<svg viewBox="0 0 300 300" class="ill">${defs}${car}
       <g clip-path="url(#hcar)"><g class="h3-lift">${phone(132, 96, 36, 76)}</g></g>
       <g class="h3-badge"><rect x="98" y="34" width="104" height="30" rx="9" fill="#D23F47"/><rect x="113" y="44" width="10" height="10" rx="2" fill="#fff"/><text x="160" y="54" font-size="12" font-weight="800" fill="#fff" text-anchor="middle" font-family="NanumSquareNeo, sans-serif">측정 종료</text></g></svg>`;
+        // ── 새 장들의 그림: 휴대폰 화면 틀 + 안에 들어갈 장면 (2026-12-02)
+    const C = { acc: "#2C46BE", lat: "#94657F", spd: "#65518E" };
+    const scr = inner => `<svg viewBox="0 0 300 300" class="ill" aria-hidden="true">${defs}
+      <rect x="86" y="14" width="128" height="272" rx="26" fill="var(--ink)"/><rect x="91" y="19" width="118" height="262" rx="22" fill="url(#hscr)"/>
+      <rect x="132" y="26" width="36" height="7" rx="3.5" fill="var(--ink)"/>${inner}</svg>`;
+    const T = (x, y, s, t, fill = "#fff", w = 800, a = "middle") => `<text x="${x}" y="${y}" font-size="${s}" font-weight="${w}" fill="${fill}" text-anchor="${a}" font-family="NanumSquareNeo, sans-serif">${t}</text>`;
+    const ball = (x, y, r, c, t) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><ellipse cx="${x - r * .3}" cy="${y - r * .45}" rx="${r * .4}" ry="${r * .22}" fill="rgba(255,255,255,.45)"/>${t ? T(x, y + r * .15, r * .5, t) : ""}`;
+    const bar = (x, y, w, o = 1) => `<rect x="${x}" y="${y}" width="${w}" height="6" rx="3" fill="#9AA0B8" opacity="${o}"/>`;
+    const card = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="#fff" stroke="#E1E4EF"/>`;
+    const ring = (x, y, r = 11) => `<circle class="hr" cx="${x}" cy="${y}" r="${r}" fill="none" stroke="var(--accent)" stroke-width="2.4" style="transform-origin:${x}px ${y}px"/>`;
+    const up = (x, y) => `<g class="hup"><path d="M${x - 9} ${y + 5} l9 -9 l9 9" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+    const pill = (x, y, w, h, f, t, tc = "#fff", s = 9) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="${f}"/>${T(x + w / 2, y + h / 2 + s * .36, s, t, tc)}`;
+    const ill = {
+      live: scr(`${ball(150, 78, 25, C.acc, "0.12")}${ball(150, 138, 25, C.lat, "3.4")}${ball(150, 198, 25, C.spd, "59")}${up(150, 244)}${T(150, 266, 9, "자세히 볼래요", "#5B627C", 800)}`),
+      btns: scr(`${ball(150, 100, 34, C.spd, "59.2")}${T(150, 144, 9, "m/min", "#5B627C")}
+        <circle cx="116" cy="206" r="14" fill="#fff" stroke="#C9CDDB"/><path d="M110 206 a6 6 0 1 1 2 4.5 M110 201 v5 h5" fill="none" stroke="#5B627C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="146" cy="206" r="14" fill="#fff" stroke="#C9CDDB"/><rect x="141" y="200" width="3.6" height="12" rx="1.4" fill="#5B627C"/><rect x="148.4" y="200" width="3.6" height="12" rx="1.4" fill="#5B627C"/>
+        ${pill(166, 194, 38, 24, "#D23F47", "정지", "#fff", 10)}
+        <circle class="hhold" cx="116" cy="206" r="19" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-dasharray="120" transform="rotate(-90 116 206)"/>
+        ${T(116, 240, 8, "길게", "var(--accent)", 800)}`),
+      manual: scr(`<rect x="104" y="58" width="92" height="26" rx="13" fill="#fff" stroke="#E1E4EF"/><rect x="150" y="61" width="43" height="20" rx="10" fill="#1B2A63"/>${T(127, 75, 9, "자동", "#5B627C")}${T(171, 75, 9, "수동")}
+        ${ball(150, 150, 30, C.acc, "")}${pill(112, 214, 76, 28, "#1B2A63", "측정 시작", "#fff", 11)}${ring(150, 228, 20)}`),
+      list: scr(`${[52, 116, 180].map((y, k) => `${card(99, y, 102, 54)}${bar(108, y + 10, 46)}${bar(108, y + 22, 30, .6)}<circle cx="116" cy="${y + 40}" r="7" fill="${C.acc}"/><circle cx="140" cy="${y + 40}" r="7" fill="${C.lat}"/><circle cx="164" cy="${y + 40}" r="7" fill="${C.spd}"/>`).join("")}${ring(150, 80, 26)}`),
+      detail: scr(`<rect x="99" y="48" width="102" height="34" rx="10" fill="#fff" stroke="#C9C6F2" stroke-width="2"/>${bar(108, 60, 70)}${bar(108, 70, 48, .6)}
+        ${[112, 160, 208].map((y, k) => `${ball(124, y, 19, [C.acc, C.lat, C.spd][k], "")}${bar(152, y - 8, 40)}${bar(152, y + 4, 28, .6)}`).join("")}${up(150, 262)}`),
+      search: scr(`<rect x="99" y="46" width="102" height="24" rx="12" fill="#fff" stroke="#C9CDDB"/><circle cx="114" cy="57" r="5" fill="none" stroke="#5B627C" stroke-width="2"/><path d="M118 61 l5 5" stroke="#5B627C" stroke-width="2" stroke-linecap="round"/>${T(160, 61, 10, "ㅂㄱ", "#1B2A63", 800)}
+        ${card(99, 90, 102, 58)}${bar(108, 102, 44)}${bar(108, 114, 28, .6)}<circle cx="116" cy="134" r="6" fill="${C.acc}"/><circle cx="136" cy="134" r="6" fill="${C.lat}"/><circle cx="156" cy="134" r="6" fill="${C.spd}"/>
+        <path d="M184 102 l8 8 -12 4 z" fill="#5B627C"/>${ring(186, 106, 12)}
+        ${card(99, 160, 102, 58)}${bar(108, 172, 36, .5)}${bar(108, 184, 24, .35)}`),
+      imp: scr(`<circle cx="150" cy="96" r="34" fill="${C.acc}"/><path d="M150 78 v28 m-12 -10 l12 12 l12 -12 M136 116 h28" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+        ${pill(108, 148, 38, 20, "#fff", "CSV", "#1B2A63", 10).replace('fill="#fff"', 'fill="#fff" stroke="#C9CDDB"')}${pill(154, 148, 38, 20, "#fff", "TXT", "#1B2A63", 10).replace('fill="#fff"', 'fill="#fff" stroke="#C9CDDB"')}
+        ${card(99, 186, 102, 40)}${bar(108, 198, 46)}${bar(108, 210, 28, .6)}${card(99, 234, 102, 40)}${bar(108, 246, 40, .5)}`),
+      sel: scr(`${[48, 98, 148].map((y, k) => `${card(99, y, 102, 42)}<circle cx="114" cy="${y + 21}" r="8" fill="${k < 2 ? "var(--accent)" : "#fff"}" stroke="${k < 2 ? "var(--accent)" : "#C9CDDB"}" stroke-width="1.6"/>${k < 2 ? `<path d="M110 ${y + 21} l3 3 l6 -6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` : ""}${bar(130, y + 12, 52)}${bar(130, y + 24, 34, .6)}`).join("")}
+        ${T(150, 212, 9, "처음과 끝 기록을 눌러요", "#5B627C")}${pill(99, 226, 30, 22, "#fff", "취소", "#1B2A63", 9)}${pill(133, 226, 38, 22, "#fff", "모두", "#1B2A63", 9)}${pill(175, 226, 26, 22, "#D23F47", "2개", "#fff", 9)}`),
+      theme: scr(`<rect x="99" y="48" width="102" height="92" rx="12" fill="#F4F6FB" stroke="#E1E4EF"/>${[0, 1, 2].map(k => ball(120 + k * 30, 94, 11, [C.acc, C.lat, C.spd][k], "")).join("")}${T(150, 130, 9, "라이트", "#5B627C")}
+        <rect x="99" y="150" width="102" height="92" rx="12" fill="#1B2133"/>${[0, 1, 2].map(k => ball(120 + k * 30, 196, 11, [C.acc, C.lat, C.spd][k], "")).join("")}${T(150, 232, 9, "다크", "#C9CDDB")}${pill(124, 250, 52, 18, "#fff", "시스템", "#1B2A63", 9).replace('fill="#fff"', 'fill="#fff" stroke="#C9CDDB"')}`),
+      mode: scr(`${card(99, 46, 102, 64)}${T(150, 66, 9, "측정 방식", "#1B2A63")}<rect x="108" y="74" width="84" height="26" rx="13" fill="#E3E9F2"/><rect x="110" y="76" width="40" height="22" rx="11" fill="#1B2A63"/>${T(130, 91, 9, "자동")}${T(171, 91, 9, "수동", "#5B627C")}
+        ${card(99, 122, 102, 64)}${T(150, 142, 9, "데모 측정", "#1B2A63")}${pill(108, 152, 40, 24, "#fff", "일반", "#1B2A63", 9).replace('fill="#fff"', 'fill="#fff" stroke="#C9CDDB"')}${pill(152, 152, 40, 24, "#fff", "경사형", "#1B2A63", 9).replace('fill="#fff"', 'fill="#fff" stroke="#C9CDDB"')}${ring(172, 164, 16)}`),
+      perf: scr(`${card(99, 70, 102, 96)}${T(150, 92, 9, "성능 모드", "#1B2A63")}<rect x="112" y="116" width="76" height="4" rx="2" fill="#C9CDDB"/><rect x="112" y="116" width="38" height="4" rx="2" fill="#1B2A63"/>
+        ${[0, 1, 2, 3, 4].map(k => `<circle cx="${112 + k * 19}" cy="118" r="${k === 2 ? 8 : 4.5}" fill="${k <= 2 ? "#1B2A63" : "#C9CDDB"}"/>`).join("")}${T(112, 146, 8, "최소", "#5B627C")}${T(188, 146, 8, "극한", "#5B627C")}
+        ${T(150, 200, 9, "느리면 낮추고", "#5B627C")}${T(150, 214, 9, "멋을 원하면 높여요", "#5B627C")}`),
+      sync: scr(`${card(99, 44, 102, 118)}${T(150, 64, 9, "기기 연동", "#1B2A63")}
+        <rect x="108" y="74" width="84" height="24" rx="12" fill="#fff" stroke="#C9CDDB"/>${T(150, 90, 9, "Google로 로그인", "#1B2A63")}<rect x="108" y="104" width="84" height="24" rx="12" fill="#fff" stroke="#C9CDDB"/>${T(150, 120, 9, "Apple로 로그인", "#1B2A63")}
+        <circle cx="130" cy="146" r="9" fill="#E3E9F2"/><path d="M126 146 a4 4 0 1 1 1.4 3 M126 142 v4 h4" fill="none" stroke="#1B2A63" stroke-width="1.6" stroke-linecap="round"/><circle cx="170" cy="146" r="9" fill="#E3E9F2"/><path d="M165.5 143 h9 M167 143 v-2 h6 v2 M166 143 l.7 9 h6.6 l.7 -9" fill="none" stroke="#1B2A63" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        ${T(150, 190, 9, "지운 기록은 30일 보관", "#5B627C")}`),
+      misc: scr(`${[56, 104, 152].map((y, k) => `${card(99, y, 102, 36)}${T(110, y + 22, 9, ["앱으로 설치하기", "약관", "elMotion 0.16"][k], "#1B2A63", 800, "start")}${k < 2 ? `<path d="M186 ${y + 13} l5 5 -5 5" fill="none" stroke="#5B627C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` : ""}`).join("")}${T(150, 214, 9, "© 로엔", "#9AA0B8")}`),
+      qm: scr(`<circle cx="186" cy="52" r="14" fill="#fff" stroke="#C9CDDB"/>${T(186, 58, 16, "?", "#1B2A63", 900)}${ring(186, 52, 18)}
+        ${ball(150, 120, 30, C.acc, "")}${bar(118, 170, 64)}${bar(128, 184, 44, .6)}${pill(116, 226, 68, 26, "#1B2A63", "측정", "#fff", 10)}`),
+    };
+    const sec = ["측정", "기록 관리", "설정"];
+    const P = [
+      { s: 0, t: "두세요.", h: s1, p: ["휴대폰을 바닥에 내려놓거나 벽에 거치하세요."] },
+      { s: 0, t: "보세요.", h: s2, p: ["1초 동안 안정되어 있는 환경에서 자동으로 측정을 시작합니다."] },
+      { s: 0, t: "가져가세요.", h: s3, p: ["휴대폰을 가져가면 자동으로 측정이 끝나요.", `혹은 측정 중에 <span class="inline-stop"><i></i>즉시 정지</span> 를 누르면 즉시 정지돼요.`] },
+      { s: 0, t: "측정 화면", h: ill.live, p: ["가감속도·흔들림·속력이 실시간으로 보여요.", "위로 쓸거나 '자세히 볼래요'를 누르면 그래프가 나와요. 경사형 엘리베이터는 경사각이 따로 떠요."] },
+      { s: 0, t: "측정 중 버튼", h: ill.btns, p: ["리셋(처음부터 다시)과 일시정지는 0.3초 이상 길게 눌렀다 떼면 동작해요.", "정지(측정 종료)는 한 번 누르면 바로 끝나요."] },
+      { s: 0, t: "수동 측정", h: ill.manual, p: ["설정에서 '수동'을 고르면 측정 시작을 누르고, 끝낼 때 측정 종료를 눌러요.", "시작 전에 취소할 수도 있어요."] },
+      { s: 1, t: "기록 목록", h: ill.list, p: ["측정이 끝나면 기록이 자동으로 저장돼요.", "카드에서 가감속도·흔들림·속력과 한 줄 평가를 한눈에 보고, 누르면 자세한 결과가 열려요."] },
+      { s: 1, t: "간단히 · 자세히", h: ill.detail, p: ["간단히 화면에서 위로 쓸면 자세히, 자세히에서 맨 아래까지 내려 한 번 더 쓸면 돌아와요.", "'자세히 볼래요' · '접을래요' 버튼으로도 바꿔요."] },
+      { s: 1, t: "이름과 검색", h: ill.search, p: ["연필 버튼으로 이름을 바꾸면 내보내는 파일 이름으로도 써요.", "돋보기로 파일 이름을 찾아요. 한글 초성(ㅂㄱ)만 써도 돼요."] },
+      { s: 1, t: "파일 가져오기", h: ill.imp, p: ["CSV·TXT 파일을 여러 개 한꺼번에 가져올 수 있어요.", "이름과 용량이 같은 파일은 한 번만 가져와요."] },
+      { s: 1, t: "내보내기 · 삭제", h: ill.sel, p: ["내보내기나 삭제 버튼을 누르고 시작 기록과 끝 기록을 차례로 누르면 그 사이가 한 번에 골라져요.", "'모두 선택'도 있어요. 삭제한 기록은 되돌릴 수 없어요."] },
+      { s: 2, t: "테마", h: ill.theme, p: ["라이트, 다크, 시스템 설정 따르기 중에서 골라요."] },
+      { s: 2, t: "측정 방식 · 데모", h: ill.mode, p: ["측정 방식은 자동(내려놓으면 시작, 가져가면 끝)과 수동(버튼으로 시작·끝)이에요.", "데모 측정은 센서 없이 일반·경사형 신호로 화면을 미리 볼 수 있어요."] },
+      { s: 2, t: "성능 모드", h: ill.perf, p: ["최소·낮음·보통·높음·극한 다섯 단계예요.", "화면이 버벅이면 낮추고, 애니메이션을 더 보고 싶으면 높이세요."] },
+      { s: 2, t: "로그인과 동기화", h: ill.sync, p: ["Google 또는 Apple로 로그인하면 기기끼리 기록이 맞춰져요.", "새로 고침으로 바로 동기화하고, 지운 기록은 30일 안에 되살릴 수 있어요. 로그아웃도 여기서 해요."] },
+      { s: 2, t: "그 밖에", h: ill.misc, p: ["브라우저에서는 '앱으로 설치하기'로 홈 화면에 설치할 수 있어요.", "약관과 데이터 안내, 앱 버전도 여기 있어요."] },
+      { s: -1, t: "도움이 필요하면", h: ill.qm, p: ["측정 화면 오른쪽 위의 ? 버튼을 누르면 이 설명이 언제든 다시 나와요."] },
+    ];
+    this.P = P; this.N = P.length; this.sec = sec;
+    const N = P.length, w = `calc(${N * 100}% + ${N * 40}px)`;
+    const eyebrow = (k) => { const s = P[k].s; if (s < 0) return ""; const same = P.filter(x => x.s === s), n = same.indexOf(P[k]) + 1; return `<div class="help-eye">${sec[s]} · ${n}/${same.length}</div>`; };
     $("#helpIn").innerHTML = `<style>
       .h1-phone { animation: h1 3.4s cubic-bezier(.3,.7,.3,1) infinite; }
       @keyframes h1 { 0% { transform: translateY(-80px) rotate(-8deg); opacity: 0; transform-origin: 150px 170px; } 15% { opacity: 1; } 50%, 85% { transform: translateY(0) rotate(0); opacity: 1; } 100% { transform: translateY(0); opacity: 0; } }
@@ -1722,23 +1810,42 @@ const help = {
       .h3-badge { animation: h3b 4s ease infinite; transform-origin: 150px 49px; }
       @keyframes h3b { 0%, 55% { opacity: 0; transform: scale(.6); } 63%, 94% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
       @media (prefers-reduced-motion: reduce) { .h1-phone, .h1-ring, .h2-water, .h2-wave, .h2-txt, .h3-lift, .h3-badge { animation: none; opacity: 1; } }
+    
+      .hr { animation: hr 1.8s ease-out infinite; }
+      @keyframes hr { 0% { transform: scale(.5); opacity: 0; } 30% { opacity: .95; } 100% { transform: scale(1.5); opacity: 0; } }
+      .hup { animation: hup 1.6s ease-in-out infinite; }
+      @keyframes hup { 0%, 20% { transform: translateY(8px); opacity: 0; } 60% { opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }
+      .hhold { animation: hhold 2.4s ease-in-out infinite; }
+      @keyframes hhold { 0% { stroke-dashoffset: 120; } 55%, 100% { stroke-dashoffset: 0; } }
+      @media (prefers-reduced-motion: reduce) { .hr, .hup, .hhold { animation: none; opacity: 1; } }
     </style>
-    <div class="top"><span class="help-sec">측정 방법</span><span style="flex:1"></span><button class="round-btn" id="hClose" aria-label="닫기">${ICON.close}</button></div>
-    <div class="help-track" id="hTrack">
-      <div class="help-slide">${s1}<h1>두세요.</h1><p>휴대폰을 바닥에 내려놓거나 벽에 거치하세요.</p></div>
-      <div class="help-slide">${s2}<h1>보세요.</h1><p>1초 동안 안정되어 있는 환경에서 자동으로 측정을 시작합니다.</p></div>
-      <div class="help-slide">${s3}<h1>가져가세요.</h1><p>휴대폰을 가져가면 자동으로 측정이 끝나요.</p><p>혹은 측정 중에 <span class="inline-stop"><i></i>즉시 정지</span> 를 누르면 즉시 정지돼요.</p></div>
+    <div class="top"><div class="help-tabs" id="hTabs">${sec.map((n, i) => `<button data-s="${i}">${n}</button>`).join("")}</div><span style="flex:1"></span>
+      ${this.first ? `<button class="help-skip" id="hSkip">건너뛰기</button>` : `<button class="round-btn" id="hClose" aria-label="닫기">${ICON.close}</button>`}</div>
+    <div class="help-track" id="hTrack" style="width:${w}">
+      ${P.map((x, k) => `<div class="help-slide" style="width:${100 / N}%">${x.h}${eyebrow(k)}<h1>${x.t}</h1>${x.p.map(t => `<p>${t}</p>`).join("")}</div>`).join("")}
     </div>
-    <div class="dots" id="hDots"><i></i><i></i><i></i></div>`;
-    $("#hClose").onclick = () => nav.back();
-    $("#hDots").querySelectorAll("i").forEach((d, i) => d.onclick = () => this.go(i));
-    swipe($("#hTrack"), dir => this.go(clamp(this.i + dir, 0, 2)), dx => { $("#hTrack").style.transform = `translateX(calc(${-this.i * 33.3334}% + ${dx}px))`; }, () => this.go(this.i));
+    <div class="dots" id="hDots"></div>
+    <button class="pill-btn primary help-next" id="hNext">다음</button>`;
+    if ($("#hClose")) $("#hClose").onclick = () => nav.back();
+    if ($("#hSkip")) $("#hSkip").onclick = () => nav.back();
+    $("#hTabs").querySelectorAll("button").forEach(b => b.onclick = () => this.go(P.findIndex(x => x.s === +b.dataset.s)));
+    $("#hNext").onclick = () => (this.i < N - 1 ? this.go(this.i + 1) : nav.back());
+    swipe($("#hTrack"), dir => this.go(clamp(this.i + dir, 0, N - 1)), dx => { $("#hTrack").style.transform = `translateX(calc(${-this.i * 100 / N}% + ${dx}px))`; }, () => this.go(this.i));
   },
-  open() { this.build(); this.go(0); nav.openSheet("help"); },
+  /** 처음 켰을 때(first)는 건너뛸 수 있고, 한 번 닫으면 다시 자동으로 뜨지 않는다. 그 뒤에는 ? 버튼을 눌렀을 때만 */
+  open(first) { this.first = !!first; this.build(); this.go(0); nav.openSheet("help"); },
+  seen() { prefs.set("tut.seen", "1"); this.first = false; },
+  /** 장 이동: 구역이 바뀌면 위쪽 구역 버튼과 점이 함께 바뀐다 (처음 켰을 때는 '다음'만 눌러도 구역이 차례로 넘어간다) */
   go(i) {
     this.i = i; const t = $("#hTrack"); if (!t) return;
-    t.style.transition = ""; t.style.transform = `translateX(${-i * 33.3334}%)`;
-    $("#hDots").querySelectorAll("i").forEach((d, k) => d.classList.toggle("on", k === i));
+    const P = this.P, N = this.N, s = P[i].s;
+    t.style.transition = ""; t.style.transform = `translateX(${-i * 100 / N}%)`;
+    $("#hTabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.s === s));
+    const idx = P.map((x, k) => k).filter(k => P[k].s === s);
+    const d = $("#hDots"); d.innerHTML = idx.map(k => `<i class="${k === i ? "on" : ""}"></i>`).join("");
+    d.querySelectorAll("i").forEach((el, n) => el.onclick = () => this.go(idx[n]));
+    const last = i === N - 1;
+    $("#hNext").textContent = last ? (this.first ? "시작하기" : "닫기") : "다음";
   },
 };
 
@@ -1857,7 +1964,7 @@ const nav = {
     $("#btnHelp").onclick = () => help.open();
     // 홈(측정): 아래에서 위로 쓸면 간단히 ↔ 자세히
     const okHome = e => !isFlip() && this.page === 1 && !this.overlay && !e.target.closest("input, .seg, .switch, .hold");
-    vswipe($("#pHome"), () => { home.detail = !home.detail; home.render(); }, okHome, () => home.detail);
+    vswipe($("#pHome"), () => { home.detail = !home.detail; home.render(); unstick($("#pHome")); }, okHome, () => home.detail);
     // 기록 보기: 같은 방식 (자세히는 뒤로 가기 기록과 함께)
     vswipe($("#detailIn"), () => { if (!detail.rec) return; if (detail.detail) nav.back(); else { detail.setDetail(true); nav.push("recordfull"); } },
       e => !isFlip() && !e.target.closest("input, button"), () => detail.detail);
@@ -1951,6 +2058,7 @@ const nav = {
     el.classList.remove("open"); el.setAttribute("aria-hidden", "true");
     document.body.classList.remove("sheet-open");
     if (kind === "record" && detail.from === "home") ctl.needDisturb = false;
+    if (kind === "help") help.seen();                            // 튜토리얼을 한 번 닫으면 처음 켤 때 다시 뜨지 않는다 (2026-12-02)
     relay();
   },
 };
@@ -2016,7 +2124,7 @@ const installer = {
   get ios() { return /iPhone|iPad|iPod/.test(navigator.userAgent); },
   init() {
     this.orient();
-    if (!inPreview() && "serviceWorker" in navigator && window.isSecureContext) this.sw();
+    if (!inPreview() && !isNative() && "serviceWorker" in navigator && window.isSecureContext) this.sw();
     window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); this.evt = e; this.render(); });
     window.addEventListener("appinstalled", () => { this.evt = null; this.render(); toast("elMotion을 설치했어요. 홈 화면에서 열 수 있어요."); });
     $("#btnInstall").onclick = () => this.run();
@@ -2080,8 +2188,9 @@ const installer = {
   stagger($(".nav")); stagger($("#pHome"));
   installer.init();
   heal.init();
-  gsync.init();                                                   // 기기 연동 (구글 드라이브)
-  $("#syncBtn").onclick = () => gsync.connect();
+  gsync.init();                                                   // 로그인 + 기기 연동 (Firebase, 2026-12-02)
+  $("#syncGoogle").onclick = () => gsync.connect("google");
+  $("#syncApple").onclick = () => gsync.connect("apple");
   $("#syncNow").onclick = () => gsync.now();
   $("#syncTrash").onclick = () => gsync.trash();
   $("#syncOff").onclick = () => gsync.disconnect();
@@ -2098,5 +2207,6 @@ const installer = {
   $("#fileIn").onchange = e => { const f = [...e.target.files]; e.target.value = ""; records.importFiles(f); };
   $("#btnExport").onclick = () => (records.selecting ? nav.back() : records.startSelect("export"));
   $("#btnDelete").onclick = () => (records.selecting ? nav.back() : records.startSelect("delete"));
+  if (prefs.get("tut.seen", "0") !== "1") setTimeout(() => { if (!nav.overlay && nav.page === 1) help.open(true); }, 900);   // 처음 켰을 때만 튜토리얼 (건너뛰기 가능)
   ctl.dirty = true;   // 첫 그리기 (그 뒤로는 dirty가 켜질 때만 한 프레임 예약)
 })();
