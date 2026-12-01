@@ -84,3 +84,4 @@
 - 다음: 새 APK 설치 → Google 버튼 → 이유 문구 확인. 애플 로그인은 보류.
 - 0.16.6 (94810ce): 앱 로그인 취소·무응답 이유 표시. 확인: 패키지·SHA-1·Google 사용 설정 모두 정상, 15초 무응답 알림 확인됨.
 - 0.16.7: 원인 = android/variables.gradle에 rgcfaIncludeGoogle=true, androidxCredentialsVersion='1.3.0' 없음 → tools/android-setup.sh에 추가(멱등). 다음: 새 APK 설치 후 Google 로그인 확인. 스크린샷 촬영은 Artifact 테스트 본, 폰 세로 하나(사용자 선택), JS는 claude.ai에서 막혀 클릭·스크린샷만.
+- 0.16.8: 15초 무응답 지속(0.16.7 빌드 확인: variables.gradle 적용됨, SHA-1 일치). 플러그인 코드상 Credential Manager 경로는 자격 증명 종류가 다르면 대기 상태로 남음 → sync.js에서 signInWithGoogle({useCredentialManager:false}) 옛 방식으로. Play 앱 서명 SHA-1은 Play 배포 때만 필요. 다음: 새 APK에서 계정 선택 창·오류 문구 확인.

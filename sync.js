@@ -44,7 +44,8 @@ const fbauth = {
   async signIn(kind) {
     if (this.native) {
       const P = this.plug(); if (!P) throw new Error("no-plugin");
-      const r = kind === "apple" ? await P.signInWithApple() : await P.signInWithGoogle();
+      // Google은 옛 방식(계정 선택 화면)으로: 새 방식(Credential Manager)은 창이 안 뜨고 응답도 없이 멈추는 경우가 있어서(0.16.8), 옛 방식은 실패하면 이유(예: 코드 10 = SHA-1 불일치)를 돌려 준다
+      const r = kind === "apple" ? await P.signInWithApple() : await P.signInWithGoogle({ useCredentialManager: false });
       this.user = this.pick(r.user); return this.user;
     }
     if (!this.webReady) { this.webSdk().catch(() => {}); const e = new Error("not-ready"); e.notReady = true; throw e; }
