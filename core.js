@@ -23,7 +23,7 @@
     LAT_HP: 0.4,          // 좌우 흔들림 고역통과
     VIB_LP: 8.0,         // 흔들림 대역 상한. 휴대폰 센서 잡음이 A95를 부풀리지 않게 (ISO 가중 곡선처럼 고주파 감쇠)
     // 속력 적분 + 드리프트 억제 (사용자 확인 완료 알고리즘)
-    DEAD: 0.02, MOVE: 0.05, QUIET_SEC: 0.5, STOP_ABS: 0.15, STOP_RATIO: 0.25, BIAS_GAIN: 0.002,
+    DEAD: 0.02, MOVE: 0.05, QUIET_SEC: 0.5, STOP_ABS: 0.15, STOP_RATIO: 0.25, DOOR_RATIO: 0.4, DOOR_GAL: 3, CALM_GAL: 1.5, DOOR_CALM_SEC: 4, VIB_TAU: 0.4, BIAS_GAIN: 0.002,
     // 비정상 흔들림 (자동 종료)
     ABN_DEV: 2.5,         // m/s², 보정된 중력 벡터와의 차이
     ABN_TILT_DEG: 10,     // 휴대폰이 기울어진 각도
@@ -215,7 +215,7 @@
       this.hpF = Biquad.make(P.LAT_HP, fs, true); this.lpF = Biquad.make(P.VIB_LP, fs, false);
       this.v = 0; this.bias = 0; this.moving = false; this.peak = 0; this.quiet = 0; this.dist = 0;
       this.prevJ = 0; this.first = true; this.hold = 0;
-      this.quietN = Math.round(P.QUIET_SEC * fs);
+      this.quietN = Math.round(P.QUIET_SEC * fs); this.calmN = Math.round(P.DOOR_CALM_SEC * fs); this.eV = 0; this.eL = 0; this.eF = 0; this.calmAge = 1e9; this.door = false;
       this.out = { acc: 0, mot: 0, jerk: 0, vibV: 0, vibL: 0, vibF: NaN, speed: 0, dist: 0, moving: false, ppV: 0, ppL: 0, ppF: NaN };
     }
     /** 움직이는 중에 시작했을 때: 처음 속력(m/s)을 정해 준다 */
@@ -231,7 +231,12 @@
     }
     /** 다음 push에서 정지(속력 0)로 판정될 상황인가 */
     get stopNext() {
-      return this.moving && this.hold <= 0 && this.quiet >= this.quietN - 1 && Math.abs(this.v) < Math.max(P.STOP_ABS, P.STOP_RATIO * this.peak);
+      return this.moving && this.hold <= 0 && this.stopAfter(1);
+    }
+    /** k칸 뒤에도 조용하다면 정지로 볼 상황인가: 0.5초 조용하고 속력이 최고의 25%(또는 0.15 m/s) 아래이거나,
+        속력이 최고의 40% 아래인데 가만히 있다가 상하·좌우·앞뒤 흔들림이 갑자기 거세졌을 때 (감속 끝에 적분 오차로 속력이 남아도, 문이 열리는 흔들림이 오면 선 것) */
+    stopAfter(k = 0) {
+      return (this.quiet + k >= this.quietN && Math.abs(this.v) < Math.max(P.STOP_ABS, P.STOP_RATIO * this.peak)) || this.door;
     }
     /** 지금 서 있는가 (정지 판정 직전, 0.3초 이상 조용하고 속력이 거의 0인 경우 포함) */
     get still() {
@@ -258,10 +263,20 @@
       if (Math.abs(mot) > P.MOVE) this.moving = true;
       if (this.moving) this.peak = Math.max(this.peak, Math.abs(this.v));
       if (this.hold > 0) this.hold--;
-      else if (this.moving && this.quiet >= this.quietN && Math.abs(this.v) < Math.max(P.STOP_ABS, P.STOP_RATIO * this.peak)) {
+      else if (this.moving && this.stopAfter()) {
         this.v = 0; this.moving = false; this.peak = 0;
       }
       if (!this.moving && this.quiet >= this.quietN) { this.bias += P.BIAS_GAIN * vert; this.v = 0; }
+      // 문 열림 감지 (다음 샘플의 정지 판정에 쓴다): 세 축 흔들림의 제곱 평균(약 0.4초)이 한동안 잔잔했다가(1.5 gal 미만) 3 gal 이상으로 거세짐 + 조용한 중 + 속력이 최고의 40% 미만
+      {
+        const ea = this.dt / P.VIB_TAU;
+        this.eV += ea * (vibV * vibV - this.eV);
+        if (!Number.isNaN(vibL)) this.eL += ea * (vibL * vibL - this.eL);
+        if (!Number.isNaN(vibF)) this.eF += ea * (vibF * vibF - this.eF);
+        const ve = Math.sqrt(this.eV + this.eL + this.eF);
+        if (ve < P.CALM_GAL) this.calmAge = 0; else if (this.calmAge < 1e9) this.calmAge++;
+        this.door = this.moving && this.hold <= 0 && this.quiet >= this.quietN && Math.abs(this.v) < P.DOOR_RATIO * this.peak && ve >= P.DOOR_GAL && this.calmAge <= this.calmN;
+      }
       this.dist += Math.abs(this.v) * this.dt;
 
       const o = this.out;
@@ -669,7 +684,7 @@
       return out;
     };
     /** 가속 구간 끝 p1, 감속 구간 시작 p2 (없으면 null) */
-    const phases = (a, rs, b0) => {
+    const phases = (a, rs, b0, merge = false) => {
       const x = smooth(a, rs, b0), L = x.length, big = 0.1, qt = 0.03, hold = Math.round(0.4 * fs);
       let i = 0; while (i < L && Math.abs(x[i]) < big) i++;
       if (i >= L) return null;
@@ -681,8 +696,24 @@
       // 움직임이 끝난 순간 em: 마지막 감속(착상 포함)이 끝나고 조용해진 곳. 멈춘 뒤 오래 서 있던 시간까지 적분하지 않게
       let k = j; q = 0; for (; k < L; k++) { if (Math.abs(x[k]) < qt) { if (++q >= hold) break; } else q = 0; }
       const em = k >= L ? a + L : a + k - q + 1;
+      const jLast = j;
       q = 0; for (; j > 0; j--) { if (Math.abs(x[j]) < qt) { if (++q >= hold) break; } else q = 0; }
-      const p2 = a + j + q - 1;
+      let p2i = j + q - 1;
+      // merge: 착상 직전의 작은 흔들림만 '마지막 감속'으로 잡혔으면 그 앞 2초 안의 훨씬 큰(2.5배 이상) 감속 덩어리의 시작까지 거슬러 올라간다 (먼저 보통 방식이 안 될 때만 쓴다).
+      // 안 그러면 감속 시작을 정속 끝으로 착각해 도착 속력이 0 근처로 나온다 (2026-12-01 실측 분속 60 m 왕복)
+      const pkOf = (u, w) => { let m = 0; for (let t = Math.max(0, u); t <= w && t < L; t++) m = Math.max(m, Math.abs(x[t])); return m; };
+      for (let rep = 0; merge && rep < 2; rep++) {
+        let f = -1; for (let t = p2i - 1, lo = Math.max(p1 - a, p2i - Math.round(2 * fs)); t >= lo; t--) if (Math.abs(x[t]) >= big && Math.sign(x[t]) !== sgn) { f = t; break; }
+        if (f < 0) break;
+        // 큰 덩어리의 시작은 최고값의 15%로 찾는다 (정속 중에도 +0.03 안팎의 영점 오차가 있어 0.03으로는 정속 구간까지 거슬러 올라간다)
+        let pk = 0; for (let t = Math.max(p1 - a, f - Math.round(4 * fs)); t <= f; t++) if (Math.sign(x[t]) !== sgn) pk = Math.max(pk, Math.abs(x[t]));
+        const thr = Math.max(qt, 0.15 * pk);
+        let jj = f; q = 0; for (; jj > 0; jj--) { if (Math.abs(x[jj]) < thr) { if (++q >= hold) break; } else q = 0; }
+        const nj = jj + q - 1;
+        if (pkOf(nj, p2i - 1) < 2.5 * pkOf(p2i, jLast)) break;
+        p2i = nj;
+      }
+      const p2 = a + p2i;
       return p2 - p1 >= Math.round(fs) ? { p1, p2, em, sgn } : null;
     };
     // 영점은 평균이 아니라 중앙값: 출발 직전 문 닫힘·발소리 같은 짧은 흔들림에 끌려가지 않게 (평균이면 정속 속력이 3 m/min 넘게 틀어졌다)
@@ -719,29 +750,34 @@
         }
       }
       const L = r - a;
-      const ph = phases(a, r, b0);
       const fw = new Float64Array(L); { let v = 0; for (let k = a; k < r; k++) { v += (vert[k] - b0) / fs; fw[k - a] = v * 60; } }
-      if (ph) {
+      const tryTrip = (ph, tol, strict) => {
         const em = Math.min(r, ph.em), z1End = Math.min(post, em + Math.round(fs));
         const hasPost = z1End - em >= Math.round(0.3 * fs);
         const b1 = hasPost ? med(em, z1End) : b0;                 // 멈춘 직후 기록이 없으면 도착 구간도 출발 직전 영점으로
         // 뒤에서 적분: 움직임이 끝난 순간(em) 속력 0
         const bw = new Float64Array(L); { let v = 0; for (let k = r - 1; k >= a; k--) { bw[k - a] = v * 60; if (k < em) v -= (vert[k] - b1) / fs; } }
+        if (strict && Math.abs(b1 - b0) > 0.04) return false;      // 멈춘 뒤가 조용하지 않았으면(문·사람) 도착 구간을 믿지 않는다
         const i1 = ph.p1 - a, i2 = ph.p2 - a, ie = em - a;
         const Va = fw[i1], Vd = bw[i2];
         // 기록이 정지 무렵에 끝났으면: 감속으로 줄어든 속력이 출발 때 붙은 속력의 80%에 못 미치면 감속 도중에 끝난 것 → 도착 구간은 못 쓴다
         const decOk = !endCut || (hasPre && Math.abs(Vd) >= 0.8 * Math.abs(Va));
         const both = hasPre && decOk;
-        const ok = both ? Math.abs(Va - Vd) <= 0.25 * Math.max(Math.abs(Va), Math.abs(Vd)) : true;
+        const ok = both ? Math.abs(Va - Vd) <= tol * Math.max(Math.abs(Va), Math.abs(Vd)) : true;
         const V = both ? (Va + Vd) / 2 : hasPre ? Va : Vd;
         if (ok && (hasPre || decOk) && Math.sign(V) === ph.sgn) {
           for (let k = 0; k <= i1; k++) S.speed[a + k] = hasPre ? fw[k] + (V - Va) * (k + 1) / (i1 + 1) : bw[k] + (V - Vd);
           for (let k = i1 + 1; k < i2; k++) S.speed[a + k] = V + (fw[k] - fw[i1]) - (fw[i2] - fw[i1]) * (k - i1) / (i2 - i1);
           for (let k = i2; k < L; k++) S.speed[a + k] = decOk ? (k < ie ? bw[k] + (V - Vd) * (ie - k) / Math.max(1, ie - i2) : 0) : V + (fw[k] - fw[i2]);
           tripV.push({ v: V, ref: !both, short: false });
-          return;
+          return true;
         }
-      }
+        return false;
+      };
+      const ph = phases(a, r, b0);
+      if (ph && tryTrip(ph, 0.25, false)) return;
+      // 보통 방식이 안 될 때만: 착상 직전의 작은 흔들림이 마지막 감속으로 잡힌 경우를 바로잡아 다시 (멈춘 뒤 영점이 출발 전과 0.04 안으로 맞을 때만 받는다)
+      { const ph2 = phases(a, r, b0, true); if (ph2 && (!ph || ph2.p2 !== ph.p2) && tryTrip(ph2, 0.25, true)) return; }
       let pk = 0; for (let k = 0; k < L; k++) if (Math.abs(fw[k]) > Math.abs(pk)) pk = fw[k];
       // 기록이 정지 무렵에 끝났지만 속력이 거의 0으로 돌아왔으면: 정속 구간 없는 짧은 운행으로 본다
       if (endCut && !ph && hasPre && Math.abs(fw[L - 1]) < 0.3 * Math.abs(pk)) endCut = false;
@@ -869,7 +905,7 @@
       const full = tripV.filter(t => t.v != null);
       if (full.length) {
         const ups = full.filter(t => t.v > 0).map(t => t.v), dns = full.filter(t => t.v < 0).map(t => -t.v);
-        m.speedUp = ups.length ? Math.max(...ups) : 0; m.speedDown = dns.length ? Math.max(...dns) : 0;
+        m.speedUp = ups.length ? Math.max(...ups) : up > 6 ? up : 0; m.speedDown = dns.length ? Math.max(...dns) : down > 6 ? down : 0;   // 한쪽 방향만 정속으로 못 쟀으면 그 방향은 속력 곡선의 최고값으로
         m.speedMax = Math.max(m.speedUp, m.speedDown);
         const best = full.reduce((p, t) => (Math.abs(t.v) > Math.abs(p.v) ? t : p));
         m.speedRef = !!best.ref;                         // 기록이 잘린 운행으로 잰 값
@@ -1034,7 +1070,7 @@
 
   /* ───────── 승차감 평가 지표 (2026-11-25 사용자 확정) ─────────
      가속·감속 덩어리(속력이 3 m/min 넘게 바뀐 움직임)로 운행을 나누고, 운행마다
-       · 출발 거칠기: 가속이 최고의 10%에 이르는 순간 앞 0.6초 ~ 뒤 0.8초의 상하 흔들림 p-p
+       · 출발 거칠기: 가속이 최고의 10%에 이르는 순간 앞 1.5초 ~ 뒤 0.8초의 상하 흔들림 절댓값 최대(완전한 피크)
        · 도착 거칠기: 마지막 감속이 풀리는 순간 앞 0.5초 ~ 뒤 1.0초의 상하 흔들림 p-p
        · 가감속 중 울렁임: 가감속도가 최고의 30% 이상인 동안의 상하 흔들림 최댓값 + |최솟값| (출발·도착 창과 착상은 뺀다)
        · 저크: 가감속 덩어리 앞뒤 0.3초까지의 |저크| 99% 피크 (착상 제외)
@@ -1048,6 +1084,12 @@
       if (v > mx) mx = v; if (v < mn) mn = v;
     }
     return mx > mn ? mx - mn : null;
+  }
+  /** 구간의 절댓값 최대(완전한 피크). 출발·도착의 한 번 쿵 하는 충격을 그대로 잡는다 */
+  function peakIn(sig, a, b) {
+    let mx = 0, ok = false;
+    for (let i = Math.max(0, a); i < Math.min(sig.length, b); i++) { const v = Math.abs(sig[i]); if (Number.isNaN(v)) continue; ok = true; if (v > mx) mx = v; }
+    return ok ? mx : null;
   }
   function rideQuality(S, mot, bounds, levMask, zupt, vMask, fs) {
     const n = S.acc.length, sec = t => Math.round(t * fs);
@@ -1082,7 +1124,7 @@
         const A = g.accs[0];
         on = A.ls; while (on < A.le && Math.abs(mot[on]) < 0.1 * A.pk) on++;
         t.at = on / fs;
-        if (on - A.gs >= sec(0.3)) t.start = ppIn(S.vibV, Math.max(A.gs, on - sec(0.6)), Math.min(A.ge, on + sec(0.8)));
+        if (on - A.gs >= sec(0.3)) t.start = peakIn(S.vibV, Math.max(A.gs, on - sec(1.5)), Math.min(A.ge, on + sec(0.8)));
         // 힘을 주는 시간: 가감속도가 최고의 10% → 90%
         let i10 = A.ls; while (i10 < A.le && Math.abs(S.acc[i10]) < 0.1 * A.pa) i10++;
         let i90 = i10; while (i90 < A.le && Math.abs(S.acc[i90]) < 0.9 * A.pa) i90++;
@@ -1196,9 +1238,10 @@
        힘을 주는 시간 1.4초 이상 '슬며시', 0.55초 이하 '엣지 있게' / 힘을 빼는 시간 1.5초 이상 '슬며시', 0.5초 이하 '딱 끊어'
        흔들림의 결: 3 Hz 이하 출렁, 그 위 툭툭, 평소의 2.5배 넘게 한두 번만 튀면 '한 번 툭'
      속력: ~70 저속, ~130 중속, ~250 고속, ~500 초고속, 그 이상 '초고속의 초월' */
-  const EVAL_VER = 38;   // 38: 흔들림 3축(상하·앞뒤·좌우) ISO 8041 가중 p-p A95, 10·15·20·25 gal (2026-11-27)
+  const EVAL_VER = 39;   // 39: 출발 거칠기를 앞 1.5초~뒤 0.8초의 완전한 피크(절댓값 최대)로, 기준 15·30·45·67.5 gal (2026-12-01)
+  // 38: 흔들림 3축(상하·앞뒤·좌우) ISO 8041 가중 p-p A95, 10·15·20·25 gal (2026-11-27)
   const GRADE = ["아주 좋음", "좋음", "보통", "나쁨", "매우 나쁨"];
-  const TH = { jerk: [0.8, 1.0, 1.4, 1.8], vibV: [10, 15, 20, 25], vibL: [10, 15, 20, 25], vibF: [10, 15, 20, 25], wave: [15, 30, 45, 60], start: [20, 40, 60, 90], arrive: [20, 40, 60, 90], hit: [1, 2, 4, 8] };
+  const TH = { jerk: [0.8, 1.0, 1.4, 1.8], vibV: [10, 15, 20, 25], vibL: [10, 15, 20, 25], vibF: [10, 15, 20, 25], wave: [15, 30, 45, 60], start: [15, 30, 45, 67.5], arrive: [20, 40, 60, 90], hit: [1, 2, 4, 8] };
   const TH_INC = Object.assign({}, TH, { vibV: TH.vibV.map(v => v * 2), vibL: TH.vibL.map(v => v * 2), vibF: TH.vibF.map(v => v * 2) });   // 경사형: 흔들림 기준 2배
   const DEC = { jerk: 2, vibV: 1, vibL: 1, vibF: 1, wave: 0, start: 0, arrive: 0, hit: 1 };
   function levelOf(v, key, th = TH) {
