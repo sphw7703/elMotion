@@ -77,3 +77,8 @@
 - 0.15.10/v114 (미배포): 간단히→자세히→간단히 뒤 화면이 위아래로 늘어진 채 굳는 버그. 추정 원인=바닥에서 위로 쓸 때 오버스크롤(늘어남) 효과 중 내용 교체(브라우저 실행이 권한 거부돼 재현 못 함). 고침: unstick(el)(overflow 두 프레임 잠금 후 scrollTop 0), detail.setDetail·home 토글에 적용, .sheet-in overscroll-behavior-y contain→none.
 - 0.16.0/v115 (미배포, 시안 확인 대기): ①안드로이드: package.json·capacitor.config.json(appId io.github.sphw7703.elmotion)·.github/workflows/android-apk.yml·tools/(prepare-www.sh, android-setup.sh, ANDROID-APK.md). isNative()로 CSV는 Filesystem+Share, SW 건너뜀. ②sync.js를 Firebase(fbauth: 웹 SDK 팝업/네이티브 플러그인) + Firestore REST(users/{uid}/rides, parts 70만자 조각, gzip)로 교체, gsync API 이름 유지. firebase-config.js는 빈 값(없으면 '준비 중'). 설정 카드에 #syncLogin(Google/Apple 버튼). 가짜 Firestore 2기기 시뮬(/tmp/synctest.js) 통과. ③튜토리얼(7장, 첫 실행 1회·건너뛰기·도움말 버튼) 시안만 보여 줌 — 승인 후 구현(help 객체 확장, prefs tut.seen).
 - 0.16.1/v116 (미배포): 튜토리얼 구현(app.js help 객체 전면 개편). 17장·3구역(측정 6/기록 관리 5/설정 5)+마지막 '? 버튼' 장(s:-1). 위쪽 구역 버튼으로 선택, '다음'·가로 쓸기로 구역이 자동 전환(첫 실행). 첫 실행(prefs tut.seen != 1)에 900ms 뒤 자동으로 열리고 건너뛰기 버튼, 닫으면 seen=1(hideSheet). 평소엔 ? 버튼(btnHelp)만. 그림은 scr()/ball()/ring() 등 SVG 헬퍼. 렌더링(영상) 기능은 설명 제외. 브라우저 실행 불가라 node로 build()·SVG 유효성만 확인, rsvg로 그림 렌더 확인.
+
+## 0.16.2~0.16.5 (2026-12-02)
+- 0.16.2 setup-node npm 캐시 옵션 삭제 / 0.16.3 Firebase 설정값 적용 / 0.16.4 아이콘 스크립트 보강·setup-java v5: APK 빌드 성공, 설치까지 확인.
+- 0.16.5 (bf5e6b2): 로그인 버튼 nowrap, 앱에서 1.5초 안 취소는 오류 이유 토스트(9초). Google 로그인 무응답 원인은 기기에서 이유 문구 확인 필요(SHA-1·google-services.json 의심).
+- 다음: 새 APK 설치 → Google 버튼 → 이유 문구 확인. 애플 로그인은 보류.
