@@ -99,19 +99,18 @@ const gsync = {
   /* ───── 로그인 · 로그아웃 ───── */
   async connect(kind) {
     if (!fbauth.ready) { toast("로그인 설정이 아직 없어요."); return; }
-    const t0 = Date.now();
     if (fbauth.native) toast("로그인 창을 여는 중이에요…", 1800);
+    const wd = fbauth.native ? setTimeout(() => toast("로그인 창이 15초째 응답이 없어요. (설정 문제일 수 있어요)", 6000), 15000) : 0;
     try { await fbauth.signIn(kind); }
     catch (e) {
-      // 앱에서 누르자마자(1.5초 안) 돌아온 '취소'는 사용자가 닫은 게 아니라 설정 문제(SHA-1·google-services.json)라서 이유를 보여 준다
-      const quick = fbauth.native && Date.now() - t0 < 1500;
+      // 앱에서는 '취소'로 돌아와도 사용자가 닫은 건지 설정(SHA-1·google-services.json) 문제인지 구분이 안 되므로 이유를 항상 보여 준다
       if (e && e.notReady) toast("로그인을 준비하고 있어요. 잠시 뒤 다시 눌러 주세요.");
-      else if (!isCancel(e) || quick) {
-        const why = String((e && (e.code ? e.code + " " : "") + (e.message || e)) || "").slice(0, 120);
-        toast((kind === "apple" ? "Apple로 로그인하지 못했어요." : "Google로 로그인하지 못했어요.") + (why ? "\n" + why : ""), 9000);
+      else if (!isCancel(e) || fbauth.native) {
+        const why = String((e && ((e.code ? e.code + " " : "") + (e.message || e))) || "").slice(0, 140);
+        toast((isCancel(e) ? "로그인이 취소됐어요." : (kind === "apple" ? "Apple로 로그인하지 못했어요." : "Google로 로그인하지 못했어요.")) + (why ? "\n" + why : ""), 9000);
       }
       return;
-    }
+    } finally { clearTimeout(wd); }
     const u = fbauth.user;
     prefs.set("sync.who", u.email || u.name || (kind === "apple" ? "Apple 계정" : "Google 계정"));
     this.on = true; this.render(); toast("로그인했어요. 동기화할게요.");
