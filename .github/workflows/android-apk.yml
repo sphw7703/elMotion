@@ -54,6 +54,26 @@ jobs:
           chmod +x gradlew
           if [ -n "$KS_B64" ]; then ./gradlew assembleRelease --no-daemon; else ./gradlew assembleDebug --no-daemon; fi
 
+      - name: Firebase 설정 확인 (로그용, 공개 식별자만 출력)
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json, os
+          f = 'android/app/google-services.json'
+          if not os.path.exists(f):
+              print('google-services.json 없음')
+          else:
+              d = json.load(open(f))
+              print('project_id', d['project_info']['project_id'])
+              for c in d.get('client', []):
+                  print('package', c['client_info']['android_client_info']['package_name'])
+                  oc = c.get('oauth_client', [])
+                  print(' oauth_client 개수', len(oc))
+                  for o in oc:
+                      print(' type', o.get('client_type'), o.get('client_id'), (o.get('android_info') or {}).get('certificate_hash', ''))
+          PY
+          find android -name values.xml -path "*google-services*" -exec grep -H "default_web_client_id" {} \; || echo "default_web_client_id 값이 만들어지지 않았어요"
+
       - name: 서명 (키스토어가 있으면 고정 키로, 없으면 임시 디버그 키)
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
