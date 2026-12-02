@@ -1,13 +1,14 @@
 /* elMotion · 시뮬레이션 영상 (mp4) — 주인만 (2026-12-02 사용자 확정)
    저장된 기록(가속도 CSV와 같은 데이터)을 측정 때와 똑같이 다시 흘려 보내, 실시간 측정 화면(가감속도·흔들림·속력 게이지)을
-   그때 그대로 재현한다. 1920×1080, 60프레임, 배경 투명 → 색 영상 + 흑백 마스크 영상 두 개 (영상 만들기와 같은 방식).
+   그때 그대로 재현한다. 1280×720, 30프레임, 배경 투명 → 색 영상 + 흑백 마스크 영상 두 개 (영상 만들기와 같은 방식).
    분석은 측정 때와 같은 코드(Core.RideAnalyzer · InclineDetector · AxisChannel)를 같은 순서로 돌리고,
    숫자 갱신 주기(가감속 15회 · 속력 30회 · 흔들림 8회/초)와 게이지 물이 차오르는 부드러움도 앱과 같게 맞춘다.
    그리기 도구는 render.js(videoMaker.kit)의 것을 그대로 쓴다. */
 "use strict";
 const simMaker = (() => {
   const { F, rr, panel, sphere, triGauge, cubeGauge, loadImg } = videoMaker.kit, mux = videoMaker.mux;
-  const OW = 1920, OH = 1080, FPS = 60, TAIL = .6, MAX_SEC = 300;
+  const OW = 1280, OH = 720, FPS = 30, TAIL = .6, MAX_SEC = 300;
+  const LW = 1920, LH = 1080, SC = OW / LW;          // 화면 배치는 1920×1080 좌표로 짜 두고, 그릴 때 1280×720으로 줄인다
   // 게이지 물이 따라가는 빠르기(초): 앱 CSS 전환(구슬 1.2초 · 큐브 0.9초 · 삼각형 0.5초, 값이 바뀔 때마다 다시 출발)을 같은 움직임의 1차 지연으로 옮긴 값
   const TAU = { sph: .37, cube: .3, tri: .21 };
   const HZ = { acc: 15, spd: 30, lat: 8 };                       // 앱 LIVE_MS
@@ -77,10 +78,10 @@ const simMaker = (() => {
   }
 
   const POP_IN = .4, POP_HOLD = 1.0, POP_OUT = .4;                 // 경사형 알림: 앱은 1초 보였다가 사라진다
-  /** 한 프레임 그리기 (g: 1920×1080 캔버스, 투명 배경) */
+  /** 한 프레임 그리기 (g: 1280×720 캔버스, 배치 좌표는 1920×1080 — SC 배로 줄여 그림, 투명 배경) */
   function draw(g, P, Pg, R, o, tot) {
-    const t = o.t, W = OW, H = OH;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = "none"; g.clearRect(0, 0, W, H);
+    const t = o.t, W = LW, H = LH;
+    g.setTransform(SC, 0, 0, SC, 0, 0); g.globalAlpha = 1; g.filter = "none"; g.clearRect(0, 0, W, H);
     // 윗줄 알약: '● 측정 중 0:12' (+ 경사 알약)
     g.textBaseline = "middle"; g.textAlign = "left";
     const ts = s => `${Math.floor(s / 60)}:${p2(s % 60)}`, label = `측정 중 ${ts(o.sec)}`, h = 84, y = 46;
@@ -131,9 +132,9 @@ const simMaker = (() => {
   async function make(rec, onProgress, isCancelled, stillAt) {
     if (stillAt == null && (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined")) throw new Error("이 브라우저는 영상 만들기를 지원하지 않아요. 크롬 최신 버전에서 해 주세요.");
     if (rec.vert.length / FS > MAX_SEC) throw new Error("시뮬레이션은 5분까지의 기록만 만들 수 있어요.");
-    const cfgs = ["avc1.64002A", "avc1.4D402A", "avc1.42002A", "avc1.640033", "avc1.640032"].map(codec => ({ codec, width: OW, height: OH, bitrate: 12e6, framerate: FPS, avc: { format: "avc" }, latencyMode: "quality" }));
+    const cfgs = ["avc1.64001F", "avc1.4D401F", "avc1.42001F", "avc1.640028", "avc1.640020"].map(codec => ({ codec, width: OW, height: OH, bitrate: 6e6, framerate: FPS, avc: { format: "avc" }, latencyMode: "quality" }));
     let cfg = null; if (stillAt == null) for (const c of cfgs) { try { if ((await VideoEncoder.isConfigSupported(c)).supported) { cfg = c; break; } } catch (e) { /* 다음 */ } }
-    if (!cfg && stillAt == null) throw new Error("이 기기에서는 1920×1080 영상을 만들 수 없어요.");
+    if (!cfg && stillAt == null) throw new Error("이 기기에서는 1280×720 영상을 만들 수 없어요.");
     try { await document.fonts.load(F(800, 40)); await document.fonts.load(F(200, 40)); await document.fonts.load(F(400, 20)); } catch (e) { /* 기본 글꼴 */ }
     const P = { key: true, dark: false, ink: "#131A2B", ink2: "#48526A", ink3: "#8691A7", colors: [], glass: await loadImg("assets/glass.webp"),
       triGlass: await loadImg("assets/glass-tri.webp"), triSil: await loadImg("assets/glass-tri-sil.webp"), cubeGlass: await loadImg("assets/glass-cube.webp") };
@@ -200,7 +201,7 @@ const simMaker = (() => {
       <div class="acts"><button id="dC">취소</button></div>`, (b, c) => { close = c; b.querySelector("#dC").onclick = () => { cancelled = true; }; });
     $("#dlgBack").onclick = null;
     try {
-      const out = await make(rec, p => { const t = Math.round(p * 100); const a = $("#vidP"), bb = $("#vidB"); if (a) a.textContent = `${t}% · 1920×1080 60프레임 · 색 + 마스크`; if (bb) bb.style.width = t + "%"; }, () => cancelled);
+      const out = await make(rec, p => { const t = Math.round(p * 100); const a = $("#vidP"), bb = $("#vidB"); if (a) a.textContent = `${t}% · 1280×720 30프레임 · 색 + 마스크`; if (bb) bb.style.width = t + "%"; }, () => cancelled);
       close && close();
       const base = ((rec.name || "").trim() || "elMotion").replace(/[\\/:*?"<>|]/g, "_") + "_시뮬레이션";
       const save = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;

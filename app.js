@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.16.12";
+const APP_VERSION = "0.16.13";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, cube: 30 };   // cube: 흔들림 큐브 물 높이 (가중 p-p, 25 gal 넘으면 매우 나쁨)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, cube: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -1495,7 +1495,7 @@ const detail = {
     box.innerHTML = `<div class="top${owner.on ? " own" : ""}" id="dHead"><button class="round-btn pop" id="dBack" aria-label="뒤로">${ICON.back}</button>
         <div class="tt"><h2></h2><div></div></div>
         ${owner.on ? `<button class="round-btn pop" id="dVid" aria-label="영상 만들기" title="영상 만들기 (2560×1190 · 60프레임)">${ICON.film}</button>` : ""}
-        ${owner.on ? `<button class="round-btn pop" id="dSim" aria-label="시뮬레이션 영상" title="시뮬레이션 영상 (1920×1080 · 60프레임 · 측정 화면 재현)">${ICON.sim}</button>` : ""}
+        ${owner.on ? `<button class="round-btn pop" id="dSim" aria-label="시뮬레이션 영상" title="시뮬레이션 영상 (1280×720 · 30프레임 · 측정 화면 재현)">${ICON.sim}</button>` : ""}
         <button class="round-btn pop" id="dEdit" aria-label="이름 변경">${ICON.edit}</button>
         <button class="round-btn pop del" id="dDel" aria-label="기록 삭제">${ICON.del}</button></div>
       <div class="ai-box glass fade-in"><span class="ai-glow" aria-hidden="true"><i></i></span><span class="ai-chip">${ICON.aiStar}<span class="ai-t">AI 평가</span></span><p>${esc(ev.overall)}</p></div>
