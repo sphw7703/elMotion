@@ -1,0 +1,6 @@
+{
+  // Cloudflare Workers 정적 파일 배포: 빌드로 만든 www 폴더만 올린다
+  "name": "elmotion",
+  "compatibility_date": "2025-12-01",
+  "assets": { "directory": "./www" }
+}

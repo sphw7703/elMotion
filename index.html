@@ -4,6 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#E9EDF5">
+<meta name="robots" content="noindex, nofollow, noarchive, noimageai, noai">
+<meta name="copyright" content="© elMotion. All rights reserved.">
+<script>
+/* 자동화 접근 차단. 앱 설치본(https://localhost)과 개발 주소는 건너뛴다.
+   브라우저 안에서 도는 검사라 완전한 차단은 못 하고, 허술한 자동화(웹드라이버·헤드리스·스크립트 클릭·정중앙만 누르는 클릭)만 거른다. */
+(function () {
+  var h = location.hostname, d = document, w = window, n = navigator;
+  if (h === "localhost" || h === "127.0.0.1") return;
+  var ss = function (k, v) { try { return v == null ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); } catch (e) {} };
+  var hard = n.webdriver === true || /HeadlessChrome|PhantomJS|Playwright|Puppeteer/i.test(n.userAgent || "") || !n.languages || !n.languages.length
+    || w.callPhantom || w._phantom || w.__nightmare || w.domAutomation || w.domAutomationController || w.__pwInitScripts || w.__playwright__binding__
+    || Object.keys(d).some(function (k) { return /^\$?cdc_|^__(webdriver|selenium|driver)/.test(k); });
+  if (hard || ss("elmBlock")) {
+    d.open();
+    d.write('<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>elMotion</title>'
+      + '<body style="margin:0;display:grid;place-items:center;min-height:100vh;font:16px/1.7 sans-serif;color:#131A2B;background:#E9EDF5;text-align:center"><p>자동화 프로그램(AI 브라우저 등)으로는<br>이 앱을 열 수 없어요.<br>직접 쓰시려면 일반 브라우저로 열어 주세요.</p>');
+    d.close();
+    return;
+  }
+  var moved = false, score = 0;
+  function trip() { ss("elmBlock", "1"); location.reload(); }
+  addEventListener("pointermove", function (e) { if (e.pointerType === "mouse") moved = true; }, true);
+  addEventListener("click", function (e) {
+    if (!e.isTrusted) return trip();   // 스크립트로 만든 클릭
+    if (!e.detail || !e.target.getBoundingClientRect) return;   // 키보드 클릭은 제외
+    var r = e.target.getBoundingClientRect();
+    if (Math.abs(e.clientX - r.left - r.width / 2) < 1 && Math.abs(e.clientY - r.top - r.height / 2) < 1) score++;   // 요소 정중앙
+    if (e.pointerType === "mouse" && !moved) score += 2;   // 마우스 이동 없이 클릭
+    if (score >= 3) trip();
+  }, true);
+})();
+</script>
 <title>elMotion</title>
 <meta name="apple-mobile-web-app-title" content="elMotion">
 <meta name="application-name" content="elMotion">
