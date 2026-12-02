@@ -61,6 +61,26 @@ const fbauth = {
     const { au } = await this.webSdk();
     return au.currentUser ? au.currentUser.getIdToken(!!force) : null;
   },
+  /** App Check 토큰: 정식 앱·웹에서 온 요청임을 서버가 확인하게 한다. 못 받으면 null (강제 적용 전에는 토큰 없이도 동작) */
+  async appToken() {
+    try {
+      if (!this.ready) return null;
+      if (this.native) {
+        const P = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.FirebaseAppCheck; if (!P) return null;
+        if (!this._acInit) this._acInit = P.initialize({ isTokenAutoRefreshEnabled: true });
+        await this._acInit;
+        const r = await P.getToken({ forceRefresh: false }); return (r && r.token) || null;
+      }
+      const key = this.cfg.appCheckSiteKey; if (!key) return null;
+      if (!this._ac) this._ac = (async () => {
+        const base = `https://www.gstatic.com/firebasejs/${FB_SDK}/`;
+        const [app, ac] = await Promise.all([import(base + "firebase-app.js"), import(base + "firebase-app-check.js")]);
+        await this.webSdk();
+        return { ac, inst: ac.initializeAppCheck(app.getApp(), { provider: new ac.ReCaptchaEnterpriseProvider(key), isTokenAutoRefreshEnabled: true }) };
+      })().catch(e => { this._ac = null; throw e; });
+      const w = await this._ac; const r = await w.ac.getToken(w.inst, false); return (r && r.token) || null;
+    } catch (e) { return null; }
+  },
   async signOut() {
     try { if (this.native) await this.plug().signOut(); else { const { A, au } = await this.webSdk(); await A.signOut(au); } } catch (e) { /* 무시 */ }
     this.user = null;
@@ -143,7 +163,11 @@ const gsync = {
     const tok = await fbauth.idToken(!retry);
     if (!tok) { const e = new Error("auth"); e.auth = true; throw e; }
     opt = opt || {};
-    const r = await fetch(this.url(path), Object.assign({}, opt, { headers: Object.assign({ "Content-Type": "application/json" }, opt.headers || {}, { Authorization: "Bearer " + tok }) }));
+    const ac = this.noAc ? null : await Promise.race([fbauth.appToken(), new Promise(res => setTimeout(() => res(null), 5000))]);
+    const go = h => fetch(this.url(path), Object.assign({}, opt, { headers: Object.assign({ "Content-Type": "application/json" }, opt.headers || {}, { Authorization: "Bearer " + tok }, h) }));
+    let r;
+    try { r = await go(ac ? { "X-Firebase-AppCheck": ac } : {}); }
+    catch (e) { if (!ac) throw e; this.noAc = true; r = await go({}); }   // 헤더 때문에 요청이 막히면(CORS) 토큰 없이 다시
     if (r.status === 401) { if (retry) return this.api(path, opt, false); const e = new Error("auth"); e.auth = true; throw e; }
     if (!r.ok && r.status !== 404) throw new Error("firestore " + r.status);
     return r;

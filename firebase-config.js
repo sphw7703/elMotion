@@ -6,4 +6,5 @@ window.ELM_FIREBASE = {
   authDomain: "elmotion-loen.firebaseapp.com",
   projectId: "elmotion-loen",
   appId: "1:35218672703:web:7aa04eeba8d591f4527c8a",
+  appCheckSiteKey: "6LcgiTwuAAAAAOZY90Ph9hcGFgr-xDaBHPxbIG_y",   // App Check(웹) Fraud Defense(reCAPTCHA Enterprise) 사이트 키 — 공개 값
 };
