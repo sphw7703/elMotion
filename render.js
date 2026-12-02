@@ -14,14 +14,14 @@ const owner = {
   /** 설정의 버전 글자를 누르면: 비밀 코드 입력 (켜져 있으면 끄기) */
   dialog() {
     if (this.on) {
-      confirmDlg("영상 만들기를 끌까요?", "이 기기에서 영상 만들기 버튼을 숨겨요.", "끄기", "취소").then(y => { if (y) { prefs.set("owner", ""); toast("영상 만들기를 껐어요."); if (detail.rec && nav.overlay === "record") detail.render(); } });
+      confirmDlg("영상 만들기를 끌까요?", "이 기기에서 영상 만들기·시뮬레이션 버튼을 숨겨요.", "끄기", "취소").then(y => { if (y) { prefs.set("owner", ""); toast("영상 만들기·시뮬레이션을 껐어요."); if (detail.rec && nav.overlay === "record") detail.render(); } });
       return;
     }
     dialog(`<h3>코드</h3><input id="ownI" type="password" autocomplete="off" maxlength="40">
       <div class="acts"><button id="dC">취소</button><button class="solid" id="dS">확인</button></div>`, (b, close) => {
       const go = async () => {
         const ok = await this.check(b.querySelector("#ownI").value); close();
-        if (ok) { prefs.set("owner", OWNER_HASH); toast("이 기기에서 영상 만들기를 켰어요. 기록 화면 위쪽의 영상 버튼으로 만들 수 있어요.", 4200); }
+        if (ok) { prefs.set("owner", OWNER_HASH); toast("이 기기에서 영상 만들기·시뮬레이션을 켰어요. 기록 화면 위쪽의 영상·시뮬레이션 버튼으로 만들 수 있어요.", 4200); }
         else toast("코드가 맞지 않아요.");
       };
       b.querySelector("#dC").onclick = close; b.querySelector("#dS").onclick = go;
@@ -676,5 +676,5 @@ const videoMaker = (() => {
       setTimeout(() => { window.__vidBusy = false; }, 10000);   // 저장이 끝날 틈을 두고 나서야 새 버전으로 바꿀 수 있게
     }
   }
-  return { make, run, mux };
+  return { make, run, mux, kit: { F, rr, panel, sphere, triGauge, cubeGauge, loadImg, ease, out, seg, lerp } };   // kit: 시뮬레이션(sim.js)이 같은 그리기 도구를 쓴다
 })();

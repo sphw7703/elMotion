@@ -1,0 +1,221 @@
+/* elMotion · 시뮬레이션 영상 (mp4) — 주인만 (2026-12-02 사용자 확정)
+   저장된 기록(가속도 CSV와 같은 데이터)을 측정 때와 똑같이 다시 흘려 보내, 실시간 측정 화면(가감속도·흔들림·속력 게이지)을
+   그때 그대로 재현한다. 1920×1080, 60프레임, 배경 투명 → 색 영상 + 흑백 마스크 영상 두 개 (영상 만들기와 같은 방식).
+   분석은 측정 때와 같은 코드(Core.RideAnalyzer · InclineDetector · AxisChannel)를 같은 순서로 돌리고,
+   숫자 갱신 주기(가감속 15회 · 속력 30회 · 흔들림 8회/초)와 게이지 물이 차오르는 부드러움도 앱과 같게 맞춘다.
+   그리기 도구는 render.js(videoMaker.kit)의 것을 그대로 쓴다. */
+"use strict";
+const simMaker = (() => {
+  const { F, rr, panel, sphere, triGauge, cubeGauge, loadImg } = videoMaker.kit, mux = videoMaker.mux;
+  const OW = 1920, OH = 1080, FPS = 60, TAIL = .6, MAX_SEC = 300;
+  // 게이지 물이 따라가는 빠르기(초): 앱 CSS 전환(구슬 1.2초 · 큐브 0.9초 · 삼각형 0.5초, 값이 바뀔 때마다 다시 출발)을 같은 움직임의 1차 지연으로 옮긴 값
+  const TAU = { sph: .37, cube: .3, tri: .21 };
+  const HZ = { acc: 15, spd: 30, lat: 8 };                       // 앱 LIVE_MS
+  const p2 = n => String(n).padStart(2, "0");
+  const nn = (x, d) => (x == null || Number.isNaN(x) ? "—" : x.toFixed(d));
+
+  /** 기록을 측정 때처럼 한 샘플씩 흘려 실시간 값을 모은다 (앱 ctl.onMeasure와 같은 순서) */
+  function replay(rec) {
+    const n = rec.vert.length, hasLat = !!rec.lat && rec.lat.length === n;
+    let hasLon = false; if (hasLat && rec.lon && rec.lon.length === n) { let z = 0; for (let i = 0; i < n; i++) if (Math.abs(rec.lon[i]) <= 1e-6) z++; hasLon = z < 0.5 * n; }
+    const mk = () => new Float32Array(n).fill(NaN);
+    const R = { n, acc: mk(), spd: mk(), ppV: mk(), ppF: mk(), ppL: mk(), fAcc: mk(), fPP: mk(), lPP: mk(), th: mk(), deg: mk(), ev: [] };
+    const cuts = new Set((rec.segs || []).filter(s => s > 0));
+    const fresh = theta => ({ an: new Core.RideAnalyzer(FS), idet: new Core.InclineDetector(FS, theta), cF: new Core.AxisChannel(FS), cL: new Core.AxisChannel(FS, Core.P.LAT_HP) });
+    let incl = null, S = fresh(null);
+    for (let i = 0; i < n; i++) {
+      if (cuts.has(i)) S = fresh(incl ? incl.theta : null);          // 일시정지 뒤 재개: 새 분석기 (경사각은 이어서)
+      const { an, idet } = S, v = rec.vert[i], l = hasLat ? rec.lat[i] : NaN, h = hasLon ? rec.lon[i] : NaN;
+      const o = an.push(v, l, h);
+      if (hasLat && hasLon) {
+        const ev = idet.push(v, l, h, an.v);
+        if (ev) {
+          const t = Math.round(ev.theta);
+          if (!incl) { incl = { theta: ev.theta, deg: t }; R.ev.push({ i, kind: "detect", to: t }); }
+          else if (ev.type === "change") { R.ev.push({ i, kind: "change", from: incl.deg, to: t }); incl.theta = ev.theta; incl.deg = t; }
+        }
+        if (incl && idet.est != null && (i + 1) % FS === 0) { const d = Math.round(idet.est); if (d !== incl.deg) { incl.theta = idet.est; incl.deg = d; } }
+        if (incl && idet.u) {
+          const b = idet.b, u = idet.u, of = S.cF.push((l - b[1]) * u[0] + (h - b[2]) * u[1]), ol = S.cL.push(-(l - b[1]) * u[1] + (h - b[2]) * u[0]);
+          R.fAcc[i] = of.acc; R.fPP[i] = of.pp; R.lPP[i] = ol.pp;
+        }
+      }
+      R.acc[i] = o.acc; R.spd[i] = o.speed; R.ppV[i] = o.ppV; R.ppF[i] = o.ppF; R.ppL[i] = o.ppL;
+      if (incl) { R.th[i] = incl.theta; R.deg[i] = incl.deg; }
+    }
+    return R;
+  }
+
+  /** 프레임마다 보여 줄 글자·물 높이를 미리 계산 (물은 앞 프레임에서 이어지는 지연이라 처음부터 차례로) */
+  function plan(R) {
+    const N = Math.ceil(R.n / FS * FPS + TAIL * FPS), fr = new Array(N);
+    const k = tau => 1 - Math.exp(-1 / (FPS * tau)), c01 = x => clamp(Number.isFinite(x) ? x : 0, 0, 1);
+    let lv = [0, 0, 0], was = false, sw = -1;
+    for (let f = 0; f < N; f++) {
+      const t = f / FPS, i = Math.min(R.n - 1, Math.floor(t * FS)), at = hz => Math.min(R.n - 1, Math.floor(Math.floor(t * hz) / hz * FS));
+      const ia = at(HZ.acc), is = at(HZ.spd), il = at(HZ.lat), incl = !Number.isNaN(R.th[i]);
+      if (incl && !was) { lv = [0, 0, 0]; sw = f; }                   // 경사형으로 감지되면 게이지를 새로 만든다 (물은 0에서)
+      was = incl;
+      const o = { f, t, incl, sw, sec: Math.floor(Math.min(R.n, Math.floor(t * FS)) / FS), deg: R.deg[i] };
+      let T;
+      if (!incl) {
+        const av = Math.abs(R.acc[ia]), sv = Math.abs(R.spd[is]), ppV = R.ppV[il], ppF = R.ppF[il], ppL = R.ppL[il];
+        o.s = [av.toFixed(2), nn(ppV, 1), nn(ppF, 1), nn(ppL, 1), sv.toFixed(1)];
+        T = [av / LEGEND.acc, Math.max(ppV, ppF || 0, ppL || 0) / LEGEND.cube, sv / LEGEND.spd];
+      } else {
+        const rad = R.th[i] * Math.PI / 180, cot = 1 / Math.tan(rad), sn = Math.sin(rad);
+        const av = Math.abs(R.acc[ia]), hasF = !Number.isNaN(R.fAcc[ia]), af = hasF ? Math.abs(R.fAcc[ia]) : av * cot;
+        const sv = Math.abs(R.spd[is]), pf = Number.isNaN(R.fPP[il]) ? 0 : R.fPP[il], pl = Number.isNaN(R.lPP[il]) ? 0 : R.lPP[il];
+        o.s = [av.toFixed(2), af.toFixed(2), R.ppV[il].toFixed(1), Number.isNaN(R.fPP[il]) ? "—" : pf.toFixed(1), Number.isNaN(R.lPP[il]) ? "—" : pl.toFixed(1), sv.toFixed(1), (sv * cot).toFixed(1), (sv / sn).toFixed(1)];
+        T = [Math.hypot(av, af) / LEGEND_INC.acc, Math.max(R.ppV[il], pf, pl) / LEGEND_INC.cube, sv / sn / LEGEND_INC.spd];
+      }
+      const tt = incl ? [TAU.tri, TAU.cube, TAU.tri] : [TAU.sph, TAU.cube, TAU.sph];
+      lv = lv.map((x, j) => x + (c01(T[j]) - x) * k(tt[j]));
+      o.lv = lv.slice(); fr[f] = o;
+    }
+    return fr;
+  }
+
+  const POP_IN = .4, POP_HOLD = 1.0, POP_OUT = .4;                 // 경사형 알림: 앱은 1초 보였다가 사라진다
+  /** 한 프레임 그리기 (g: 1920×1080 캔버스, 투명 배경) */
+  function draw(g, P, Pg, R, o, tot) {
+    const t = o.t, W = OW, H = OH;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = "none"; g.clearRect(0, 0, W, H);
+    // 윗줄 알약: '● 측정 중 0:12' (+ 경사 알약)
+    g.textBaseline = "middle"; g.textAlign = "left";
+    const ts = s => `${Math.floor(s / 60)}:${p2(s % 60)}`, label = `측정 중 ${ts(o.sec)}`, h = 84, y = 46;
+    g.font = F(800, 40); const w1 = 44 + g.measureText(`측정 중 ${ts(Math.floor(tot)).replace(/\d/g, "0")}`).width + 30;
+    panel(g, Pg, 56, y, w1, h, h / 2);
+    g.fillStyle = `rgba(210,63,71,${(.625 + .375 * Math.cos(t / 1.2 * Math.PI * 2)).toFixed(3)})`; g.beginPath(); g.arc(56 + 36, y + h / 2, 9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = P.ink; g.font = F(800, 40); g.fillText(label, 56 + 62, y + h / 2 + 2);
+    if (o.incl) { const lab = `경사 ${o.deg}°`; g.font = F(800, 40); const w2 = g.measureText(lab).width + 56; panel(g, Pg, 56 + w1 + 18, y, w2, h, h / 2); g.fillStyle = P.ink; g.fillText(lab, 56 + w1 + 18 + 28, y + h / 2 + 2); }
+    // 게이지 세 개
+    const I = o.incl, cy = I ? 640 : 570, gap = I ? 630 : 640, d = I ? 420 : 470, lbl = ["가감속도", "흔들림", I ? "속력" : "현재 속력"];
+    const a = I ? clamp((o.f - o.sw) / 18, 0, 1) : 1;                // 경사형 게이지는 새로 나타난다 (앱의 fade-in)
+    g.globalAlpha = a;
+    for (let i = 0; i < 3; i++) {
+      const x = W / 2 + (i - 1) * gap;
+      g.fillStyle = P.ink2; g.font = F(800, 64); g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillText(lbl[i], x, I ? cy - d / 2 + 2 : cy - d / 2 - 28);
+      const L = o.lv[i], s = o.s;
+      if (!I) {
+        if (i === 1) cubeGauge(g, P, x, cy, d, L, [s[1], s[2], s[3]], t, null);
+        else sphere(g, P, x, cy, d, i === 0 ? "acc" : "spd", L, i === 0 ? s[0] : s[4], null, i === 0 ? "m/s²" : "m/min", t);
+      } else {
+        const tx = x - d / 2 + d * .05, ty = cy - d / 2 + 10;         // 삼각형: 왼쪽 숫자·오른쪽 단위까지 한 칸(약 580px)에 들어간다
+        if (i === 1) cubeGauge(g, P, x, cy + 10, d * .9, L, [s[2], s[3], s[4]], t, null);
+        else if (i === 0) triGauge(g, P, tx, ty, d, "acc", L, s[0], s[1], t, "m/s²", null);
+        else triGauge(g, P, tx, ty, d, "spd", L, s[5], s[6], t, "m/min", s[7]);
+      }
+    }
+    g.globalAlpha = 1;
+    // 경사형 알림 (가장 가까운 감지·변화 때 1초): '경사형 엘리베이터네요.' / '경사각이 변화했어요.'
+    let e = null; for (const q of R.ev) if (q.i / FS <= t) e = q; else break;
+    if (e) {
+      const dt = t - e.i / FS, al = clamp(dt / POP_IN, 0, 1) * (1 - clamp((dt - POP_HOLD) / POP_OUT, 0, 1));
+      if (al > 0) {
+        const ch = e.kind === "change", bw = 720, bh = ch ? 190 : 240, bx = (W - bw) / 2, by = 40 + (1 - al) * -14;
+        g.save(); g.globalAlpha = al; g.translate(W / 2, by + bh / 2); g.scale(.97 + .03 * al, .97 + .03 * al); g.translate(-W / 2, -(by + bh / 2));
+        panel(g, Pg, bx, by, bw, bh, 56);
+        g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillStyle = P.ink; g.font = F(800, 52); g.fillText(ch ? "경사각이 변화했어요." : "경사형 엘리베이터네요.", W / 2, by + 74);
+        let py = by + 100;
+        if (!ch) { g.fillStyle = P.ink2; g.font = F(700, 32); g.fillText("위아래와 함께 앞뒤로도 움직이고 있어요.", W / 2, by + 122); py = by + 150; }
+        const pt = ch ? `${e.from}° → ${e.to}°` : `경사 ${e.to}°`; g.font = F(800, 34); const pw = g.measureText(pt).width + 64;
+        rr(g, W / 2 - pw / 2, py, pw, 62, 31); g.fillStyle = "rgba(255,255,255,.6)"; g.fill(); g.strokeStyle = "rgba(120,130,170,.22)"; g.lineWidth = 2; g.stroke();
+        g.fillStyle = P.ink; g.textBaseline = "middle"; g.fillText(pt, W / 2, py + 33);
+        g.restore();
+      }
+    }
+  }
+
+  /** 기록 하나 → 시뮬레이션 영상 (stillAt: 초 — 주면 그 장면만 PNG로) */
+  async function make(rec, onProgress, isCancelled, stillAt) {
+    if (stillAt == null && (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined")) throw new Error("이 브라우저는 영상 만들기를 지원하지 않아요. 크롬 최신 버전에서 해 주세요.");
+    if (rec.vert.length / FS > MAX_SEC) throw new Error("시뮬레이션은 5분까지의 기록만 만들 수 있어요.");
+    const cfgs = ["avc1.64002A", "avc1.4D402A", "avc1.42002A", "avc1.640033", "avc1.640032"].map(codec => ({ codec, width: OW, height: OH, bitrate: 12e6, framerate: FPS, avc: { format: "avc" }, latencyMode: "quality" }));
+    let cfg = null; if (stillAt == null) for (const c of cfgs) { try { if ((await VideoEncoder.isConfigSupported(c)).supported) { cfg = c; break; } } catch (e) { /* 다음 */ } }
+    if (!cfg && stillAt == null) throw new Error("이 기기에서는 1920×1080 영상을 만들 수 없어요.");
+    try { await document.fonts.load(F(800, 40)); await document.fonts.load(F(200, 40)); await document.fonts.load(F(400, 20)); } catch (e) { /* 기본 글꼴 */ }
+    const P = { key: true, dark: false, ink: "#131A2B", ink2: "#48526A", ink3: "#8691A7", colors: [], glass: await loadImg("assets/glass.webp"),
+      triGlass: await loadImg("assets/glass-tri.webp"), triSil: await loadImg("assets/glass-tri-sil.webp"), cubeGlass: await loadImg("assets/glass-cube.webp") };
+    const Pg = Object.assign({}, P, { glassCard: true });
+    const R = replay(rec), fr = plan(R), N = fr.length, tot = R.n / FS;
+    const cv = document.createElement("canvas"); cv.width = OW; cv.height = OH; const g = cv.getContext("2d", { willReadFrequently: true });
+    if (stillAt != null) { draw(g, P, Pg, R, fr[clamp(Math.round(stillAt * FPS), 0, N - 1)], tot); return await new Promise(ok => cv.toBlob(ok, "image/png")); }
+    // 한 프레임을 색 영상 · 마스크 영상으로 나눈다 (영상 만들기와 같은 방식)
+    //  색: 투명도를 뺀 원래 색, 완전히 투명한 곳은 둘레 2px까지 옆 색을 번져 채워 압축이 가장자리에 검은 테를 만들지 않게 / 마스크: 흰색 = 보임, 검정 = 투명
+    const PX = OW * OH, colBuf = new Uint8ClampedArray(PX * 4), matBuf = new Uint8ClampedArray(PX * 4), has = new Uint8Array(PX);
+    const split = () => {
+      const d = g.getImageData(0, 0, OW, OH).data;
+      for (let i = 0, j = 0; i < PX; i++, j += 4) {
+        const a = d[j + 3]; matBuf[j] = matBuf[j + 1] = matBuf[j + 2] = a; matBuf[j + 3] = 255;
+        if (a) { colBuf[j] = d[j]; colBuf[j + 1] = d[j + 1]; colBuf[j + 2] = d[j + 2]; has[i] = 2; } else { colBuf[j] = colBuf[j + 1] = colBuf[j + 2] = 0; has[i] = 0; }
+        colBuf[j + 3] = 255;
+      }
+      const copy = (to, from) => { const a = to * 4, b = from * 4; colBuf[a] = colBuf[b]; colBuf[a + 1] = colBuf[b + 1]; colBuf[a + 2] = colBuf[b + 2]; has[to] = 1; };
+      for (let y = 0; y < OH; y++) {
+        const r = y * OW;
+        for (let x = 1; x < OW; x++) if (!has[r + x] && has[r + x - 1] === 2) { copy(r + x, r + x - 1); if (x + 1 < OW && !has[r + x + 1]) { copy(r + x + 1, r + x); x++; } }
+        for (let x = OW - 2; x >= 0; x--) if (!has[r + x] && has[r + x + 1] === 2) { copy(r + x, r + x + 1); if (x > 0 && !has[r + x - 1]) { copy(r + x - 1, r + x); x--; } }
+      }
+      for (let i = 0; i < PX; i++) if (has[i]) has[i] = 2;
+      for (let x = 0; x < OW; x++) {
+        for (let y = 1; y < OH; y++) { const i = y * OW + x; if (!has[i] && has[i - OW] === 2) { copy(i, i - OW); if (y + 1 < OH && !has[i + OW]) { copy(i + OW, i); y++; } } }
+        for (let y = OH - 2; y >= 0; y--) { const i = y * OW + x; if (!has[i] && has[i + OW] === 2) { copy(i, i + OW); if (y > 0 && !has[i - OW]) { copy(i - OW, i); y--; } } }
+      }
+    };
+    const mkEnc = () => {
+      const o = { samples: [], avcC: null, err: null };
+      o.enc = new VideoEncoder({
+        output: (chunk, meta) => { const d = new Uint8Array(chunk.byteLength); chunk.copyTo(d); o.samples.push({ data: d, key: chunk.type === "key" });
+          if (!o.avcC && meta && meta.decoderConfig && meta.decoderConfig.description) o.avcC = new Uint8Array(meta.decoderConfig.description.buffer ? meta.decoderConfig.description.buffer.slice(0) : meta.decoderConfig.description); },
+        error: e => { o.err = e; },
+      });
+      o.enc.configure(cfg); return o;
+    };
+    const E1 = mkEnc(), E2 = mkEnc();
+    try {
+      for (let i = 0; i < N; i++) {
+        if (E1.err || E2.err) throw E1.err || E2.err;
+        if (isCancelled && isCancelled()) throw new Error("취소");
+        draw(g, P, Pg, R, fr[i], tot); split();
+        const ts = { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) }, key = { keyFrame: i % (FPS * 2) === 0 };
+        const f1 = new VideoFrame(colBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts)); E1.enc.encode(f1, key); f1.close();
+        const f2 = new VideoFrame(matBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts)); E2.enc.encode(f2, key); f2.close();
+        while (E1.enc.encodeQueueSize > 4 || E2.enc.encodeQueueSize > 4) await new Promise(r => setTimeout(r, 4));
+        if (i % 6 === 0) { onProgress && onProgress(i / N); await new Promise(r => setTimeout(r, 0)); }
+      }
+      await E1.enc.flush(); await E2.enc.flush();
+    } finally { for (const o of [E1, E2]) { try { o.enc.close(); } catch (e) { /* 무시 */ } } }
+    if (E1.err || E2.err) throw E1.err || E2.err;
+    if (!E1.avcC || !E2.avcC) throw new Error("영상 정보를 만들지 못했어요.");
+    onProgress && onProgress(1);
+    return { color: mux(E1.samples, E1.avcC, OW, OH, FPS), matte: mux(E2.samples, E2.avcC, OW, OH, FPS) };
+  }
+
+  /** 상세 화면의 시뮬레이션 버튼 */
+  async function run(rec) {
+    window.__vidBusy = true;
+    let cancelled = false, close = null;
+    dialog(`<h3>시뮬레이션 만드는 중</h3><p id="vidP">0%</p><div class="vid-bar"><i id="vidB"></i></div>
+      <div class="acts"><button id="dC">취소</button></div>`, (b, c) => { close = c; b.querySelector("#dC").onclick = () => { cancelled = true; }; });
+    $("#dlgBack").onclick = null;
+    try {
+      const out = await make(rec, p => { const t = Math.round(p * 100); const a = $("#vidP"), bb = $("#vidB"); if (a) a.textContent = `${t}% · 1920×1080 60프레임 · 색 + 마스크`; if (bb) bb.style.width = t + "%"; }, () => cancelled);
+      close && close();
+      const base = ((rec.name || "").trim() || "elMotion").replace(/[\\/:*?"<>|]/g, "_") + "_시뮬레이션";
+      const save = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); };
+      const mb = bl => (bl.size / 1048576).toFixed(1);
+      save(out.color, base + "_색.mp4");
+      await new Promise(r => setTimeout(r, 900));
+      save(out.matte, base + "_마스크.mp4");
+      toast(`시뮬레이션 영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB`, 5200);
+    } catch (e) {
+      close && close();
+      toast(cancelled ? "시뮬레이션 만들기를 취소했어요." : (e && e.message) || "시뮬레이션을 만들지 못했어요.", 4500);
+    } finally {
+      setTimeout(() => { window.__vidBusy = false; }, 10000);
+    }
+  }
+  return { make, run, replay, plan };
+})();

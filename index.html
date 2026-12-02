@@ -776,6 +776,8 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.ui-flip #pHome { overflow: hidden; }
 :root.ui-flip .top { height: 44px; gap: 6px; }
 :root.ui-flip .top h2 { font-size: 18px; }
+.top.own .round-btn { width: 36px; height: 36px; }   /* 주인 모드: 버튼이 하나 더 있어 날짜 줄이 세 줄이 되지 않게 */
+.top.own .round-btn svg { width: 18px; height: 18px; }
 :root.ui-flip .top .round-btn { width: 34px; height: 34px; }
 :root.ui-flip .live-pill, :root.ui-flip .live-pill.glass { height: 30px; font-size: 13px; padding: 0 10px 0 8px; }
 :root.ui-flip .nav { order: 2; flex: none; flex-direction: column; justify-content: center; gap: 2px; width: 56px; height: auto; align-self: center; margin: 0 8px 0 0; padding: 4px 0; border-radius: 28px; }
@@ -1001,5 +1003,6 @@ body.selecting #recList { padding-bottom: 150px; }
 <script src="sync.js"></script>
 <script src="app.js"></script>
 <script src="render.js"></script>
+<script src="sim.js"></script>
 </body>
 </html>
