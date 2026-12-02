@@ -1,5 +1,5 @@
 /* elMotion · 시뮬레이션 영상 (mp4) — 주인만 (2026-12-02 사용자 확정)
-   저장된 기록(가속도 CSV와 같은 데이터)을 측정 때와 똑같이 다시 흘려 보내, 실시간 측정 화면(가감속도·흔들림·속력 게이지)을
+   저장된 기록(가속도 CSV와 같은 데이터)을 측정 때와 똑같이 다시 흘려 보내, 실시간 측정 화면(가감속도·흔들림·속력 게이지, '측정 중' 알약은 뺌)을
    그때 그대로 재현한다. 1280×720, 30프레임, 배경 투명 → 색 영상 + 흑백 마스크 영상 두 개 (영상 만들기와 같은 방식).
    분석은 측정 때와 같은 코드(Core.RideAnalyzer · InclineDetector · AxisChannel)를 같은 순서로 돌리고,
    숫자 갱신 주기(가감속 15회 · 속력 30회 · 흔들림 8회/초)와 게이지 물이 차오르는 부드러움도 앱과 같게 맞춘다.
@@ -82,14 +82,10 @@ const simMaker = (() => {
   function draw(g, P, Pg, R, o, tot) {
     const t = o.t, W = LW, H = LH;
     g.setTransform(SC, 0, 0, SC, 0, 0); g.globalAlpha = 1; g.filter = "none"; g.clearRect(0, 0, W, H);
-    // 윗줄 알약: '● 측정 중 0:12' (+ 경사 알약)
+    // 윗줄: '측정 중' 알약은 없앴다 (2026-12-02 사용자 요청). 경사형일 때만 경사 알약을 왼쪽 위에 둔다
     g.textBaseline = "middle"; g.textAlign = "left";
-    const ts = s => `${Math.floor(s / 60)}:${p2(s % 60)}`, label = `측정 중 ${ts(o.sec)}`, h = 84, y = 46;
-    g.font = F(800, 40); const w1 = 44 + g.measureText(`측정 중 ${ts(Math.floor(tot)).replace(/\d/g, "0")}`).width + 30;
-    panel(g, Pg, 56, y, w1, h, h / 2);
-    g.fillStyle = `rgba(210,63,71,${(.625 + .375 * Math.cos(t / 1.2 * Math.PI * 2)).toFixed(3)})`; g.beginPath(); g.arc(56 + 36, y + h / 2, 9, 0, Math.PI * 2); g.fill();
-    g.fillStyle = P.ink; g.font = F(800, 40); g.fillText(label, 56 + 62, y + h / 2 + 2);
-    if (o.incl) { const lab = `경사 ${o.deg}°`; g.font = F(800, 40); const w2 = g.measureText(lab).width + 56; panel(g, Pg, 56 + w1 + 18, y, w2, h, h / 2); g.fillStyle = P.ink; g.fillText(lab, 56 + w1 + 18 + 28, y + h / 2 + 2); }
+    const h = 84, y = 46;
+    if (o.incl) { const lab = `경사 ${o.deg}°`; g.font = F(800, 40); const w2 = g.measureText(lab).width + 56; panel(g, Pg, 56, y, w2, h, h / 2); g.fillStyle = P.ink; g.fillText(lab, 56 + 28, y + h / 2 + 2); }
     // 게이지 세 개
     const I = o.incl, cy = I ? 640 : 570, gap = I ? 630 : 640, d = I ? 420 : 470, lbl = ["가감속도", "흔들림", I ? "속력" : "현재 속력"];
     const a = I ? clamp((o.f - o.sw) / 18, 0, 1) : 1;                // 경사형 게이지는 새로 나타난다 (앱의 fade-in)
