@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.4";
+const APP_VERSION = "0.18.5";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -1476,11 +1476,56 @@ function fileNameOf(rec) {
 }
 let downloads = null;
 if (inPreview()) window.claude.use("downloads").then(d => { downloads = d; }).catch(() => {});
-/* 영상 저장 (2026-12-07): blob 파일 여러 개를 저장한다. 안드로이드 앱 웹뷰는 a[download]로 blob을 못 받아서(영상만 저장이 안 되던 원인),
-   앱 캐시에 1.5 MB씩 이어 쓴 뒤(조각내어 base64로: 브리지 한 번에 너무 크면 멈춤) 공유 창 한 번에 파일 전부를 넘긴다. 웹은 예전처럼 a[download].
-   stage(글)로 지금 어디인지 알리고, 브리지 호출이 40초 넘게 답이 없으면 어디서 멈췄는지 적어 오류로 낸다. 취소하면 false, 실패하면 Error를 던진다 */
+/* 파일 저장 (2026-12-07): 안드로이드 앱 웹뷰는 a[download]로 blob을 못 받아서(영상만 저장이 안 되던 원인),
+   앱 캐시에 1.5 MB씩 이어 쓴 뒤(조각내어 base64로: 브리지 한 번에 너무 크면 멈춤) ① '기기에 저장'(네이티브 SaveFile 플러그인이 '다운로드/elMotion' 폴더로 복사, 권한 필요 없음)
+   ② '공유 창'(드라이브·메신저 등) 중에 고르게 한다. 웹은 예전처럼 a[download].
+   stage(글)로 지금 어디인지 알리고, 브리지 호출이 40초 넘게 답이 없으면 어디서 멈췄는지 적어 오류로 낸다.
+   돌려주는 값: "dev"(기기에 저장) · "share"(공유 창) · false(취소) / 실패하면 Error를 던진다 */
 const blobB64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => no(r.error || new Error("읽기 실패")); r.readAsDataURL(b); });
 const withTimeout = (p, ms, what) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error(what + " 응답이 없어요")), ms); p.then(v => { clearTimeout(t); ok(v); }, e => { clearTimeout(t); no(e); }); });
+const mimeOf = n => /\.mp4$/i.test(n) ? "video/mp4" : /\.csv$/i.test(n) ? "text/csv" : "application/octet-stream";
+const shareCancelled = e => !!(e && /cancel/i.test(String(e.message || e)));
+/** 앱: 저장 위치 고르기. "dev" · "share" · "x"(취소) */
+function askSaveWhere(title, n) {
+  return new Promise(res => {
+    dialog(`<h3>${esc(title)}</h3><p>파일 ${n}개를 어디에 저장할까요?<br>'기기에 저장'은 내 파일 → 다운로드 → elMotion 폴더에 들어가요.</p>
+      <div class="acts"><button id="dX">취소</button><button id="dSh">공유 창</button><button class="solid" id="dDev">기기에 저장</button></div>`,
+      (b, c) => { for (const [id, v] of [["#dX", "x"], ["#dSh", "share"], ["#dDev", "dev"]]) b.querySelector(id).onclick = () => { c(); res(v); }; });
+    $("#dlgBack").onclick = null;   // 바깥을 눌러 닫히면 답이 영영 안 오므로
+  });
+}
+/** 앱 캐시에 써 둔 파일들을 기기 '다운로드/elMotion' 폴더로 복사 (네이티브 플러그인 SaveFile) */
+async function nativeSaveDevice(uris, items, stage) {
+  const SF = Capacitor.registerPlugin("SaveFile");
+  for (let k = 0; k < uris.length; k++) {
+    stage && stage(`기기에 저장하는 중 (${k + 1}/${uris.length})`);
+    await withTimeout(SF.saveToDownloads({ path: uris[k], name: items[k].name, mime: mimeOf(items[k].name), folder: "elMotion" }), 120000, "기기 저장");
+  }
+}
+/** 기다리는 동안 뜨는 안내 창. say(글)로 바꾸고 close()로 닫는다 */
+function busyDlg(title) {
+  let cl = () => {};
+  dialog(`<h3>${esc(title)}</h3><p id="vidP">…</p>`, (b, c) => { cl = c; });
+  $("#dlgBack").onclick = null;
+  return { say: m => { const a = $("#vidP"); if (a) a.textContent = m; }, close: () => cl() };
+}
+/** 앱: 캐시에 쓴 파일을 고른 방법으로 내보낸다. "dev" · "share" · false */
+async function nativeDeliver(uris, items, title, dialogTitle, stage) {
+  const P = Capacitor.Plugins, where = await askSaveWhere(title, uris.length);
+  if (where === "x") return false;
+  const busy = busyDlg(where === "dev" ? "기기에 저장하는 중" : "공유 창을 여는 중");
+  try {
+    if (where === "dev") { await nativeSaveDevice(uris, items, busy.say); return "dev"; }
+    const share = files => P.Share.share({ title: items[0].name, files, dialogTitle: dialogTitle || "저장·공유" });
+    try { await share(uris); return "share"; }
+    catch (e) {
+      if (shareCancelled(e)) return false;
+      if (uris.length < 2) throw e;
+      for (const u of uris) { try { await share([u]); } catch (e2) { if (shareCancelled(e2)) return false; throw e2; } }   // 두 파일 한꺼번에가 안 되면 하나씩
+      return "share";
+    }
+  } finally { busy.close(); }
+}
 async function saveBlobs(items, dialogTitle, stage) {
   const say = stage || (() => {});
   if (isNative()) {
@@ -1497,15 +1542,7 @@ async function saveBlobs(items, dialogTitle, stage) {
       } while (off < blob.size);
       uris.push(uri);
     }
-    say("공유 창을 여는 중…");
-    const share = files => P.Share.share({ title: items[0].name, files, dialogTitle: dialogTitle || "저장·공유" });
-    try { await share(uris); return true; }
-    catch (e) {
-      if (e && /cancel/i.test(String(e.message || e))) return false;
-      if (uris.length < 2) throw e;
-      for (const u of uris) { try { await share([u]); } catch (e2) { if (e2 && /cancel/i.test(String(e2.message || e2))) return false; throw e2; } }   // 두 파일 한꺼번에가 안 되면 하나씩
-      return true;
-    }
+    return nativeDeliver(uris, items, "영상 저장", dialogTitle, say);
   }
   for (let i = 0; i < items.length; i++) {
     const a = document.createElement("a"); a.href = URL.createObjectURL(items[i].blob); a.download = items[i].name;
@@ -1515,8 +1552,8 @@ async function saveBlobs(items, dialogTitle, stage) {
   return true;
 }
 /** 저장이 실패했을 때: 잠깐 뜨는 토스트 대신 읽을 수 있게 남는 안내 창 */
-function saveFailDlg(e) {
-  dialog(`<h3>영상을 저장하지 못했어요</h3><p>${esc(String((e && e.message) || e).slice(0, 160))}</p><div class="acts"><button class="solid" id="dOk">확인</button></div>`, (b, c) => { b.querySelector("#dOk").onclick = c; });
+function saveFailDlg(e, what = "영상") {
+  dialog(`<h3>${esc(what)}을 저장하지 못했어요</h3><p>${esc(String((e && e.message) || e).slice(0, 160))}</p><div class="acts"><button class="solid" id="dOk">확인</button></div>`, (b, c) => { b.querySelector("#dOk").onclick = c; });
 }
 async function saveFile(filename, text) {
   const data = "﻿" + text;
@@ -1525,12 +1562,13 @@ async function saveFile(filename, text) {
     try { await downloads.save({ filename, data }); return true; }
     catch (e) { if (e && e.code === "declined") return false; toast("파일을 저장하지 못했어요."); return false; }
   }
-  if (isNative()) {   // 안드로이드 앱: 웹뷰는 a[download]가 안 되어 캐시에 쓴 뒤 공유 창(저장·드라이브·메신저)을 연다 (2026-12-02)
+  if (isNative()) {   // 안드로이드 앱: 웹뷰는 a[download]가 안 되어 캐시에 쓴 뒤 '기기에 저장'(다운로드/elMotion) 또는 공유 창 (2026-12-02, 저장 위치 선택 2026-12-07)
     try {
       const P = Capacitor.Plugins, r = await P.Filesystem.writeFile({ path: filename, data, directory: "CACHE", encoding: "utf8" });
-      await P.Share.share({ title: filename, url: r.uri, dialogTitle: "기록 CSV 저장·공유" });
-      return true;
-    } catch (e) { if (e && /cancel/i.test(String(e.message || e))) return false; toast("파일을 저장하지 못했어요."); return false; }
+      const how = await nativeDeliver([r.uri], [{ name: filename }], "기록 CSV 저장", "기록 CSV 저장·공유");
+      if (how === "dev") toast("다운로드/elMotion 폴더에 저장했어요.", 3200);
+      return !!how;
+    } catch (e) { if (shareCancelled(e)) return false; saveFailDlg(e, "파일"); return false; }
   }
   try {
     const a = document.createElement("a");

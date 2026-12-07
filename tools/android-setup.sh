@@ -21,3 +21,10 @@ if ! grep -q rgcfaIncludeGoogle "$VG"; then
 fi
 grep -q "rgcfaIncludeGoogle = true" "$VG" || { echo "variables.gradle에 Google 로그인 설정을 넣지 못했어요"; exit 1; }
 echo "Google 로그인 설정 적용 완료"
+
+# 다운로드 폴더에 저장하는 네이티브 플러그인(SaveFile)과 그것을 등록하는 MainActivity (2026-12-07)
+JAVA_DIR=android/app/src/main/java/io/github/sphw7703/elmotion
+[ -f "$JAVA_DIR/MainActivity.java" ] || { echo "MainActivity.java를 찾지 못했어요 ($JAVA_DIR)"; exit 1; }
+cp tools/android/SaveFilePlugin.java "$JAVA_DIR/SaveFilePlugin.java"
+cp tools/android/MainActivity.java "$JAVA_DIR/MainActivity.java"
+echo "SaveFile 플러그인 적용 완료"

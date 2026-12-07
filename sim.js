@@ -212,7 +212,8 @@ const simMaker = (() => {
         ok = await saveBlobs([{ blob: out.color, name: base + "_색.mp4" }, { blob: out.matte, name: base + "_마스크.mp4" }], "시뮬레이션 영상 저장·공유", m => { const a = $("#vidP"); if (a) a.textContent = m; });
       } catch (e) { close && close(); close = null; saveFailDlg(e); return; }
       close && close(); close = null;
-      if (ok) toast(`시뮬레이션 영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB`, 5200);
+      if (ok === "dev") toast(`다운로드/elMotion 폴더에 시뮬레이션 영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB`, 6500);
+      else if (ok) toast(`시뮬레이션 영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB`, 5200);
     } catch (e) {
       close && close();
       toast(cancelled ? "시뮬레이션 만들기를 취소했어요." : (e && e.message) || "시뮬레이션을 만들지 못했어요.", 4500);
