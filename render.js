@@ -86,6 +86,53 @@ const videoMaker = (() => {
     for (const w of words) { const t = cur ? cur + " " + w : w; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
     if (cur) lines.push(cur); return lines;
   }
+
+  /* ───── 게이지 테마 (2026-12-07): 설정에서 고른 테마로 영상도 그린다 ─────
+     게이지 몸통은 값 40단계를 미리 그림으로 만들어 두고(SVG → 이미지), 숫자·글자는 그때그때 SVG 조각을 캔버스에 옮겨 그린다. */
+  const TG = {
+    LV: 40, cache: new Map(), texts: new Map(),
+    kinds: [["c", "spd"], ["c", "acc"], ["c", "lat"], ["t", "spd"], ["t", "acc"], ["t", "lat"]],
+    raster(svg) {
+      return new Promise(ok => { const im = new Image(), u = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+        im.onload = () => { URL.revokeObjectURL(u); ok(im); }; im.onerror = () => { URL.revokeObjectURL(u); ok(null); }; im.src = u; });
+    },
+    /** 영상 만들기 전에 한 번: 테마 게이지 몸통 그림 준비 */
+    async prep(id, onProgress) {
+      if (this.cache.has(id)) return;
+      const jobs = []; this.cache.set(id, {});
+      for (const [sh, k] of this.kinds) { const arr = (this.cache.get(id)[sh + k] = []); for (let i = 0; i <= this.LV; i++) jobs.push([arr, i, sh, k]); }
+      for (let n = 0; n < jobs.length; n += 6) {
+        await Promise.all(jobs.slice(n, n + 6).map(async ([arr, i, sh, k]) => { arr[i] = await this.raster(GT.body(id, sh, k, { v: i / this.LV }, 512)); }));
+        onProgress && onProgress(Math.min(1, (n + 6) / jobs.length));
+      }
+    },
+    /** SVG 조각(<text>·<rect>·<circle>·<polygon>)을 캔버스에 */
+    frag(g, P, f, vb, x, y, d) {
+      const sc = d / vb[2], X = v => x + (v - vb[0]) * sc, Y = v => y + (v - vb[1]) * sc;
+      const fill = a => (!a || a.startsWith("url(") ? P.ink : a);
+      const re = /<(text|rect|circle|polygon)\b([^>]*?)(?:\/>|>([^<]*)<\/text>)/g; let m;
+      while ((m = re.exec(f))) {
+        const at = {}; m[2].replace(/([\w-]+)="([^"]*)"/g, (_, k, v) => (at[k] = v));
+        g.fillStyle = fill(at.fill);
+        if (m[1] === "text") {
+          g.font = `${at["font-weight"] || 400} ${(+at["font-size"] || 12) * sc}px "NanumSquareNeo", sans-serif`; g.textAlign = at["text-anchor"] === "end" ? "right" : at["text-anchor"] === "start" ? "left" : "center"; g.textBaseline = "alphabetic";
+          try { g.letterSpacing = `${(+at["letter-spacing"] || 0) * sc}px`; } catch (e) { /* 글자 간격 미지원 */ }
+          g.fillText(m[3] || "", X(+at.x), Y(+at.y)); try { g.letterSpacing = "0px"; } catch (e) { /* 무시 */ }
+        } else if (m[1] === "rect") { rrPath(g, X(+at.x), Y(+at.y), +at.width * sc, +at.height * sc, (+at.rx || 0) * sc); g.fill(); }
+        else if (m[1] === "circle") { g.beginPath(); g.arc(X(+at.cx), Y(+at.cy), +at.r * sc, 0, Math.PI * 2); g.fill(); }
+        else { const pts = (at.points || "").trim().split(/\s+/).map(q => q.split(",").map(Number)); g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1])))); g.closePath(); g.fill(); }
+      }
+    },
+    draw(g, P, sh, kind, x, y, d, level, main, unit) {
+      const id = P.tg, arr = this.cache.get(id) && this.cache.get(id)[sh + kind]; if (!arr) return;
+      const lv = Math.max(0, Math.min(1, level)), im = arr[Math.round(lv * this.LV)];
+      if (im) g.drawImage(im, x, y, d, d);
+      main = String(main == null ? "" : main).replace(/[—–−]/g, "-"); const key = `${id}|${sh}|${kind}|${main}|${unit}`;
+      let t = this.texts.get(key); if (t == null) { t = GT.texts(id, sh, kind, { v: .5, main, unit }).join(""); if (this.texts.size > 3000) this.texts.clear(); this.texts.set(key, t); }
+      g.save(); g.shadowColor = "transparent"; this.frag(g, P, t, GT.VB[sh], x, y, d); g.restore();
+    },
+  };
+
   function loadImg(src) { return new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; }); }
 
   function background(g, P) {
@@ -129,6 +176,7 @@ const videoMaker = (() => {
   }
   /** 유리 구슬 게이지 */
   function sphere(g, P, cx, cy, d, kind, level, main, sub, unit, t, fin) {
+    if (P.tg) { if (sub != null && Math.abs(parseFloat(sub)) > Math.abs(parseFloat(main))) main = sub; return TG.draw(g, P, "c", kind, cx - d / 2, cy - d / 2, d, level, main, unit); }
     const x = cx - d / 2, y = cy - d / 2, a0 = g.globalAlpha;   // 바깥에서 준 투명도(등장·퇴장)를 모든 층이 따르게 (2026-11-25)
     if (P.glass) g.drawImage(P.glass, x, y, d, d);
     g.save(); g.beginPath(); g.ellipse(cx, cy - d * .002, d * .4775, d * .46, 0, 0, Math.PI * 2); g.clip();
@@ -160,6 +208,7 @@ const videoMaker = (() => {
   /** 경사형 직각삼각형 유리 게이지 (앱의 TriGauge와 같은 모양·색, 라이트). x, y: 왼쪽 위, d: 한 변 (2026-11-26)
       왼쪽 변 = 수직, 아래 변 = 앞뒤, along이 있으면 빗변 = 경사 방향. 단위는 오른쪽 아래 */
   function triGauge(g, P, x, y, d, kind, level, vText, fText, t, unit, along, labV = "수직", labF = "앞뒤", fFin) {
+    if (P.tg) return TG.draw(g, P, "t", kind, x, y, d, level, along != null ? along : fText, unit);
     const a0 = g.globalAlpha;
     g.save(); g.translate(x, y); g.scale(d / 200, d / 200);
     // 유리 이미지(사용자 제공) → 물(밝은 모드 곱하기) → 윗면 광택(화면 합성). 물은 따로 그려 유리 모양으로 잘라 얹는다
@@ -338,6 +387,10 @@ const videoMaker = (() => {
     try { await document.fonts.load(F(800, 40)); await document.fonts.load(F(200, 40)); await document.fonts.load(F(400, 20)); } catch (e) { /* 기본 글꼴 */ }
     const P = { key: true, dark, ink: "#131A2B", ink2: "#48526A", ink3: "#8691A7", colors: pal, glass: await loadImg(dark ? "assets/glass-dark.webp" : "assets/glass.webp"),
       triGlass: await loadImg(dark ? "assets/glass-tri-dark.webp" : "assets/glass-tri.webp"), triSil: await loadImg("assets/glass-tri-sil.webp") };
+    if (gt.on) {   // 설정에서 고른 게이지 테마로 (2026-12-07): 게이지 장면의 글자 색·게이지를 그 테마로
+      const M = GT.META[gt.id]; P.tg = gt.id; P.dark = M.dark; P.ink = M.dark ? "#FFFFFF" : M.ink; P.ink2 = M.dark ? "rgba(255,255,255,.72)" : "rgba(38,42,53,.72)"; P.ink3 = M.dark ? "rgba(255,255,255,.5)" : "rgba(38,42,53,.5)";
+      await TG.prep(gt.id, p => onProgress && onProgress(p * 0.08));
+    }
     // 게이지가 사라진 뒤의 장면은 모두 다크 모드 디자인 (2026-11-25 사용자 확정). 무지개 순서는 같게
     const order = pal.map(c => (dark ? RAINBOW.dark : RAINBOW.light).indexOf(c));
     const P2 = { key: true, dark: true, ink: "#EEF2FF", ink2: "#A6B0CC", ink3: "#6B7594", colors: order.map(i => RAINBOW.dark[i]), glass: P.glass };
@@ -636,5 +689,5 @@ const videoMaker = (() => {
       setTimeout(() => { window.__vidBusy = false; }, 10000);   // 저장이 끝날 틈을 두고 나서야 새 버전으로 바꿀 수 있게
     }
   }
-  return { make, run, mux, kit: { F, rr, panel, sphere, triGauge, loadImg, ease, out, seg, lerp } };   // kit: 시뮬레이션(sim.js)이 같은 그리기 도구를 쓴다
+  return { make, run, mux, kit: { F, rr, panel, sphere, triGauge, loadImg, ease, out, seg, lerp, TG } };   // kit: 시뮬레이션(sim.js)이 같은 그리기 도구를 쓴다
 })();

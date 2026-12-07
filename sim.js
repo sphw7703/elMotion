@@ -6,7 +6,7 @@
    그리기 도구는 render.js(videoMaker.kit)의 것을 그대로 쓴다. */
 "use strict";
 const simMaker = (() => {
-  const { F, rr, panel, sphere, triGauge, loadImg } = videoMaker.kit, mux = videoMaker.mux;
+  const { F, rr, panel, sphere, triGauge, loadImg, TG } = videoMaker.kit, mux = videoMaker.mux;
   const OW = 1280, OH = 720, FPS = 30, TAIL = .6, MAX_SEC = 300;
   const LW = 1920, LH = 1080, SC = OW / LW;          // 화면 배치는 1920×1080 좌표로 짜 두고, 그릴 때 1280×720으로 줄인다
   // 게이지 물이 따라가는 빠르기(초): 앱 CSS 전환(구슬 1.2초 · 삼각형 0.5초, 값이 바뀔 때마다 다시 출발)을 같은 움직임의 1차 지연으로 옮긴 값
@@ -135,6 +135,10 @@ const simMaker = (() => {
     try { await document.fonts.load(F(800, 40)); await document.fonts.load(F(200, 40)); await document.fonts.load(F(400, 20)); } catch (e) { /* 기본 글꼴 */ }
     const P = { key: true, dark: false, ink: "#131A2B", ink2: "#48526A", ink3: "#8691A7", colors: [], glass: await loadImg("assets/glass.webp"),
       triGlass: await loadImg("assets/glass-tri.webp"), triSil: await loadImg("assets/glass-tri-sil.webp") };
+    if (gt.on) {   // 설정에서 고른 게이지 테마로 (2026-12-07)
+      const M = GT.META[gt.id]; P.tg = gt.id; P.dark = M.dark; P.ink = M.dark ? "#FFFFFF" : M.ink; P.ink2 = M.dark ? "rgba(255,255,255,.72)" : "rgba(38,42,53,.72)"; P.ink3 = M.dark ? "rgba(255,255,255,.5)" : "rgba(38,42,53,.5)";
+      await TG.prep(gt.id, p => onProgress && onProgress(p * 0.08));
+    }
     const Pg = Object.assign({}, P, { glassCard: true });
     const R = replay(rec), fr = plan(R), N = fr.length, tot = R.n / FS;
     const cv = document.createElement("canvas"); cv.width = OW; cv.height = OH; const g = cv.getContext("2d", { willReadFrequently: true });

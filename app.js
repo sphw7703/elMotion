@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.17.0";
+const APP_VERSION = "0.18.0";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -163,11 +163,11 @@ function stagger(root, max = 14) {
 const theme = {
   mq: window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null,
   get pref() { return prefs.get("theme", "system"); },
-  resolved() { const p = this.pref; return p === "system" ? (this.mq && this.mq.matches ? "dark" : "light") : p; },
+  resolved() { if (typeof gt !== "undefined" && gt.on) return GT.META[gt.id].dark ? "dark" : "light"; const p = this.pref; return p === "system" ? (this.mq && this.mq.matches ? "dark" : "light") : p; },
   apply() {
     const r = this.resolved();
     document.documentElement.dataset.ui = r; cssVarC.clear();   // 바로 아래 다시 그리기가 새 색을 읽도록
-    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = r === "dark" ? "#0A0E1B" : "#E9EDF5";
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = gt.on ? GT.META[gt.id].base : r === "dark" ? "#0A0E1B" : "#E9EDF5";
     document.querySelectorAll("#themeOpts .theme-opt").forEach(b => b.classList.toggle("on", b.dataset.theme === this.pref));
     charts.redrawAll();
   },
@@ -315,6 +315,69 @@ function triMini(kind, v, inner) {
   const id = "tm" + ++TRI, lv = clamp(v, 0, 1), y = 186 - (lv <= 0 ? -0.05 : Math.max(lv, 0.045)) * 172 - 6;
   return `<div class="mini-tri tri k-${kind}" style="--d:56px">${TriGauge.svg(id, TriGauge.path()).replace(/translateY\(200px\)/g, `translateY(${y.toFixed(1)}px)`)}${inner}</div>`;
 }
+
+/* ───────── 게이지 테마 10종 (2026-12-07 시안 확정) ─────────
+   기본 = 지금까지의 유리 구슬·삼각형. 테마를 고르면 시안 렌더러(themes.js)가 값(v, 숫자)에 따라 게이지를 SVG로 그린다.
+   앱 화면 색·배경·버튼은 themes.css가 :root[data-gt]로 바꾼다. */
+const gt = {
+  get id() { const v = prefs.get("gtheme", "base"); return window.GT && GT.META[v] ? v : "base"; },
+  get on() { return this.id !== "base"; },
+  apply() { const root = document.documentElement; if (this.on) root.dataset.gt = this.id; else delete root.dataset.gt; theme.apply(); },
+  set(id) { prefs.set("gtheme", id); this.apply(); },
+  /** 그래프 색: 게이지 색을 따른다 (흰색 게이지는 연한 파랑) */
+  chart(key) {
+    if (!this.on) return null;
+    const C = GT.META[this.id].col, k = { acc: "acc", fa: "acc", jerk: "acc", vibV: "lat", vibF: "lat", vibL: "lat", speed: "spd", speedF: "spd" }[key] || "acc", c = C[k].c;
+    return c === "#ffffff" ? "#9db7ff" : c;
+  },
+};
+const serCol = s => gt.chart(s.key) || s.color;
+const GT_UNIT = { acc: "m/s²", lat: "gal", spd: "m/min" };
+const GT_MS = { L2: 260, L1: 120 }, GT_Q = { L2: 48, L1: 80 };   // 무거운 테마는 덜 자주·덜 잘게 다시 그린다
+const gtText = t => String(t).replace(/[—–−]/g, "-");
+/** 테마 게이지: Sphere·TriGauge와 같은 메서드(level·text·vals·quick)를 가진 SVG 게이지 */
+class ThemeGauge {
+  constructor(shape, kind, size, unit) {
+    this.id = gt.id; this.shape = shape; this.kind = kind; this.unit = unit || GT_UNIT[kind];
+    this.el = document.createElement("div"); this.el.className = `${shape === "c" ? "sphere" : "tri"} tg k-${kind}`; this.el.style.cssText = `--d:${size}px`;
+    this.v = 0; this.main = kind === "acc" ? "0.00" : "0.0"; this.t0 = 0; this.timer = 0; this.pend = false;
+    this.nums = document.createElement("div");   // 숫자 올라가기 연출용 자리 (테마 게이지는 숫자가 그림 안에 있어 연출하지 않는다)
+    if (shape === "t") { if (kind !== "lat") this.vb = document.createElement("b"); this.hb = document.createElement("b"); if (kind === "spd") this.sb = document.createElement("b"); }
+    deco.watch(this.el); this.draw();
+  }
+  level(v) { v = clamp(v, 0, 1); const Q = GT_Q[this.id] || 100, q = Math.round(v * Q) / Q; if (q !== this.v) { this.v = q; this.touch(); } else if (this.pend) this.touch(); return this; }
+  text(main, sub, unit) {
+    if (sub != null) { const a = parseFloat(main), b = parseFloat(sub); if (Number.isFinite(a) && Number.isFinite(b) && Math.abs(b) > Math.abs(a)) main = sub; }   // 가속·감속 두 숫자는 큰 쪽
+    if (unit) this.unit = unit; main = gtText(main);
+    if (main !== this.main) { this.main = main; this.touch(); } else if (this.pend) this.touch(); return this;
+  }
+  /** 경사형: 수직 · 앞뒤 · (속력) 경사 방향. 그림 안에는 속력은 경사 방향, 나머지는 앞뒤 숫자 하나만 */
+  vals(vert, fore, along) {
+    if (vert != null && this.vb) this.vb.textContent = vert; if (fore != null && this.hb) this.hb.textContent = fore; if (along != null && this.sb) this.sb.textContent = along;
+    const m = along != null ? along : fore; if (m != null) this.text(m); return this;
+  }
+  quick() { return this; }
+  touch() {
+    if (this.timer) return;
+    this.timer = setTimeout(() => { this.timer = 0; this.draw(); }, Math.max(0, (GT_MS[this.id] || 70) - (performance.now() - this.t0)));
+  }
+  draw() {
+    if (this.t0 && this.el.classList.contains("off")) { this.pend = true; return; }   // 화면 밖: 보일 때 다시 그린다
+    this.pend = false; this.t0 = performance.now();
+    this.el.innerHTML = GT.svg(this.id, this.shape, this.kind, { v: this.v, main: this.main, unit: this.unit });
+  }
+}
+const mkSphere = (k, size) => gt.on ? new ThemeGauge("c", k, size) : new Sphere(k, size);
+const mkTri = (k, size, unit) => gt.on ? new ThemeGauge("t", k, size, unit) : new TriGauge(k, size, unit);
+/** 기록 목록의 작은 게이지: 보일 때만 그린다 (기록이 많아도 가볍게) */
+const tgMini = (shape, kind, v, main, unit) => `<div class="tgm k-${kind}" data-g="${shape}|${kind}|${clamp(v, 0, 1).toFixed(3)}|${esc(gtText(main))}|${unit}"></div>`;
+const tgLazy = {
+  io: typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return; tgLazy.io.unobserve(e.target); const [sh, k, v, m, u] = e.target.dataset.g.split("|");
+    e.target.innerHTML = GT.svg(gt.id, sh, k, { v: +v, main: m, unit: u });
+  }), { rootMargin: "300px" }) : null,
+  scan(root) { root.querySelectorAll(".tgm[data-g]").forEach(el => (this.io ? this.io.observe(el) : null)); },
+};
 
 const charts = {
   set: new Set(),
@@ -918,7 +981,7 @@ const home = {
           `<div class="item fade-in" style="animation-delay:${0.1 + i * 0.1}s"><div class="lbl">${t}</div><div class="g" id="tg-${k}"></div></div>`).join("")}</div></div>`;
       this.tris = {}; this.liveAt = {};
       const U = { acc: "m/s²", lat: "gal", spd: "m/min" };
-      for (const k of ["acc", "lat", "spd"]) { const g = new TriGauge(k, size, U[k]); $(`#tg-${k}`).appendChild(g.el); k === "lat" ? g.vals(null, "0.0").level(0) : g.vals("0.00", "0.00").level(0); this.tris[k] = g; }
+      for (const k of ["acc", "lat", "spd"]) { const g = mkTri(k, size, U[k]); $(`#tg-${k}`).appendChild(g.el); k === "lat" ? g.vals(null, "0.0").level(0) : g.vals("0.00", "0.00").level(0); this.tris[k] = g; }
       this.tris.spd.vals("0.0", "0.0", "0.0");
       this.inclMsg();
     } else if (kind === "live-simple") {
@@ -930,7 +993,7 @@ const home = {
       body.innerHTML = `<div class="triple">${[["acc", "가감속도"], ["lat", "종합 흔들림"], ["spd", "현재 속력"]].map(([k, t], i) =>
         `<div class="item fade-in" style="animation-delay:${i * 0.1}s"><div class="lbl">${t}</div><div id="tr-${k}"></div></div>`).join("")}</div>`;
       this.trip = {}; this.liveAt = {};
-      for (const k of ["acc", "lat", "spd"]) { const s = new Sphere(k, size); $(`#tr-${k}`).appendChild(s.el); s.level(0); if (k === "lat") s.text("0.0", null, "gal"); this.trip[k] = s; }
+      for (const k of ["acc", "lat", "spd"]) { const s = mkSphere(k, size); $(`#tr-${k}`).appendChild(s.el); s.level(0); if (k === "lat") s.text("0.0", null, "gal"); this.trip[k] = s; }
     } else {
       const stats = `<div class="stat-row fade-in">
           <div class="stat glass"><div class="l">저크</div><div class="v" id="lvJ">0.00<small>m/s³</small></div></div>
@@ -943,7 +1006,7 @@ const home = {
         body.innerHTML = `<div class="fl-strip" id="flStripH"><section class="fl-pg">${stats}</section>${pg.join("")}</div><div class="fl-dots" id="flDotsH">${"<i></i>".repeat(pg.length + 1)}</div>`;
         flipDots($("#flStripH"), $("#flDotsH"));
       } else body.innerHTML = `${stats}<div class="charts">${SERIES.map(cc).join("")}</div>`;
-      this.liveCharts = SERIES.map(s => new Chart($(`#lc-${s.key}`), { values: [], rate: FS, color: s.color, half: s.half, dec: s.dec, unit: s.unit, window: LIVE_WIN }));
+      this.liveCharts = SERIES.map(s => new Chart($(`#lc-${s.key}`), { values: [], rate: FS, color: serCol(s), half: s.half, dec: s.dec, unit: s.unit, window: LIVE_WIN }));
       // 화면 밖 그래프는 그리지 않는다
       if (this.liveIO) this.liveIO.disconnect();
       this.liveIO = new IntersectionObserver(es => es.forEach(e => { const ch = this.liveCharts.find(c => c.c === e.target); if (ch) ch.visible = e.isIntersecting; }));
@@ -1147,7 +1210,10 @@ const records = {
           <div class="t"><div class="rc-name"><span class="nm">${q ? finder.mark(m.name || fmtDate(m.startedAt), finder.find(q, m.name || fmtDate(m.startedAt))) : esc(m.name || fmtDate(m.startedAt))}</span>${m.demo ? '<span class="tag">데모</span>' : ""}${m.imported ? '<span class="tag">가져옴</span>' : ""}</div>
           <div class="rc-date">${m.name ? (q ? finder.mark(fmtDate(m.startedAt), finder.find(q, fmtDate(m.startedAt))) : fmtDate(m.startedAt)) + " · " : ""}${fmtDur(m.duration)}</div></div>
           <button class="ic-btn${lowSpec.mid() ? " pop" : ""}" data-act="edit" aria-label="이름 변경">${ICON.edit}</button></div>
-        <div class="rc-body"><div class="minis">${m.incl ? (() => {
+        <div class="rc-body"><div class="minis">${gt.on ? (m.incl ? (() => {
+          const I = m.incl, fl = I.lat;
+          return tgMini("t", "acc", Math.max(I.accMax, I.decMax) / LEGEND_INC.acc, Math.max(I.accMax, I.decMax).toFixed(2), "m/s²") + tgMini("t", "lat", fl == null ? 0 : fl / LEGEND_INC.lat, fl == null ? "—" : fl.toFixed(1), "gal") + tgMini("t", "spd", I.speedMax / LEGEND_INC.spd, I.speedMax.toFixed(1), "m/min");
+        })() : tgMini("c", "acc", lv(m.accPeak, "acc") / 100, Math.max(m.accMax ?? m.accPeak, m.decMax ?? m.accPeak).toFixed(2), "m/s²") + tgMini("c", "lat", m.latP98 == null ? 0 : lv(m.latP98, "latA") / 100, lat, "gal") + tgMini("c", "spd", lv(m.speedMax, "spd") / 100, m.speedMax.toFixed(1), "m/min")) : m.incl ? (() => {
           const I = m.incl, fl = I.lat, ft = fl == null ? "—" : fl.toFixed(1), st = I.speedMax.toFixed(1);
           return triMini("acc", Math.max(I.accMax, I.decMax) / LEGEND_INC.acc, `<span class="ms two"><b>${I.accMax.toFixed(2)}</b><b>${I.decMax.toFixed(2)}</b><i>m/s²</i></span>`)
             + triMini("lat", fl == null ? 0 : fl / LEGEND_INC.lat, `<span class="ms"><b${fitMini(ft)}>${ft}</b><i>${fl == null ? "" : "gal"}</i></span>`)
@@ -1160,7 +1226,7 @@ const records = {
     }).join("");
     const key = html.replace(/(gw|s|m)?(tm|tg)\d+/g, "#");   // 게이지마다 매번 새로 붙는 번호는 비교에서 뺀다
     if (key === this._key && list.firstElementChild) return;   // 같은 내용이면 다시 그리지 않는다: 탭을 오갈 때 삼각형 게이지 이미지가 다시 불러와져 깜빡이던 문제 (0.13.22)
-    this._key = key; list.innerHTML = html;
+    this._key = key; list.innerHTML = html; if (gt.on) tgLazy.scan(list);
     if (anim) stagger(list, 12);
     list.querySelectorAll(".rec-card").forEach(card => {
       const id = card.dataset.id, k = +card.dataset.k;
@@ -1429,7 +1495,7 @@ const detail = {
         <div class="ev"><b class="lv${r.b.lv}">${esc(brk(r.b.t))}</b></div></div>`).join("")}</div>`;
     const nf = [], gs = [];   // 숫자 연출 대상 (2026-11-30) · 게이지 목록(한 화면 맞춤)
     rows.forEach((r, i) => {
-      const g = new TriGauge(r.k, size, r.u); $(`#ds-${r.k}`).appendChild(g.el); gs.push({ el: g.el, size });
+      const g = mkTri(r.k, size, r.u); $(`#ds-${r.k}`).appendChild(g.el); gs.push({ el: g.el, size });
       g.vals(r.k === "lat" ? null : r.v, r.f, r.k === "spd" ? along.toFixed(1) : null).level(0);
       if (g.vb) nf.push({ el: g.vb, right: true }); nf.push({ el: g.hb }); if (g.sb) nf.push({ el: g.sb });
       setTimeout(() => g.level(Math.max(r.lv, (r.k === "lat" ? r.f : r.v) === "—" ? 0 : 0.03)), 250 + i * 150);
@@ -1451,7 +1517,7 @@ const detail = {
         <div class="ev"><b class="lv${r.b.lv}">${esc(brk(r.b.t))}</b></div></div>`).join("")}</div>`;
     const nf = [], gs = [];   // 숫자 연출 대상 (2026-11-30) · 게이지 목록(한 화면 맞춤)
     rows.forEach((r, i) => {
-      const s = new Sphere(r.k, size); $(`#ds-${r.k}`).appendChild(s.el); gs.push({ el: s.el, size });
+      const s = mkSphere(r.k, size); $(`#ds-${r.k}`).appendChild(s.el); gs.push({ el: s.el, size });
       s.text(r.n1, r.n2 != null ? r.n2 : null, r.u).level(0);
       s.nums.querySelectorAll(".n").forEach(el => nf.push({ el, right: true }));
       setTimeout(() => s.level(Math.max(r.lv, r.n1 === "—" ? 0 : 0.03)), 250 + i * 150);
@@ -1516,15 +1582,47 @@ const detail = {
         <div class="h"><b>${s.title}</b><span>${s.unit}</span><em>${esc(comment[s.key] || "")}</em></div>
         <canvas class="chart" id="dc-${s.key}" style="height:180px"></canvas></div>`).join("")}</div>`;
     numFx.play([...box.querySelectorAll(".m6-card .cn, .m6-card .v2 b")].map(el => ({ el })));   // 지표 카드 숫자 (2026-11-30)
-    series.forEach(s => new Chart($(`#dc-${s.key}`), { values: S[s.key], rate: r.rate, color: s.color, half: s.half, dec: s.dec, unit: s.unit, animate: FULL, lazy: !FULL, tap: true, marks: s.key === "speed" || s.key === "speedF" ? "peak" : true, spans: (s.key === "vibV" || s.key === "vibL" || s.key === "vibF") && A.m.cruise.length ? A.m.cruise : null, pauses: A.m.pauses }));
+    series.forEach(s => new Chart($(`#dc-${s.key}`), { values: S[s.key], rate: r.rate, color: serCol(s), half: s.half, dec: s.dec, unit: s.unit, animate: FULL, lazy: !FULL, tap: true, marks: s.key === "speed" || s.key === "speedF" ? "peak" : true, spans: (s.key === "vibV" || s.key === "vibL" || s.key === "vibF") && A.m.cruise.length ? A.m.cruise : null, pauses: A.m.pauses }));
   },
 };
 
 /* ════════════════════════════════════════════════════════════════
    설정
    ════════════════════════════════════════════════════════════════ */
+
+/** 설정의 '게이지 테마' 고르기: 카드를 누르면 고른 표시, '적용하기'를 눌러야 바뀐다 (2026-12-07 시안) */
+const gtPick = {
+  sel: "base",
+  init() {
+    const grid = $("#gtGrid"); if (!grid || !window.GT) return; this.sel = gt.id;
+    grid.innerHTML = ["base", ...GT.ORDER].map(id => `<button class="gt-card" data-gt="${id}" aria-label="${id === "base" ? "기본" : GT.META[id].name} 테마"
+      style="${id === "base" ? "" : `background:${GT.META[id].page};color:${GT.META[id].ink}`}"><div class="gt-prev"></div><span>${id === "base" ? "기본" : GT.META[id].name}</span></button>`).join("");
+    const fill = () => grid.querySelectorAll(".gt-card").forEach(b => {
+      const id = b.dataset.gt, box = b.querySelector(".gt-prev");
+      if (id === "base") { const sp = new Sphere("spd", 88); sp.level(0.6).text("87.4", null, "m/min"); box.appendChild(sp.el); }
+      else { box.innerHTML = `<div class="tg" style="--d:104px">${GT.svg(id, "c", "spd", { v: 0.73, main: "87.4", unit: "m/min" })}</div>`; }
+    });
+    (window.requestIdleCallback || setTimeout)(fill);
+    grid.onclick = e => { const b = e.target.closest(".gt-card"); if (b) { this.sel = b.dataset.gt; this.mark(); } };
+    $("#gtApply").onclick = () => {
+      if (ctl.state === "measure") { toast("측정 중에는 테마를 바꿀 수 없어요."); return; }
+      if (this.sel === gt.id) return;
+      gt.set(this.sel); home.layout = ""; home.render(); records._key = ""; records.draw(false); this.mark();
+      toast(`${this.sel === "base" ? "기본" : GT.META[this.sel].name} 테마를 적용했어요.`);
+    };
+    this.mark();
+  },
+  mark() {
+    document.querySelectorAll("#gtGrid .gt-card").forEach(b => { b.classList.toggle("on", b.dataset.gt === this.sel); b.classList.toggle("cur", b.dataset.gt === gt.id); });
+    const a = $("#gtApply"); if (a) a.disabled = this.sel === gt.id;
+    const n = $("#gtNote"); if (n) n.textContent = gt.on ? "화면 밝기는 테마가 정해요. 라이트·다크는 ‘기본’에서 바꿀 수 있어요." : "";
+    const row = $("#themeOpts"); if (row) row.classList.toggle("dim", gt.on);
+  },
+};
+
 const settings = {
   init() {
+    gtPick.init();
     document.querySelectorAll("#themeOpts .theme-opt").forEach(b => b.onclick = () => theme.set(b.dataset.theme));
     document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => {
       if (ctl.state === "measure") { toast("측정 중에는 측정 방식을 바꿀 수 없어요."); return; }
@@ -2048,7 +2146,7 @@ const installer = {
    시작
    ════════════════════════════════════════════════════════════════ */
 (async () => {
-  theme.apply();
+  gt.apply();
   if (document.fonts) document.fonts.ready.then(() => { charts.redrawAll(); home.centerCaption(); });
   if (theme.mq) theme.mq.addEventListener("change", () => { if (theme.pref === "system") theme.apply(); });
   await store.open();
