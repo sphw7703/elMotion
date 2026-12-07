@@ -137,10 +137,11 @@ const simMaker = (() => {
       triGlass: await loadImg("assets/glass-tri.webp"), triSil: await loadImg("assets/glass-tri-sil.webp") };
     if (gt.on) {   // 설정에서 고른 게이지 테마로 (2026-12-07)
       const M = GT.META[gt.id]; P.tg = gt.id; P.dark = M.dark; P.ink = M.dark ? "#FFFFFF" : M.ink; P.ink2 = M.dark ? "rgba(255,255,255,.72)" : "rgba(38,42,53,.72)"; P.ink3 = M.dark ? "rgba(255,255,255,.5)" : "rgba(38,42,53,.5)";
-      await TG.prep(gt.id, p => onProgress && onProgress(p * 0.08));
+      TG.simPrep = p => onProgress && onProgress(p * 0.15);
     }
     const Pg = Object.assign({}, P, { glassCard: true });
     const R = replay(rec), fr = plan(R), N = fr.length, tot = R.n / FS;
+    if (gt.on) { await TG.prep(gt.id, TG.simPrep, { px: 320, sh: R.th.some(v => !Number.isNaN(v)) ? "ct" : "c" }); TG.simPrep = null; }   // 경사형이 감지되는 기록만 삼각형도 준비
     const cv = document.createElement("canvas"); cv.width = OW; cv.height = OH; const g = cv.getContext("2d", { willReadFrequently: true });
     if (stillAt != null) { draw(g, P, Pg, R, fr[clamp(Math.round(stillAt * FPS), 0, N - 1)], tot); return await new Promise(ok => cv.toBlob(ok, "image/png")); }
     // 한 프레임을 색 영상 · 마스크 영상으로 나눈다 (영상 만들기와 같은 방식)
@@ -184,7 +185,7 @@ const simMaker = (() => {
         const f1 = new VideoFrame(colBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts)); E1.enc.encode(f1, key); f1.close();
         const f2 = new VideoFrame(matBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts)); E2.enc.encode(f2, key); f2.close();
         while (E1.enc.encodeQueueSize > 4 || E2.enc.encodeQueueSize > 4) await new Promise(r => setTimeout(r, 4));
-        if (i % 6 === 0) { onProgress && onProgress(i / N); await new Promise(r => setTimeout(r, 0)); }
+        if (i % 6 === 0) { onProgress && onProgress((gt.on ? .15 : 0) + (gt.on ? .85 : 1) * i / N); await new Promise(r => setTimeout(r, 0)); }
       }
       await E1.enc.flush(); await E2.enc.flush();
     } finally { for (const o of [E1, E2]) { try { o.enc.close(); } catch (e) { /* 무시 */ } } }
@@ -216,6 +217,7 @@ const simMaker = (() => {
       close && close();
       toast(cancelled ? "시뮬레이션 만들기를 취소했어요." : (e && e.message) || "시뮬레이션을 만들지 못했어요.", 4500);
     } finally {
+      TG.free();
       setTimeout(() => { window.__vidBusy = false; }, 10000);
     }
   }

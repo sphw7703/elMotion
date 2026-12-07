@@ -837,7 +837,6 @@ body.selecting #recList { padding-bottom: 150px; }
 
 /* ───── 게이지 테마 고르기 (2026-12-07) ───── */
 .gt-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; } .gt-head h3 { margin: 0; }
-.gt-apply { font-size: 14px; font-weight: 800; color: var(--accent); padding: 6px 4px; } .gt-apply:disabled { opacity: .35; }
 .gt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .gt-card { position: relative; height: 156px; border-radius: 20px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink); box-shadow: inset 0 0 0 2px transparent; transition: box-shadow .2s; }
 .gt-card.on { box-shadow: inset 0 0 0 2px var(--accent); }
@@ -848,8 +847,8 @@ body.selecting #recList { padding-bottom: 150px; }
 .gt-card > span { position: absolute; left: 0; right: 0; bottom: 10px; font-size: 11.5px; font-weight: 800; }
 .gt-note { margin: 10px 2px 0; font-size: 12px; color: var(--ink-3); } .gt-note:empty { display: none; }
 .theme-opts.dim { opacity: .45; }
-.tg > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; display: block; }
-.tgm { position: relative; width: 56px; height: 56px; flex: none; } .tgm > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.tg > svg, .tg > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; } .tg > svg { overflow: visible; } .tg > svg, .tgm > svg { pointer-events: none; }
+.tgm { position: relative; width: 56px; height: 56px; flex: none; } .tgm > svg, .tgm > canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .tgm > svg { overflow: visible; }
 .minis:has(.tgm) { gap: 6px; }
 </style>
 <link rel="stylesheet" href="themes.css">
@@ -902,7 +901,7 @@ body.selecting #recList { padding-bottom: 150px; }
           </div>
         </div>
         <div class="set-card glass" id="gtCard">
-          <div class="gt-head"><h3>게이지 테마</h3><button class="gt-apply" id="gtApply" disabled>적용하기</button></div>
+          <div class="gt-head"><h3>게이지 테마</h3></div>
           <div class="gt-grid" id="gtGrid"></div>
           <p class="gt-note" id="gtNote"></p>
         </div>

@@ -103,8 +103,21 @@ function textW(str, h, kind) {
 }
 // 가운데 정렬 기준 x (anchor: middle/start/end)
 const digits = (...a) => cap(digits0(...a));
+/* 긴 숫자 맞춤 (2026-12-07): 숫자 높이는 시안의 짧은 숫자(87.4 따위) 기준이라 분속 1000 m 이상(1000.0)이면 게이지 밖으로 나갔다.
+   o.ref자(기본 5자, '888.8')를 넘는 숫자는 폭이 그 자리에 들어가도록 높이를 줄인다. 글자꼴 숫자 폭은 NanumSquareNeo 실측(em 단위) */
+const NUMW = [.71, .46, .67, .69, .72, .67, .69, .63, .72, .69];
+function numW(str, h, kind, ls) {
+  if (kind === 'pixel' || kind === 'dot' || kind === 'seg') return textW(str, h, kind);
+  const fs = h / .727; let w = 0; for (const ch of str) w += (ch >= '0' && ch <= '9' ? NUMW[+ch] : ch === '.' ? .24 : ch === '-' ? .46 : .6) * fs + ls;
+  return w;
+}
+function fitH(kind, str, h, o) {
+  const m = o.ref === 4 ? 4 : 5; if (str.length <= m) return h;   // 시안이 받쳐 주는 자릿수까지는 그대로
+  const ls = o.ls || (kind === 'bold' ? -1 : -.5), W = numW(str, h, kind, ls), R = numW(m === 4 ? '88.8' : '888.8', h, kind, ls) * .88;
+  return W > R ? h * R / W : h;
+}
 function digits0(kind, str, x, base, h, color, o = {}) {
-  const anchor = o.anchor || 'middle';
+  const anchor = o.anchor || 'middle'; h = fitH(kind, String(str), h, o);
   if (kind === 'thin' || kind === 'light' || kind === 'bold' || kind === 'regular') {
     const wt = { thin: 200, light: 300, regular: 400, bold: 700 }[kind];
     return `<text x="${F(x)}" y="${F(base)}" font-size="${F(h / .727)}" font-weight="${wt}" fill="${color}" text-anchor="${anchor}" letter-spacing="${o.ls || (kind === 'bold' ? -1 : -.5)}" style="font-feature-settings:'tnum' 0,'ss01' 0">${str}</text>`;
@@ -401,12 +414,12 @@ STYLES.L1 = { name: '빛줄기', def: { c: '#b89cff', bg: '#04040a' }, vars: [{ 
     s += `<circle cx="${F(hx2)}" cy="${F(hy)}" r="16" fill="${c}" opacity=".55" filter="url(#${f1})"/><circle cx="${F(hx2)}" cy="${F(hy)}" r="5.5" fill="#fff" filter="url(#${f2})"/><circle cx="${F(hx2)}" cy="${F(hy)}" r="2.6" fill="#fff"/>`;
     s += `<path d="M${F(hx2 - 15)} ${F(hy)}L${F(hx2 + 15)} ${F(hy)}M${F(hx2)} ${F(hy - 15)}L${F(hx2)} ${F(hy + 15)}" stroke="#fff" stroke-width=".9" stroke-opacity=".85" filter="url(#${f3})"/>`;
     if (g.c) {
-      s += digits('thin', D.main, 192, 176, 48, '#fff', { ls: -1, anchor: 'end' });
+      s += digits('thin', D.main, 192, 176, 48, '#fff', { ls: -1, anchor: 'end', ref: 4 });
       s += T(197, 176, D.unit, 14, 300, 'rgba(255,255,255,.88)', { a: 'start' });
       s += T(92, 222, D.sub, 11.5, 400, 'rgba(255,255,255,.85)', { a: 'start' });
       s += `<rect x="78" y="233" width="144" height="1.2" fill="url(#${lg})"/>`;
     } else {
-      s += T(...TX.cap, D.cap, 9.5, 400, 'rgba(255,255,255,.75)') + digits('thin', D.main, 178, 204, TX.h + 4, '#fff', { anchor: 'end' }) + T(181, 204, D.unit, 9, 300, 'rgba(255,255,255,.85)', { a: 'start' });
+      s += T(...TX.cap, D.cap, 9.5, 400, 'rgba(255,255,255,.75)') + digits('thin', D.main, 178, 204, TX.h + 4, '#fff', { anchor: 'end', ref: 4 }) + T(181, 204, D.unit, 9, 300, 'rgba(255,255,255,.85)', { a: 'start' });
       s += triOut(D, '#fff', mix(c, '#fff', .35), 'thin');
     }
     return s;
@@ -615,6 +628,15 @@ function gaugeBody(id, shape, kind, D, px) {
   const v = VB[shape];
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="${v[0]} ${v[1]} ${v[2]} ${v[2]}">${drawIn(id, shape, kind, D, 1)}</svg>`;
 }
-const gaugeTexts = (id, shape, kind, D) => drawIn(id, shape, kind, D, 2);
+/* 글자·숫자 조각. 숫자가 바뀔 때마다 게이지 전체 그리기를 다시 돌리면 L1·L2에서 매우 느리다(2026-12-07 프로파일).
+   숫자가 <text>로 그려지는 테마는 같은 자릿수 모양(숫자를 8로 바꾼 것)으로 한 번만 그려 두고 숫자만 바꿔 끼운다.
+   (점·픽셀·세그먼트 숫자는 글자마다 모양이 달라 그대로 그린다: 가벼운 테마들) */
+const TEXTY = { G1: 1, N1: 1, N2: 1, N3: 1, L1: 1, L2: 1 }, TT = new Map(), NUMRE = /(font-feature-settings:'tnum' 0,'ss01' 0">)[^<]*(<\/text>)/;
+function gaugeTexts(id, shape, kind, D) {
+  if (!TEXTY[id]) return drawIn(id, shape, kind, D, 2);
+  const main = String(D.main == null ? '' : D.main), pat = main.replace(/[0-9]/g, '8'), key = `${id}|${shape}|${kind}|${D.unit}|${pat}`;
+  let t = TT.get(key); if (!t) { t = drawIn(id, shape, kind, Object.assign({}, D, { main: pat }), 2); if (TT.size > 300) TT.clear(); TT.set(key, t); }
+  return t.map(f => NUMRE.test(f) ? f.replace(NUMRE, (m, a, b) => a + main + b) : f);
+}
 window.GT = { svg: gaugeSvg, body: gaugeBody, texts: gaugeTexts, VB, META, ORDER, DATA };
 })();
