@@ -116,8 +116,33 @@ function fitH(kind, str, h, o) {
   const ls = o.ls || (kind === 'bold' ? -1 : -.5), W = numW(str, h, kind, ls), R = numW(m === 4 ? '88.8' : '888.8', h, kind, ls) * .88;
   return W > R ? h * R / W : h;
 }
+/* 원형 안쪽 글자 맞춤 (2026-12-07): o.r = 글자가 들어가야 할 안쪽 원 반지름(중심 150,150). 글자 네 모서리가 모두 원 안에 들어올 때까지 높이를 줄인다.
+   자릿수 기준(ref)이 아니라 테마마다 다른 안쪽 원 크기로 맞추므로 550.5(5자)도, 1000 m/min 이상(6자)도 넘치지 않는다 */
+function fitR(kind, str, x, base, h, o) {
+  const anchor = o.anchor || 'middle', ls = o.ls || (kind === 'bold' ? -1 : -.5);
+  for (let i = 0; i < 60; i++) {
+    const W = numW(str, h, kind, ls), x0 = anchor === 'middle' ? x - W / 2 : anchor === 'end' ? x - W : x;
+    const dx = Math.max(Math.abs(x0 - 150), Math.abs(x0 + W - 150)), dy = Math.max(Math.abs(base - 150), Math.abs(base - h - 150));
+    if (Math.hypot(dx, dy) <= o.r) return h;
+    h *= .97;
+  }
+  return h;
+}
+/* 경사형 안쪽 글자 맞춤: o.tri = [d, m] — 안쪽 삼각형(바깥에서 d만큼 들어간 삼각형)에서 m 더 들어간 안에 글자 네 모서리가 들어오게 높이를 줄인다 */
+function fitTri(kind, str, x, base, h, o) {
+  const anchor = o.anchor || 'middle', ls = o.ls || (kind === 'bold' ? -1 : -.5), V = triV(o.tri[0]), m = o.tri[1];
+  const ctr = [(V[0][0] + V[1][0] + V[2][0]) / 3, (V[0][1] + V[1][1] + V[2][1]) / 3];
+  const E = [[V[0], V[1]], [V[1], V[2]], [V[2], V[0]]].map(([a, b]) => { let nx = -(b[1] - a[1]), ny = b[0] - a[0]; const l = Math.hypot(nx, ny); nx /= l; ny /= l; if ((ctr[0] - a[0]) * nx + (ctr[1] - a[1]) * ny < 0) { nx = -nx; ny = -ny; } return { a, nx, ny }; });
+  const inside = (px, py) => E.every(e => (px - e.a[0]) * e.nx + (py - e.a[1]) * e.ny >= m);
+  for (let i = 0; i < 60; i++) {
+    const W = numW(str, h, kind, ls), x0 = anchor === 'middle' ? x - W / 2 : anchor === 'end' ? x - W : x;
+    if (inside(x0, base) && inside(x0 + W, base) && inside(x0, base - h) && inside(x0 + W, base - h)) return h;
+    h *= .97;
+  }
+  return h;
+}
 function digits0(kind, str, x, base, h, color, o = {}) {
-  const anchor = o.anchor || 'middle'; h = fitH(kind, String(str), h, o);
+  const anchor = o.anchor || 'middle'; h = o.r ? fitR(kind, String(str), x, base, h, o) : o.tri ? fitTri(kind, String(str), x, base, h, o) : fitH(kind, String(str), h, o);
   if (kind === 'thin' || kind === 'light' || kind === 'bold' || kind === 'regular') {
     const wt = { thin: 200, light: 300, regular: 400, bold: 700 }[kind];
     return `<text x="${F(x)}" y="${F(base)}" font-size="${F(h / .727)}" font-weight="${wt}" fill="${color}" text-anchor="${anchor}" letter-spacing="${o.ls || (kind === 'bold' ? -1 : -.5)}" style="font-feature-settings:'tnum' 0,'ss01' 0">${str}</text>`;
@@ -229,12 +254,12 @@ STYLES.G1 = { name: '프로스트 아치', def: { c: '#a98cff', bg: '#eef2f8' },
     s += `<path d="${g.body(RD)}" fill="none" stroke="${dark ? 'rgba(0,0,0,.45)' : 'rgba(70,78,96,.5)'}" stroke-width="3"/>`;
     s += `<path d="${g.body(RD - 2)}" fill="none" stroke="#fff" stroke-opacity="${dark ? .2 : .7}" stroke-width="1.2"/>`;
     if (g.c) {
-      s += digits('thin', D.main, 150, 168, 46, ink);
+      s += digits('thin', D.main, 150, 168, 46, ink, { r: 80 });
       s += T(150, 192, D.unit, 15, 400, ink);
       s += T(118, 222, D.a[0], 17, 600, ink) + T(118, 233, D.a[1], 7.5, 600, dim, { ls: .6 });
       s += T(182, 222, D.b[0], 17, 600, ink) + T(182, 233, D.b[1], 7.5, 600, dim, { ls: .6 });
     } else {
-      s += T(...TX.cap, D.cap, 10, 600, dim) + digits('thin', D.main, ...TX.main, TX.h + 4, ink) + T(...TX.unit, D.unit, 10, 400, ink);
+      s += T(...TX.cap, D.cap, 10, 600, dim) + digits('thin', D.main, ...TX.main, TX.h + 4, ink, { tri: [24, 5] }) + T(...TX.unit, D.unit, 10, 400, ink);
       s += triOut(D, ink, dim, 'light');
     }
     return s;
@@ -271,10 +296,10 @@ STYLES.G3 = { name: '유리 타일', def: { c: '#ffffff', bg: '#aebdd0' }, vars:
     // 글자: 어두운·중간 유리 위는 흰색, 흰 유리 위는 짙은 회청색 (노란 글자는 잘 안 보임). 강조색은 눈금·바늘에만
     const ink = '#ffffff';
     if (g.c) {
-      s += digits('dot', D.main.replace('.', '.'), 150, 168, 44, ink, { dr: .38 });
+      s += digits('dot', D.main.replace('.', '.'), 150, 168, 44, ink, { dr: .38, r: 92 });
       s += T(150, 196, D.unit, 15, 700, ink);
     } else {
-      s += digits('dot', D.main, ...TX.main, TX.h + 2, ink) + T(...TX.unit, D.unit, 10, 700, ink);
+      s += digits('dot', D.main, ...TX.main, TX.h + 2, ink, { tri: [12, 3] }) + T(...TX.unit, D.unit, 10, 700, ink);
     }
     return s;
   } };
@@ -310,11 +335,11 @@ STYLES.N1 = { name: '블루 다이얼', def: { c: '#4b8dff', bg: '#071022' }, va
     s += `<path d="${g.body(68)}" fill="none" stroke="${c}" stroke-width="2" opacity=".6" filter="url(#${f2})"/>`;
     s += `<path d="${g.body(68)}" fill="none" stroke="${mix(c, '#fff', .2)}" stroke-width="1.3" opacity=".85"/>`;
     if (g.c) {
-      s += digits('bold', D.main, 150, 162, 34, '#fff') + T(150, 182, D.unit, 12, 500, 'rgba(255,255,255,.8)');
+      s += digits('bold', D.main, 150, 162, 34, '#fff', { r: 62 }) + T(150, 182, D.unit, 12, 500, 'rgba(255,255,255,.8)');
       s += T(150, 226, D.sub, 12.5, 700, mix(c, '#fff', .25));
       s += `<line x1="112" y1="236" x2="188" y2="236" stroke="${c}" stroke-width="2" opacity=".9" filter="url(#${f2})"/><line x1="122" y1="236" x2="178" y2="236" stroke="${mix(c, '#fff', .4)}" stroke-width="1"/>`;
     } else {
-      s += T(...TX.cap, D.cap, 9.5, 700, mix(c, '#fff', .3)) + digits('bold', D.main, ...TX.main, TX.h - 2, '#fff') + T(...TX.unit, D.unit, 9.5, 500, 'rgba(255,255,255,.8)');
+      s += T(...TX.cap, D.cap, 9.5, 700, mix(c, '#fff', .3)) + digits('bold', D.main, ...TX.main, TX.h - 2, '#fff', { tri: [33, 4] }) + T(...TX.unit, D.unit, 9.5, 500, 'rgba(255,255,255,.8)');
       s += triOut(D, '#fff', mix(c, '#fff', .35));
     }
     return s;
@@ -344,9 +369,9 @@ STYLES.N2 = { name: '그라데이션 링', def: { c: '#3f7bff', bg: '#0a0f2a' },
     s += `<path d="${g.body(RD - 4)}" fill="none" stroke="#fff" stroke-opacity=".15" stroke-width="1"/>`;
     if (g.c) {
       s += T(150, 118, D.up, 14, 800, 'rgba(255,255,255,.88)');
-      s += digits('bold', D.main, 150, 170, 38, '#fff', { ls: -1.5 }) + T(150, 192, D.unit, 13, 500, 'rgba(255,255,255,.82)');
+      s += digits('bold', D.main, 150, 170, 38, '#fff', { ls: -1.5, r: 74 }) + T(150, 192, D.unit, 13, 500, 'rgba(255,255,255,.82)');
     } else {
-      s += T(...TX.cap, D.cap, 9.5, 800, 'rgba(255,255,255,.88)') + digits('bold', D.main, ...TX.main, TX.h - 2, '#fff') + T(...TX.unit, D.unit, 9.5, 500, 'rgba(255,255,255,.8)');
+      s += T(...TX.cap, D.cap, 9.5, 800, 'rgba(255,255,255,.88)') + digits('bold', D.main, ...TX.main, TX.h - 2, '#fff', { tri: [27, 5] }) + T(...TX.unit, D.unit, 9.5, 500, 'rgba(255,255,255,.8)');
       s += triOut(D, '#fff', mix(c, '#fff', .4));
     }
     return s;
@@ -379,9 +404,9 @@ STYLES.N3 = { name: '방사선 다이얼', def: { c: '#45c8ff', bg: '#04121c' },
     s += `<path d="${g.body(RD)}" fill="none" stroke="url(#${ig})" stroke-width="2"/>`;
     if (g.c) {
       s += T(150, 122, D.sub.length > 12 ? D.sub.split(' · ')[0] : D.sub, 17, 500, mix(c, '#fff', .15));
-      s += digits('light', D.main, 150, 180, 46, '#fff', { ls: -1 }) + T(150, 206, D.unit.toUpperCase(), 15, 500, 'rgba(255,255,255,.92)', { ls: 4 });
+      s += digits('light', D.main, 150, 180, 46, '#fff', { ls: -1, r: 84 }) + T(150, 206, D.unit.toUpperCase(), 15, 500, 'rgba(255,255,255,.92)', { ls: 4 });
     } else {
-      s += T(...TX.cap, D.cap, 10, 600, mix(c, '#fff', .15)) + digits('light', D.main, ...TX.main, TX.h, '#fff') + T(TX.unit[0], TX.unit[1] + 1, D.unit.toUpperCase(), 9, 500, 'rgba(255,255,255,.9)', { ls: 2.5 });
+      s += T(...TX.cap, D.cap, 10, 600, mix(c, '#fff', .15)) + digits('light', D.main, ...TX.main, TX.h, '#fff', { tri: [23, 4] }) + T(TX.unit[0], TX.unit[1] + 1, D.unit.toUpperCase(), 9, 500, 'rgba(255,255,255,.9)', { ls: 2.5 });
       s += triOut(D, '#fff', mix(c, '#fff', .25), 'light');
     }
     return s;
@@ -414,12 +439,12 @@ STYLES.L1 = { name: '빛줄기', def: { c: '#b89cff', bg: '#04040a' }, vars: [{ 
     s += `<circle cx="${F(hx2)}" cy="${F(hy)}" r="16" fill="${c}" opacity=".55" filter="url(#${f1})"/><circle cx="${F(hx2)}" cy="${F(hy)}" r="5.5" fill="#fff" filter="url(#${f2})"/><circle cx="${F(hx2)}" cy="${F(hy)}" r="2.6" fill="#fff"/>`;
     s += `<path d="M${F(hx2 - 15)} ${F(hy)}L${F(hx2 + 15)} ${F(hy)}M${F(hx2)} ${F(hy - 15)}L${F(hx2)} ${F(hy + 15)}" stroke="#fff" stroke-width=".9" stroke-opacity=".85" filter="url(#${f3})"/>`;
     if (g.c) {
-      s += digits('thin', D.main, 192, 176, 48, '#fff', { ls: -1, anchor: 'end', ref: 4 });
+      s += digits('thin', D.main, 192, 176, 48, '#fff', { ls: -1, anchor: 'end', r: 118 });
       s += T(197, 176, D.unit, 14, 300, 'rgba(255,255,255,.88)', { a: 'start' });
       s += T(92, 222, D.sub, 11.5, 400, 'rgba(255,255,255,.85)', { a: 'start' });
       s += `<rect x="78" y="233" width="144" height="1.2" fill="url(#${lg})"/>`;
     } else {
-      s += T(...TX.cap, D.cap, 9.5, 400, 'rgba(255,255,255,.75)') + digits('thin', D.main, 178, 204, TX.h + 4, '#fff', { anchor: 'end', ref: 4 }) + T(181, 204, D.unit, 9, 300, 'rgba(255,255,255,.85)', { a: 'start' });
+      s += T(...TX.cap, D.cap, 9.5, 400, 'rgba(255,255,255,.75)') + digits('thin', D.main, 178, 204, TX.h + 4, '#fff', { anchor: 'end', tri: [14, 2] }) + T(181, 204, D.unit, 9, 300, 'rgba(255,255,255,.85)', { a: 'start' });
       s += triOut(D, '#fff', mix(c, '#fff', .35), 'thin');
     }
     return s;
@@ -453,11 +478,11 @@ STYLES.D1 = { name: '7세그먼트 LCD', def: { c: '#ffffff', bg: '#050607' }, v
     s += mk(D.v, g.w(16)) + mk(.93, g.w(12));
     const off = rgba(c, .07);
     if (g.c) {
-      s += `<g filter="url(#${f2})" opacity=".55">${digits('seg', D.main, 170, 172, 48, c, { anchor: 'end' })}</g>` + digits('seg', D.main, 170, 172, 48, c, { off, anchor: 'end' });
+      s += `<g filter="url(#${f2})" opacity=".55">${digits('seg', D.main, 170, 172, 48, c, { anchor: 'end', r: 118 })}</g>` + digits('seg', D.main, 170, 172, 48, c, { off, anchor: 'end', r: 118 });
       s += T(175, 172, D.unit, 13, 700, c, { a: 'start' });
       s += T(73, 204, D.sub, 12, 500, rgba(c, .75), { a: 'start' });
     } else {
-      s += T(...TX.cap, D.cap, 9.5, 700, rgba(c, .8)) + `<g filter="url(#${f2})" opacity=".5">${digits('seg', D.main, ...TX.main, TX.h, c)}</g>` + digits('seg', D.main, ...TX.main, TX.h, c, { off }) + T(...TX.unit, D.unit, 9.5, 700, c);
+      s += T(...TX.cap, D.cap, 9.5, 700, rgba(c, .8)) + `<g filter="url(#${f2})" opacity=".5">${digits('seg', D.main, ...TX.main, TX.h, c, { tri: [18, 3] })}</g>` + digits('seg', D.main, ...TX.main, TX.h, c, { off, tri: [18, 3] }) + T(...TX.unit, D.unit, 9.5, 700, c);
       s += triOut(D, c, rgba(c, .7));
     }
     return s;
@@ -483,10 +508,10 @@ STYLES.D2 = { name: '픽셀 숫자 + 노브', def: { c: '#a57bff', bg: '#120a26'
     const k = tk.at(D.v);
     s += `<circle cx="${F(k.x)}" cy="${F(k.y)}" r="${g.c ? 17 : 12}" fill="#fff" opacity=".7" filter="url(#${f2})"/><circle cx="${F(k.x)}" cy="${F(k.y)}" r="${g.c ? 12.5 : 9}" fill="#fff"/>`;
     if (g.c) {
-      s += digits('pixel', D.main, 150, 162, 40, '#fff');
+      s += digits('pixel', D.main, 150, 162, 40, '#fff', { r: 84 });
       s += T(150, 190, D.unit, 14, 800, mix(c, '#fff', .2)) + T(150, 207, D.sub, 10.5, 600, rgba(mix(c, '#fff', .3), .85));
     } else {
-      s += T(...TX.cap, D.cap, 9.5, 800, mix(c, '#fff', .25)) + digits('pixel', D.main, ...TX.main, TX.h, '#fff') + T(...TX.unit, D.unit, 9.5, 800, mix(c, '#fff', .25));
+      s += T(...TX.cap, D.cap, 9.5, 800, mix(c, '#fff', .25)) + digits('pixel', D.main, ...TX.main, TX.h, '#fff', { tri: [20, 3] }) + T(...TX.unit, D.unit, 9.5, 800, mix(c, '#fff', .25));
       s += triOut(D, '#fff', mix(c, '#fff', .35));
     }
     return s;
@@ -517,9 +542,9 @@ STYLES.D3 = { name: '도트 숫자 + 유리', def: { c: '#a77bff', bg: '#3a1c8c'
     if (g.c) s += `<ellipse cx="150" cy="70" rx="86" ry="44" fill="url(#${sg})"/>`;
     const off = 'rgba(255,255,255,.07)';
     if (g.c) {
-      s += digits('dot', D.main, 150, 168, 46, '#fff', { off, dr: .4 }) + T(150, 194, D.unit, 14, 800, 'rgba(255,255,255,.9)');
+      s += digits('dot', D.main, 150, 168, 46, '#fff', { off, dr: .4, r: 76 }) + T(150, 194, D.unit, 14, 800, 'rgba(255,255,255,.9)');
     } else {
-      s += T(...TX.cap, D.cap, 9.5, 800, 'rgba(255,255,255,.85)') + digits('dot', D.main, ...TX.main, TX.h, '#fff', { off, dr: .4 }) + T(...TX.unit, D.unit, 9.5, 800, 'rgba(255,255,255,.9)');
+      s += T(...TX.cap, D.cap, 9.5, 800, 'rgba(255,255,255,.85)') + digits('dot', D.main, ...TX.main, TX.h, '#fff', { off, dr: .4, tri: [34, 2] }) + T(...TX.unit, D.unit, 9.5, 800, 'rgba(255,255,255,.9)');
       s += triOut(D, '#fff', mix(c, '#fff', .45));
     }
     return s;
@@ -595,11 +620,11 @@ STYLES.L2 = { name: '실크 리본', def: { c: '#5b42ff', bg: '#0b0e14' }, vars:
     // 숫자: 아주 가는 숫자, 위는 흰색 → 아래는 채도 낮은 라벤더 회색 / 단위는 자간 넓은 대문자
     const unit = D.unit.toUpperCase();
     if (g.c) {
-      s += digits('thin', D.main, 150, 170, 40, `url(#${gn})`, { ls: -.5 });
+      s += digits('thin', D.main, 150, 170, 40, `url(#${gn})`, { ls: -.5, r: 72 });
       s += T(150, 189, unit, 8.5, 400, '#cfcde0', { ls: 3 });
       if (D.sub) s += T(150, 206, D.sub, 8.5, 400, 'rgba(255,255,255,.4)', { ls: .3 });
     } else {
-      s += T(TX.cap[0], TX.cap[1] - 6, D.cap, 9, 400, 'rgba(255,255,255,.7)', { ls: 1.6 }) + digits('thin', D.main, TX.main[0], TX.main[1] - 10, TX.h - 1, `url(#${gn})`) + T(TX.unit[0], TX.unit[1] - 14, unit, 7.5, 400, '#cfcde0', { ls: 2.2 });
+      s += T(TX.cap[0], TX.cap[1] - 6, D.cap, 9, 400, 'rgba(255,255,255,.7)', { ls: 1.6 }) + digits('thin', D.main, TX.main[0], TX.main[1] - 10, TX.h - 1, `url(#${gn})`, { tri: [28.5, 4] }) + T(TX.unit[0], TX.unit[1] - 14, unit, 7.5, 400, '#cfcde0', { ls: 2.2 });
       s += triOut(D, '#fff', mix(c, '#fff', .45), 'thin');
     }
     return s;
