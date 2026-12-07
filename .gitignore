@@ -1,5 +1,5 @@
 node_modules/
-android/
+/android/
 www/
 *.keystore
 google-services.json
