@@ -191,7 +191,8 @@ const simMaker = (() => {
     } finally { for (const o of [E1, E2]) { try { o.enc.close(); } catch (e) { /* 무시 */ } } }
     if (E1.err || E2.err) throw E1.err || E2.err;
     if (!E1.avcC || !E2.avcC) throw new Error("영상 정보를 만들지 못했어요.");
-    onProgress && onProgress(1);
+    onProgress && onProgress(1, "영상 합치는 중");
+    await new Promise(r => setTimeout(r, 40));   // 안내 글이 먼저 그려지게
     return { color: mux(E1.samples, E1.avcC, OW, OH, FPS), matte: mux(E2.samples, E2.avcC, OW, OH, FPS) };
   }
 
@@ -203,12 +204,14 @@ const simMaker = (() => {
       <div class="acts"><button id="dC">취소</button></div>`, (b, c) => { close = c; b.querySelector("#dC").onclick = () => { cancelled = true; }; });
     $("#dlgBack").onclick = null;
     try {
-      const out = await make(rec, p => { const t = Math.round(p * 100); const a = $("#vidP"), bb = $("#vidB"); if (a) a.textContent = `${t}% · 1280×720 30프레임 · 색 + 마스크`; if (bb) bb.style.width = t + "%"; }, () => cancelled);
-      close && close();
+      const out = await make(rec, (p, lab) => { const t = Math.round(p * 100); const a = $("#vidP"), bb = $("#vidB"); if (a) a.textContent = lab ? `${t}% · ${lab}` : `${t}% · 1280×720 30프레임 · 색 + 마스크`; if (bb) bb.style.width = t + "%"; }, () => cancelled);
       const base = ((rec.name || "").trim() || "elMotion").replace(/[\\/:*?"<>|]/g, "_") + "_시뮬레이션";
       const mb = bl => (bl.size / 1048576).toFixed(1);
-      if (isNative()) toast("저장 공유 창을 여는 중이에요…", 3000);
-      const ok = await saveBlobs([{ blob: out.color, name: base + "_색.mp4" }, { blob: out.matte, name: base + "_마스크.mp4" }], "시뮬레이션 영상 저장·공유");
+      let ok = false;
+      try {
+        ok = await saveBlobs([{ blob: out.color, name: base + "_색.mp4" }, { blob: out.matte, name: base + "_마스크.mp4" }], "시뮬레이션 영상 저장·공유", m => { const a = $("#vidP"); if (a) a.textContent = m; });
+      } catch (e) { close && close(); close = null; saveFailDlg(e); return; }
+      close && close(); close = null;
       if (ok) toast(`시뮬레이션 영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB`, 5200);
     } catch (e) {
       close && close();
