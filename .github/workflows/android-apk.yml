@@ -1,6 +1,6 @@
 name: Android APK
 
-# 수동 실행(Actions 탭 → Android APK → Run workflow) 또는 'apk-0.16.1' 같은 태그를 올리면 APK를 만든다.
+# 수동 실행(Actions 탭 → Android APK → Run workflow) 또는 'apk-0.16.1' 같은 태그를 올리면 APK를 만들고, package.json 버전 이름(apk-0.18.1)의 릴리스에 붙인다.
 on:
   workflow_dispatch:
   push:
@@ -99,8 +99,13 @@ jobs:
           name: elMotion-apk
           path: out/elMotion.apk
 
-      - name: 릴리스에 첨부 (태그로 실행했을 때)
-        if: startsWith(github.ref, 'refs/tags/apk-')
+      - name: 릴리스 이름 정하기
+        id: rel
+        run: echo "tag=apk-$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: 릴리스에 첨부 (수동 실행·태그 모두)
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.rel.outputs.tag }}
+          name: elMotion ${{ steps.rel.outputs.tag }}
           files: out/elMotion.apk
