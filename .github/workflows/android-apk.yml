@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
   push:
     tags: ["apk-*"]
+    branches: [main]
+    paths: [".github/workflows/android-apk.yml"]   # 이 파일을 고쳐 푸시하면 한 번 빌드 (태그를 못 올리는 환경용)
 
 permissions:
   contents: write
