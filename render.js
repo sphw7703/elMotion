@@ -684,13 +684,10 @@ const videoMaker = (() => {
       const out = await make(rec, p => { const t = Math.round(p * 100); const a = $("#vidP"), bb = $("#vidB"); if (a) a.textContent = `${t}% · 2560×1190 60프레임 · 색 + 마스크`; if (bb) bb.style.width = t + "%"; }, () => cancelled);
       close && close();
       const base = ((rec.name || "").trim() || "elMotion").replace(/[\\/:*?"<>|]/g, "_") + "_elMotion";
-      const save = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
-        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); };
       const mb = bl => (bl.size / 1048576).toFixed(1);
-      save(out.color, base + "_색.mp4");
-      await new Promise(r => setTimeout(r, 900));                   // 두 번째 저장이 막히지 않게 잠깐 쉬었다가
-      save(out.matte, base + "_마스크.mp4");
-      toast(`영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB`, 5200);
+      if (isNative()) toast("저장 공유 창을 여는 중이에요…", 3000);
+      const ok = await saveBlobs([{ blob: out.color, name: base + "_색.mp4" }, { blob: out.matte, name: base + "_마스크.mp4" }], "영상 저장·공유");
+      if (ok) toast(`영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB`, 5200);
     } catch (e) {
       close && close();
       toast(cancelled ? "영상 만들기를 취소했어요." : (e && e.message) || "영상을 만들지 못했어요.", 4500);

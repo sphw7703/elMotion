@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.2";
+const APP_VERSION = "0.18.3";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -1476,6 +1476,37 @@ function fileNameOf(rec) {
 }
 let downloads = null;
 if (inPreview()) window.claude.use("downloads").then(d => { downloads = d; }).catch(() => {});
+/* 영상 저장 (2026-12-07): blob 파일 여러 개를 저장한다. 안드로이드 앱 웹뷰는 a[download]로 blob을 못 받아서(영상만 저장이 안 되던 원인),
+   앱 캐시에 3 MB씩 이어 쓴 뒤(큰 영상도 메모리를 아끼려고 조각내어 base64로) 공유 창 한 번에 파일 전부를 넘긴다. 웹은 예전처럼 a[download] */
+const blobB64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => no(r.error); r.readAsDataURL(b); });
+async function saveBlobs(items, dialogTitle) {
+  if (isNative()) {
+    try {
+      const P = Capacitor.Plugins, CH = 3 * 1024 * 1024, uris = [];   // 3의 배수 바이트: 조각마다 base64가 끊김 없이 이어진다
+      for (const { blob, name } of items) {
+        let off = 0, uri = "";
+        do {
+          const data = await blobB64(blob.slice(off, off + CH));
+          if (off === 0) uri = (await P.Filesystem.writeFile({ path: name, data, directory: "CACHE" })).uri;
+          else await P.Filesystem.appendFile({ path: name, data, directory: "CACHE" });
+          off += CH;
+        } while (off < blob.size);
+        uris.push(uri);
+      }
+      await P.Share.share({ title: items[0].name, files: uris, dialogTitle: dialogTitle || "저장·공유" });
+      return true;
+    } catch (e) {
+      if (e && /cancel/i.test(String(e.message || e))) return false;
+      toast("영상을 저장하지 못했어요: " + String((e && e.message) || e).slice(0, 80), 5200); return false;
+    }
+  }
+  for (let i = 0; i < items.length; i++) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(items[i].blob); a.download = items[i].name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    if (i < items.length - 1) await new Promise(r => setTimeout(r, 900));   // 다음 저장이 막히지 않게 잠깐 쉬었다가
+  }
+  return true;
+}
 async function saveFile(filename, text) {
   const data = "﻿" + text;
   if (inPreview()) {
