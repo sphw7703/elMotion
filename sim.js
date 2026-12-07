@@ -6,11 +6,11 @@
    그리기 도구는 render.js(videoMaker.kit)의 것을 그대로 쓴다. */
 "use strict";
 const simMaker = (() => {
-  const { F, rr, panel, sphere, triGauge, cubeGauge, loadImg } = videoMaker.kit, mux = videoMaker.mux;
+  const { F, rr, panel, sphere, triGauge, loadImg } = videoMaker.kit, mux = videoMaker.mux;
   const OW = 1280, OH = 720, FPS = 30, TAIL = .6, MAX_SEC = 300;
   const LW = 1920, LH = 1080, SC = OW / LW;          // 화면 배치는 1920×1080 좌표로 짜 두고, 그릴 때 1280×720으로 줄인다
-  // 게이지 물이 따라가는 빠르기(초): 앱 CSS 전환(구슬 1.2초 · 큐브 0.9초 · 삼각형 0.5초, 값이 바뀔 때마다 다시 출발)을 같은 움직임의 1차 지연으로 옮긴 값
-  const TAU = { sph: .37, cube: .3, tri: .21 };
+  // 게이지 물이 따라가는 빠르기(초): 앱 CSS 전환(구슬 1.2초 · 삼각형 0.5초, 값이 바뀔 때마다 다시 출발)을 같은 움직임의 1차 지연으로 옮긴 값
+  const TAU = { sph: .37, tri: .21 };
   const HZ = { acc: 15, spd: 30, lat: 8 };                       // 앱 LIVE_MS
   const p2 = n => String(n).padStart(2, "0");
   const nn = (x, d) => (x == null || Number.isNaN(x) ? "—" : x.toFixed(d));
@@ -61,16 +61,18 @@ const simMaker = (() => {
       let T;
       if (!incl) {
         const av = Math.abs(R.acc[ia]), sv = Math.abs(R.spd[is]), ppV = R.ppV[il], ppF = R.ppF[il], ppL = R.ppL[il];
-        o.s = [av.toFixed(2), nn(ppV, 1), nn(ppF, 1), nn(ppL, 1), sv.toFixed(1)];
-        T = [av / LEGEND.acc, Math.max(ppV, ppF || 0, ppL || 0) / LEGEND.cube, sv / LEGEND.spd];
+        const vb = vibAvg(ppV, ppF, ppL);   // 종합 흔들림: 상하·앞뒤·좌우 평균 (2026-12-07)
+        o.s = [av.toFixed(2), nn(vb, 1), sv.toFixed(1)];
+        T = [av / LEGEND.acc, vibLv(vb, LEGEND.vib), sv / LEGEND.spd];
       } else {
         const rad = R.th[i] * Math.PI / 180, cot = 1 / Math.tan(rad), sn = Math.sin(rad);
         const av = Math.abs(R.acc[ia]), hasF = !Number.isNaN(R.fAcc[ia]), af = hasF ? Math.abs(R.fAcc[ia]) : av * cot;
-        const sv = Math.abs(R.spd[is]), pf = Number.isNaN(R.fPP[il]) ? 0 : R.fPP[il], pl = Number.isNaN(R.lPP[il]) ? 0 : R.lPP[il];
-        o.s = [av.toFixed(2), af.toFixed(2), R.ppV[il].toFixed(1), Number.isNaN(R.fPP[il]) ? "—" : pf.toFixed(1), Number.isNaN(R.lPP[il]) ? "—" : pl.toFixed(1), sv.toFixed(1), (sv * cot).toFixed(1), (sv / sn).toFixed(1)];
-        T = [Math.hypot(av, af) / LEGEND_INC.acc, Math.max(R.ppV[il], pf, pl) / LEGEND_INC.cube, sv / sn / LEGEND_INC.spd];
+        const sv = Math.abs(R.spd[is]);
+        const vb = vibAvg(R.ppV[il], R.fPP[il], R.lPP[il]);   // 종합 흔들림 (2026-12-07)
+        o.s = [av.toFixed(2), af.toFixed(2), nn(vb, 1), sv.toFixed(1), (sv * cot).toFixed(1), (sv / sn).toFixed(1)];
+        T = [Math.hypot(av, af) / LEGEND_INC.acc, vibLv(vb, LEGEND_INC.vib), sv / sn / LEGEND_INC.spd];
       }
-      const tt = incl ? [TAU.tri, TAU.cube, TAU.tri] : [TAU.sph, TAU.cube, TAU.sph];
+      const tt = incl ? [TAU.tri, TAU.tri, TAU.tri] : [TAU.sph, TAU.sph, TAU.sph];
       lv = lv.map((x, j) => x + (c01(T[j]) - x) * k(tt[j]));
       o.lv = lv.slice(); fr[f] = o;
     }
@@ -87,7 +89,7 @@ const simMaker = (() => {
     const h = 84, y = 46;
     if (o.incl) { const lab = `경사 ${o.deg}°`; g.font = F(800, 40); const w2 = g.measureText(lab).width + 56; panel(g, Pg, 56, y, w2, h, h / 2); g.fillStyle = P.ink; g.fillText(lab, 56 + 28, y + h / 2 + 2); }
     // 게이지 세 개
-    const I = o.incl, cy = I ? 640 : 570, gap = I ? 630 : 640, d = I ? 420 : 470, lbl = ["가감속도", "흔들림", I ? "속력" : "현재 속력"];
+    const I = o.incl, cy = I ? 640 : 570, gap = I ? 630 : 640, d = I ? 420 : 470, lbl = ["가감속도", "종합 흔들림", I ? "속력" : "현재 속력"];
     const a = I ? clamp((o.f - o.sw) / 18, 0, 1) : 1;                // 경사형 게이지는 새로 나타난다 (앱의 fade-in)
     g.globalAlpha = a;
     for (let i = 0; i < 3; i++) {
@@ -95,13 +97,12 @@ const simMaker = (() => {
       g.fillStyle = P.ink2; g.font = F(800, 64); g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillText(lbl[i], x, I ? cy - d / 2 + 2 : cy - d / 2 - 28);
       const L = o.lv[i], s = o.s;
       if (!I) {
-        if (i === 1) cubeGauge(g, P, x, cy, d, L, [s[1], s[2], s[3]], t, null);
-        else sphere(g, P, x, cy, d, i === 0 ? "acc" : "spd", L, i === 0 ? s[0] : s[4], null, i === 0 ? "m/s²" : "m/min", t);
+        sphere(g, P, x, cy, d, ["acc", "lat", "spd"][i], L, s[i], null, ["m/s²", "gal", "m/min"][i], t);
       } else {
         const tx = x - d / 2 + d * .05, ty = cy - d / 2 + 10;         // 삼각형: 왼쪽 숫자·오른쪽 단위까지 한 칸(약 580px)에 들어간다
-        if (i === 1) cubeGauge(g, P, x, cy + 10, d * .9, L, [s[2], s[3], s[4]], t, null);
+        if (i === 1) triGauge(g, P, tx, ty, d, "lat", L, null, s[2], t, "gal", null, undefined, undefined, s[2]);   // 종합 흔들림 숫자 하나
         else if (i === 0) triGauge(g, P, tx, ty, d, "acc", L, s[0], s[1], t, "m/s²", null);
-        else triGauge(g, P, tx, ty, d, "spd", L, s[5], s[6], t, "m/min", s[7]);
+        else triGauge(g, P, tx, ty, d, "spd", L, s[3], s[4], t, "m/min", s[5]);
       }
     }
     g.globalAlpha = 1;
@@ -133,7 +134,7 @@ const simMaker = (() => {
     if (!cfg && stillAt == null) throw new Error("이 기기에서는 1280×720 영상을 만들 수 없어요.");
     try { await document.fonts.load(F(800, 40)); await document.fonts.load(F(200, 40)); await document.fonts.load(F(400, 20)); } catch (e) { /* 기본 글꼴 */ }
     const P = { key: true, dark: false, ink: "#131A2B", ink2: "#48526A", ink3: "#8691A7", colors: [], glass: await loadImg("assets/glass.webp"),
-      triGlass: await loadImg("assets/glass-tri.webp"), triSil: await loadImg("assets/glass-tri-sil.webp"), cubeGlass: await loadImg("assets/glass-cube.webp") };
+      triGlass: await loadImg("assets/glass-tri.webp"), triSil: await loadImg("assets/glass-tri-sil.webp") };
     const Pg = Object.assign({}, P, { glassCard: true });
     const R = replay(rec), fr = plan(R), N = fr.length, tot = R.n / FS;
     const cv = document.createElement("canvas"); cv.width = OW; cv.height = OH; const g = cv.getContext("2d", { willReadFrequently: true });

@@ -149,24 +149,6 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 .tri .tg-top { mix-blend-mode: screen; opacity: .38; }
 :root[data-ui="dark"] .tri .tg-top { opacity: .25; }
 .tri .water { transition: transform .5s cubic-bezier(.3,.7,.3,1); }
-/* 흔들림 큐브 (2026-11-27 사용자 확정): 원형 게이지와 같은 폭, 코랄색 물, 흰 글자 */
-.cube { position: relative; width: var(--d); height: calc(var(--d) * 1.044); flex: none; --wl: #BBA3B8; --wm: #94657F; --wd: #8A3A5A; }   /* 좌우 구슬 게이지와 같은 어두운 장밋빛 (2026-11-30) */
-.cube-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.cube .cb-d, :root[data-ui="dark"] .cube .cb-l { display: none; }
-:root[data-ui="dark"] .cube .cb-d { display: inline; }
-.cube image { filter: brightness(1.12) saturate(.75); }
-:root[data-ui="dark"] .cube image { filter: brightness(1.35) contrast(1.05); }
-.cube .cb-top { mix-blend-mode: screen; opacity: .4; }
-:root[data-ui="dark"] .cube .cb-top { opacity: .3; }
-.cube .cb-hl { opacity: .95; pointer-events: none; }
-:root[data-ui="dark"] .cube .cb-hl { opacity: .7; }
-.cube .cw-b { opacity: .85; }
-.cube .cw-r { stroke: rgba(255, 255, 255, .5); stroke-width: 1.1; stroke-linejoin: round; }   /* 수면 둘레 얇은 선: 구슬 수면선과 같은 색 (2026-11-30) */
-.cube-txt text { fill: #fff; font-family: inherit; text-anchor: middle; }
-.cube-txt { filter: drop-shadow(0 1px 2px rgba(19, 26, 43, .45)); }
-.cube-txt .cv { font-weight: 800; font-size: 26.4px; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
-.cube-txt .cl { font-weight: 800; font-size: 13.2px; opacity: .9; }
-.cube-txt .cu { font-size: 13px; font-weight: 700; opacity: .9; text-anchor: end; }   /* 글자 끝을 기준으로, 물 오른쪽 벽 안쪽까지만 (2026-11-30) */
 .tri .w1, .tri .wl { animation: wave 7s steps(70) infinite; }
 .tri.k-acc { --wl: #6E80D4; --wm: #2C46BE; --wd: #17289A; }
 .tri.k-lat { --wl: #BBA3B8; --wm: #94657F; --wd: #8A3A5A; }
@@ -179,6 +161,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 .tri-v b, .tri-h b, .tri-s b { font-weight: 800; font-size: clamp(15px, calc(var(--d) * .13), 34px); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 .tri-s i { margin-left: calc(var(--d) * .1); }   /* '경사 방향'만 빗변에서 떨어지게 오른쪽으로 (2026-11-26) */
 .tri-v i, .tri-h i, .tri-s i { font-style: normal; font-weight: 700; font-size: clamp(10px, calc(var(--d) * .06), 15px); color: var(--ink-3); }
+.tri.k-lat .tri-h b { font-size: clamp(20px, calc(var(--d) * .17), 44px); }   /* 종합 흔들림: 숫자 하나 (2026-12-07) */
 /* 단위: 오른쪽 아래에 작게 */
 .tri-u { position: absolute; left: calc(var(--d) * .95 + 2px); top: calc(var(--d) * .9); font-weight: 700; font-size: clamp(10px, calc(var(--d) * .065), 16px); color: var(--ink-3); white-space: nowrap; }
 .incl { position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; }
@@ -209,6 +192,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 .incl .item { display: flex; flex-direction: column; align-items: center; }
 .incl .item .lbl { font-size: 26px; font-weight: 800; color: var(--ink-2); margin-bottom: 4px; letter-spacing: -.02em; }   /* 2026-11-26: 2배 */
 .incl .item .lbl small { margin-left: 6px; font-size: 22px; font-weight: 700; color: var(--ink-3); }
+:root:not(.wide):not(.ui-flip) .incl .item:nth-child(2) .lbl { font-size: 23px; }   /* '종합 흔들림'은 길어서 삼각형 왼쪽 끝에 닿지 않게 살짝 작게 (2026-12-07) */
 .incl .item .g { padding: 0 40px 30px 44px; }
 .incl:not(.row) .tris { gap: 8px; }
 .incl:not(.row) .item { position: relative; }
@@ -814,7 +798,7 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.glass-lite .sphere svg.water-svg, :root.glass-lite .tri .tg-w { mix-blend-mode: normal; opacity: .85; }
 :root.glass-lite .sphere .glass-top, :root.glass-lite .mini::after { mix-blend-mode: normal; opacity: 1; background: radial-gradient(ellipse 26% 15% at 38% 21%, rgba(255, 255, 255, .5), transparent 70%); }
 :root.glass-lite .mini::before { mix-blend-mode: normal; opacity: .85; }
-:root.glass-lite .tri .tg-top, :root.glass-lite .cube .cb-top { display: none; }
+:root.glass-lite .tri .tg-top { display: none; }
 /* 물 차오름 (2026-12-01): 보통·높음·극한은 물이 차오르는 전환이 있고(물결 일렁임은 극한만), 최소·낮음은 찬 상태로 바로 보인다 */
 :root.flat .sphere .water, :root.flat .tri .water { transition: none; }
 :root.perf2 * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }   /* 배경 흐림: 낮음은 모두 끔, 보통은 카드 일부만 끔 (2026-12-01, 낮음과 보통의 배경 처리를 맞바꿈) */
@@ -824,13 +808,11 @@ body.selecting #recList { padding-bottom: 150px; }
 /* 삼각형 물 농도: 높음은 사진 마스크의 평균 농도(0.79)×0.85 ≈ 0.68로 비친다 → 같은 평균 색이 되도록 */
 :root.glass-bare .tri .tg-w { opacity: .68; }
 /* ═════ 최소 모드: 평면 디자인 (2026-12-01) ═════
-   유리·반투명·뒷배경 흐림·그라데이션을 버리고, 단색 면 + 살짝 번지는 그림자로. 게이지는 단색 구슬·단색 삼각형·단순 정육면체.
+   유리·반투명·뒷배경 흐림·그라데이션을 버리고, 단색 면 + 살짝 번지는 그림자로. 게이지는 단색 구슬·단색 삼각형.
    영상 만들기(render.js)는 이 값을 쓰지 않는다. 기존 변수는 건드리지 않고 --fl-* 를 따로 둔다 */
-:root { --fl-card: #FFFFFF; --fl-sh: 0 3px 12px -3px rgba(27, 42, 99, .16), 0 1px 2px rgba(27, 42, 99, .07); --fl-gauge: #A9B4D4; --fl-gsh: rgba(27, 42, 99, .30);
-  --fl-cf-t: #BEC8E2; --fl-cf-l: #A6B1D2; --fl-cf-r: #8E9BC1; }
-:root[data-ui="dark"] { --fl-card: #171D2E; --fl-sh: 0 3px 12px -3px rgba(0, 0, 0, .55); --fl-gauge: #2D3756; --fl-gsh: rgba(0, 0, 0, .5);
-  --fl-cf-t: #3C4870; --fl-cf-l: #2F3A5C; --fl-cf-r: #232C48; }
-.tg-flat, .cb-flat, .cb-edge { display: none; }
+:root { --fl-card: #FFFFFF; --fl-sh: 0 3px 12px -3px rgba(27, 42, 99, .16), 0 1px 2px rgba(27, 42, 99, .07); --fl-gauge: #A9B4D4; --fl-gsh: rgba(27, 42, 99, .30); }
+:root[data-ui="dark"] { --fl-card: #171D2E; --fl-sh: 0 3px 12px -3px rgba(0, 0, 0, .55); --fl-gauge: #2D3756; --fl-gsh: rgba(0, 0, 0, .5); }
+.tg-flat { display: none; }
 :root.flat * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 :root.flat body, :root.flat .sheet .bgfill { background: var(--bg); }
 :root.flat .glass, :root.flat .round-btn { border-color: transparent; box-shadow: var(--fl-sh); }
@@ -843,20 +825,11 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.flat .sphere .glass-base { inset: 3.8% 2.25% 4.2%; border-radius: 50%; background: var(--fl-gauge); box-shadow: 0 calc(var(--d) * .04) calc(var(--d) * .07) calc(var(--d) * -.025) var(--fl-gsh); }
 :root.flat .sphere .glass-top, :root.flat .sphere .sv-e, :root.flat .sphere .wl, :root.flat .tri .wl, :root.flat .tri .tg-top, :root.flat .tri .tg-l, :root.flat .tri .tg-d { display: none; }
 :root.flat .sphere svg.water-svg, :root.flat .tri .tg-w { mix-blend-mode: normal; opacity: 1; }
-:root.flat .sphere stop, :root.flat .tri stop, :root.flat .cube stop { stop-color: var(--wm) !important; }
+:root.flat .sphere stop, :root.flat .tri stop { stop-color: var(--wm) !important; }
 /* 삼각형: 단색 삼각형, 물은 같은 모양으로 잘라서 */
 :root.flat .tri .tg-flat { display: inline; fill: var(--fl-gauge); filter: drop-shadow(2px 5px 5px var(--fl-gsh)); }
 :root.flat .tri .tg-mk { mask: none; clip-path: var(--fc); }
 /* 큐브: 세 면을 한 색씩 칠한 단순 정육면체, 물은 단색, 앞 꼭짓점에서 뻗는 모서리 세 줄 */
-:root.flat .cube .cb-l, :root.flat .cube .cb-d, :root.flat .cube .cb-hl, :root.flat .cube .cw-s, :root.flat .cube .cw-r { display: none; }
-:root.flat .cube .cb-flat { display: inline; filter: drop-shadow(3px 6px 5px var(--fl-gsh)); }
-:root.flat .cube .cf-t { fill: var(--fl-cf-t); } :root.flat .cube .cf-l { fill: var(--fl-cf-l); } :root.flat .cube .cf-r { fill: var(--fl-cf-r); }
-:root.flat .cube .cw-b { opacity: 1; fill: var(--wm); }
-:root.flat .cube .cb-edge { display: inline; stroke: rgba(255, 255, 255, .55); stroke-width: 1.2; stroke-linecap: round; }
-:root.flat .cube-txt .fl { transform: matrix(.922, .29, 0, 1, 57.5, 118); }   /* 옆면 한가운데, 윗면 모서리와 같은 기울기 */
-:root.flat .cube-txt .fr { transform: matrix(.922, -.29, 0, 1, 142.5, 118.3); }
-:root.flat .cube-txt .ft { transform: matrix(1, 0, 0, .55, 99.9, 46.4); }   /* 윗면(평행사변형) 한가운데 (사용자 표시) */
-:root.flat .cube-txt { filter: drop-shadow(0 1px 1px rgba(19, 26, 43, .3)); }
 /* 기록 목록의 작은 구슬 */
 :root.flat .mini { background: radial-gradient(ellipse 47.6% 46% at 50% 49.8%, var(--fl-gauge) 0 98%, transparent 100%); filter: drop-shadow(0 3px 3px var(--fl-gsh)); }
 :root.flat .mini::before { mix-blend-mode: normal; opacity: 1; background: linear-gradient(to top, var(--c2) calc(4% + var(--lv) * .92), transparent calc(4% + var(--lv) * .92)); }

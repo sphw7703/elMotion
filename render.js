@@ -179,57 +179,23 @@ const videoMaker = (() => {
     if (P.triGlass) { g.save(); g.globalCompositeOperation = "screen"; g.globalAlpha = a0 * (P.dark ? .75 : .38); g.drawImage(P.triGlass, 14, 14, 172, 172); g.restore(); }
     g.restore();
     // 숫자 (앱과 같은 자리)
-    const ns = d * .13, ls = d * .06, us = d * .065;
+    const lat = kind === "lat", ns = d * (lat ? .17 : .13), ls = d * .06, us = d * .065;   // 흔들림: 종합 흔들림 숫자 하나만 아래 변 가운데에, 더 크게 (2026-12-07)
     g.save(); g.textBaseline = "alphabetic";
     g.font = F(800, ns); g.fillStyle = P.ink; g.textAlign = "right";
-    const vx = x + d * .07 - 6, vy = y + d * .6 + ns * .1; g.fillText(vText, vx, vy);
-    g.font = F(700, ls); g.fillStyle = P.ink3; g.fillText(labV, vx, vy + ls * 1.25);
-    g.font = F(800, ns); const fw = g.measureText(fFin != null ? fFin : fText).width; g.font = F(700, ls); const lw = g.measureText(labF).width;
-    const fx = x + d * .5 - (fw + 8 + lw) / 2, fy = y + d * .95 + 4 + ns * .92;
+    if (!lat) {
+      const vx = x + d * .07 - 6, vy = y + d * .6 + ns * .1; g.fillText(vText, vx, vy);
+      g.font = F(700, ls); g.fillStyle = P.ink3; g.fillText(labV, vx, vy + ls * 1.25);
+    }
+    g.font = F(800, ns); const fw = g.measureText(fFin != null ? fFin : fText).width; g.font = F(700, ls); const lw = lat ? 0 : g.measureText(labF).width;
+    const fx = x + d * .5 - (fw + (lat ? 0 : 8 + lw)) / 2, fy = y + d * .95 + 4 + ns * .92;
     g.textAlign = "left"; g.font = F(800, ns); g.fillStyle = P.ink; g.fillText(fText, fx, fy);
-    g.font = F(700, ls); g.fillStyle = P.ink3; g.fillText(labF, fx + fw + 8, fy);
+    if (!lat) { g.font = F(700, ls); g.fillStyle = P.ink3; g.fillText(labF, fx + fw + 8, fy); }
     if (along != null) {
       const sx = x + d * .58, sy = y + d * .47 + ns * .1;
       g.font = F(800, ns); g.fillStyle = P.ink; g.fillText(along, sx, sy);
       g.font = F(700, ls); g.fillStyle = P.ink3; g.fillText("경사 방향", sx + d * .1, sy + ls * 1.25);
     }
     if (unit) { g.font = F(700, us); g.fillStyle = P.ink3; g.fillText(unit, x + d * .95 + 2, y + d * .9 + us); }
-    g.restore();
-  }
-  /** 흔들림 큐브 (앱의 CubeGauge와 같은 모양·색, 2026-11-27). cx, cy: 가운데, d: 폭. vals: [상하, 앞뒤, 좌우] */
-  function cubeGauge(g, P, cx, cy, d, level, vals, ts, fin) {
-    const a0 = g.globalAlpha, k = d / 180, x0 = cx - d / 2, y0 = cy - d * 1.044 / 2;
-    g.save(); g.translate(x0, y0); g.scale(k, k); g.translate(-10, -6);
-    const img = P.cubeGlass, flt = P.dark ? "brightness(1.35) contrast(1.05)" : "brightness(1.12) saturate(.75)";
-    if (img) { g.filter = flt; g.drawImage(img, 0, 0, 200, 200); g.filter = "none"; }
-    if (level > 0) {
-      const S = CUBE.surf(Math.max(level, .045), ts, 1, 96);   // 영상은 성능 모드와 상관없이 가장 매끈하게(96띠)
-      const poly = a => { g.beginPath(); a.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); g.closePath(); };
-      const lg = g.createLinearGradient(0, 0, 0, 200); lg.addColorStop(0, "#BBA3B8"); lg.addColorStop(.6, "#94657F"); lg.addColorStop(1, "#8A3A5A");
-      g.globalAlpha = a0 * .85; poly(S.body); g.fillStyle = lg; g.fill(); g.globalAlpha = a0;
-      for (const x of S.strips) { poly(x.p); g.fillStyle = `rgb(${CUBE.tone(x.n)})`; g.fill(); }
-      poly(S.rim); g.strokeStyle = "rgba(255,255,255,.5)"; g.lineWidth = 1.1; g.lineJoin = "round"; g.stroke();
-    }
-    if (img) { g.save(); g.filter = flt; g.globalCompositeOperation = "screen"; g.globalAlpha = a0 * (P.dark ? .3 : .4); g.drawImage(img, 0, 0, 200, 200); g.restore(); }
-    // 좌측 상단 반사광 (앱의 .cb-hl과 같은 모양)
-    { g.save(); g.beginPath(); CUBE.OUT.split(" ").forEach((s, i) => { const p = s.split(",").map(Number); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }); g.closePath(); g.clip();
-      g.globalAlpha = a0 * (P.dark ? .7 : .95);
-      const rg = g.createRadialGradient(38, 48, 0, 38, 48, 78); rg.addColorStop(0, "rgba(255,255,255,.62)"); rg.addColorStop(.5, "rgba(255,255,255,.16)"); rg.addColorStop(1, "rgba(255,255,255,0)");
-      g.fillStyle = rg; g.fillRect(0, 0, 200, 200);
-      g.restore(); }
-    // 글자: 면 한가운데, 면 기울기에 맞춰 (윗면 상하 · 왼쪽 면 앞뒤 · 오른쪽 면 좌우), 흰색
-    g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "alphabetic"; g.shadowColor = "rgba(19,26,43,.45)"; g.shadowBlur = 2 * k; g.shadowOffsetY = 1 * k;
-    const face = (m, lab, val, unit, fv) => {
-      g.save(); g.transform(...m);
-      g.font = F(800, 13.2); g.globalAlpha = a0 * .9; g.fillText(lab, 0, -18); g.globalAlpha = a0;
-      g.font = F(800, 26.4);
-      g.fillText(val, 0, 10);
-      if (unit) { const hw = g.measureText(fv != null ? fv : val).width / 2; g.font = F(700, 13); const gw = g.measureText("gal").width; g.globalAlpha = a0 * .9; g.textAlign = "right"; g.fillText("gal", Math.min(hw + gw / 2, CUBE.GAL_END), 30); g.textAlign = "center"; g.globalAlpha = a0; }   // gal은 좌우 숫자 오른쪽 아래에
-      g.restore();
-    };
-    face([1, 0, 0, .62, 99.8, 40.3], "상하", vals[0], false, fin && fin[0]);
-    face([.922, .388, 0, 1, 57.3, 112.8], "앞뒤", vals[1], false, fin && fin[1]);
-    face([.922, -.388, 0, 1, 142.4, 113.1], "좌우", vals[2], true, fin && fin[2]);
     g.restore();
   }
   function star(g, cx, cy, s) {
@@ -371,8 +337,7 @@ const videoMaker = (() => {
     const pal = (dark ? RAINBOW.dark : RAINBOW.light).slice(); for (let i = pal.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pal[i], pal[j]] = [pal[j], pal[i]]; }
     try { await document.fonts.load(F(800, 40)); await document.fonts.load(F(200, 40)); await document.fonts.load(F(400, 20)); } catch (e) { /* 기본 글꼴 */ }
     const P = { key: true, dark, ink: "#131A2B", ink2: "#48526A", ink3: "#8691A7", colors: pal, glass: await loadImg(dark ? "assets/glass-dark.webp" : "assets/glass.webp"),
-      triGlass: await loadImg(dark ? "assets/glass-tri-dark.webp" : "assets/glass-tri.webp"), triSil: await loadImg("assets/glass-tri-sil.webp"),
-      cubeGlass: await loadImg(dark ? "assets/glass-cube-dark.webp" : "assets/glass-cube.webp") };
+      triGlass: await loadImg(dark ? "assets/glass-tri-dark.webp" : "assets/glass-tri.webp"), triSil: await loadImg("assets/glass-tri-sil.webp") };
     // 게이지가 사라진 뒤의 장면은 모두 다크 모드 디자인 (2026-11-25 사용자 확정). 무지개 순서는 같게
     const order = pal.map(c => (dark ? RAINBOW.dark : RAINBOW.light).indexOf(c));
     const P2 = { key: true, dark: true, ink: "#EEF2FF", ink2: "#A6B0CC", ink3: "#6B7594", colors: order.map(i => RAINBOW.dark[i]), glass: P.glass };
@@ -385,17 +350,14 @@ const videoMaker = (() => {
     // 장면 1: 간단히 게이지 3개
     const gauges = [
       { k: "acc", lbl: "가감속도", lv: m.accPeak / LEGEND.acc, a: m.accMax.toFixed(2), bv: m.decMax.toFixed(2), u: "m/s²" },
-      cubeUi(rec, m)
-        ? { k: "lat", lbl: "흔들림", cube: true, lv: vibMax(m) / LEGEND.cube, a: vibMax(m) > 0 ? "" : "—", c: [ppTxt(m.vibV), ppTxt(m.vibF), ppTxt(m.vibL)], bv: null, u: "gal" }   // 큐브 (2026-11-27)
-        : { k: "lat", lbl: "좌우 흔들림", lv: m.vibL && m.vibL.n ? m.vibL.pp95 / LEGEND.latA : 0, a: m.vibL && m.vibL.n ? m.vibL.pp95.toFixed(1) : "—", bv: null, u: "gal" },   // 예전 구슬 (큐브 이전 기록)
+      { k: "lat", lbl: "종합 흔들림", lv: (vibMean(m) || 0) / LEGEND.vib, a: vibTxt(m), bv: null, u: "gal" },   // 종합 흔들림: 상하·앞뒤·좌우 평균 (2026-12-07)
       { k: "spd", lbl: "속력", lv: m.speedMax / LEGEND.spd, a: m.speedMax.toFixed(1), bv: null, u: "m/min" },
     ];
     // 게이지 아래 글 (간단히 화면과 같은 내용): 위 라벨은 앱의 3배, 아래 글은 2배 (1920 폭 기준 76 · 64 · 44px)
     const sent = x => (/[.!?요]$/.test(x) ? (/[요]$/.test(x) ? x + "." : x) : x + ".");
     const accB = /^가속은 .+ 감속은 /.test(ev.acc.t) ? ev.acc.t.replace(/ 감속은 /, ",\n감속은 ").split("\n").map((l, i) => (i ? sent(l) : l)) : [sent(ev.acc.t)];
     gauges[0].b = accB; gauges[0].bl = -1; gauges[0].p = "";                                     // '가속 최대 ~' 줄은 뺌 (사용자 확정)
-    if (!gauges[1].cube) { if (m.vibL && m.vibL.n) { gauges[1].b = [ev.vibL.s]; gauges[1].bl = ev.vibL.lv; gauges[1].bScale = 1.3; gauges[1].p = ev.vibL.line.replace(/ · 약 [\d.]+ Hz$/, ""); } else { gauges[1].b = ["기록이 없어요."]; gauges[1].bl = -1; gauges[1].p = ""; } }
-    else if (vibMax(m) > 0) { const w = worstVib(ev); gauges[1].b = [w.t]; gauges[1].bl = w.lv; gauges[1].bScale = 1.3; /* '좋음' 같은 등급 글자는 130% */ gauges[1].p = ev.vibL ? ev.vibL.line.replace(/ · 약 [\d.]+ Hz$/, "") : ""; /* '약 7.5 Hz'는 뺌 */ }
+    if (vibMax(m) > 0) { const w = worstVib(ev); gauges[1].b = [w.t]; gauges[1].bl = w.lv; gauges[1].bScale = 1.3; /* '좋음' 같은 등급 글자는 130% */ gauges[1].p = ev.vibL ? ev.vibL.line.replace(/ · 약 [\d.]+ Hz$/, "") : ""; /* '약 7.5 Hz'는 뺌 */ }
     else { gauges[1].b = ["기록이 없어요."]; gauges[1].bl = -1; gauges[1].p = ""; }
     gauges[2].b = [ev.speed.t.replace(/요$/, "요.")]; gauges[2].bl = 0; gauges[2].p = "";
     // 경사형 (2026-11-26 사용자 확정): 앱의 간단히와 같은 직각삼각형 게이지 (왼쪽 변 수직, 아래 변 앞뒤)
@@ -403,8 +365,7 @@ const videoMaker = (() => {
     if (I) {
       const sn = Math.sin(I.theta * Math.PI / 180), along = I.speedAlong != null ? I.speedAlong : m.speedMax / sn;
       gauges[0].lbl = "가감속도"; gauges[0].lv = m.accPeak / sn / LEGEND_INC.acc; gauges[0].a = Math.max(m.accMax, m.decMax).toFixed(2); gauges[0].bv = Math.max(I.accMax, I.decMax).toFixed(2);
-      gauges[1].lbl = "흔들림"; gauges[1].lv = vibMax(m) / LEGEND_INC.cube; gauges[1].c = [ppTxt(m.vibV), ppTxt(I.vibF), ppTxt(m.vibL)];   // 큐브 (2026-11-27)
-      gauges[1].a = vibMax(m) > 0 ? "" : "—";
+      gauges[1].lbl = "종합 흔들림"; gauges[1].lv = (vibMean(m) || 0) / LEGEND_INC.vib; gauges[1].a = vibTxt(m);   // 종합 흔들림 (2026-12-07)
       { const w = worstVib(ev); gauges[1].b = [w.t]; gauges[1].bl = w.lv === "n" ? -1 : w.lv; } gauges[1].bScale = 1.3;
       gauges[1].p = ev.brief.vib.join("\n");   // 앞뒤 · 좌우 줄을 나눠서 (간결한 글, 2026-11-27)
       gauges[2].lv = along / LEGEND_INC.spd; gauges[2].a = m.speedMax.toFixed(1); gauges[2].bv = I.speedMax.toFixed(1);
@@ -505,8 +466,7 @@ const videoMaker = (() => {
           g.save(); g.globalAlpha *= kA; g.translate(x, y); g.scale(.7 + .3 * kIn, .7 + .3 * kIn); g.translate(-x, -y);
           g.fillStyle = P.ink2; g.font = F(800, G1.lblF); g.textAlign = "center"; g.textBaseline = "alphabetic"; g.fillText(q.lbl, x, yL);
           const lv = clamp(q.lv, q.a === "—" ? 0 : .03, 1) * glide(seg(t, .5 + i * .15, 2.1 + i * .15));
-          if (q.cube) cubeGauge(g, P, x, y, TRI ? TRI_D * .9 : d, lv, q.c.map(v => cnt(v, kN)), t, q.c);
-          else if (TRI) triGauge(g, P, x - TRI_D / 2 + TRI_D * .05, y - d / 2, TRI_D, q.k, lv, cnt(q.a, kN), cnt(q.bv, kN), t, q.u, q.al != null ? cnt(q.al, kN) : q.al, q.lv1, q.lf1, q.bv);
+          if (TRI) triGauge(g, P, x - TRI_D / 2 + TRI_D * .05, y - d / 2, TRI_D, q.k, lv, q.k === "lat" ? null : cnt(q.a, kN), q.k === "lat" ? cnt(q.a, kN) : cnt(q.bv, kN), t, q.u, q.al != null ? cnt(q.al, kN) : q.al, q.lv1, q.lf1, q.k === "lat" ? q.a : q.bv);
           else sphere(g, P, x, y, d, q.k, lv, cnt(q.a, kN), cnt(q.bv, kN), q.u, t, [q.a, q.bv]);
           g.restore();
           // 아래 글: 게이지보다 살짝 늦게 통 올라옴
@@ -676,5 +636,5 @@ const videoMaker = (() => {
       setTimeout(() => { window.__vidBusy = false; }, 10000);   // 저장이 끝날 틈을 두고 나서야 새 버전으로 바꿀 수 있게
     }
   }
-  return { make, run, mux, kit: { F, rr, panel, sphere, triGauge, cubeGauge, loadImg, ease, out, seg, lerp } };   // kit: 시뮬레이션(sim.js)이 같은 그리기 도구를 쓴다
+  return { make, run, mux, kit: { F, rr, panel, sphere, triGauge, loadImg, ease, out, seg, lerp } };   // kit: 시뮬레이션(sim.js)이 같은 그리기 도구를 쓴다
 })();
