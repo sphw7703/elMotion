@@ -45,6 +45,6 @@
 - 바뀌지 않음: 조각(strips) 방식 그대로. 코드가 기준.
 
 ## 6. 앱에서의 사용
-- 앱 화면은 48단계 모음 사진(`assets/themes/s/L2-{c,t}-{spd,acc,lat}.webp`, 칸 384px)을 섞어 그리고 숫자만 SVG로 얹음.
-- 그림을 바꾸면 `tools/bake-themes.py L2`로 다시 굽고 sw.js CACHE를 올린다.
+- 앱의 원형은 실제 회전: `GT.layer('L2',종류,겹,px)`의 겹(base·spin·mask·mid·head·top)을 한 번 만들고 app.js `ROT.paint`가 spin·head를 270·v−135° 돌린다(mask는 고정). 경사형만 48단계 모음 사진(`assets/themes/s/L2-t-*.webp`).
+- 경사형 그림을 바꾸면 `tools/bake-themes.py L2`로 다시 굽는다. 어느 그림이든 바꾸면 sw.js CACHE를 올린다.
 - 알려진 한계: 단계를 섞는 방식이라 값이 움직일 때 바늘이 겹쳐 보일 수 있음. 실제 회전(.l2rot)으로 바꾸는 것은 제안만 한 상태.

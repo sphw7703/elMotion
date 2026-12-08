@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.13";
+const APP_VERSION = "0.18.14";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -341,7 +341,7 @@ const SVGNS = "http://www.w3.org/2000/svg";
     예전에는 값이 바뀔 때마다 시안 SVG를 통째로 다시 그려 L1·L2가 특히 느렸다. 이제 값을 몇 단계(LV)로 나눠 단계마다 한 번만 비트맵으로 그려 두고,
     화면에서는 그 비트맵을 골라 붙인다(단계 사이는 겹쳐 부드럽게). 글자·숫자는 가벼운 SVG를 위에 따로 얹는다. */
 const GTS = {
-  LVS: { L2: 48, L1: 48 },                    // 구워 둔 테마의 단계 수 (tools/bake-themes.py가 이 값을 읽어 굽는다. 2026-12-08: 24·32 → 48, 뚝뚝 끊겨 보이던 것을 부드럽게)
+  LVS: { L2: 48, L1: 48 },                    // 구워 둔 테마(경사형)의 단계 수 (tools/bake-themes.py가 이 값을 읽어 굽는다. 2026-12-08: 24·32 → 48, 뚝뚝 끊겨 보이던 것을 부드럽게)
   GAP: { D1: 30, D2: 30, D3: 30 },            // 한 장 그린 뒤 쉬는 시간(ms): 그 사이에 화면이 움직인다
   BAKED: { L1: 1, L2: 1 },                    // 한 장 그리는 데 오래 걸려 미리 구워 둔 테마 (assets/themes/s/<테마>-<모양>-<종류>.webp, 한 칸 384px)
   lv(id) { return this.LVS[id] || 40; },
@@ -369,8 +369,8 @@ const GTS = {
     if (cb) { const w = this.waits.get(key) || []; if (!w.includes(cb)) w.push(cb); this.waits.set(key, w); }
     this.loadAtlas(id, sh, k); return null;
   },
-  /** 구워 둔 테마의 원형 모음 사진을 미리 받아 둔다 (기록 상세·측정 화면을 처음 열 때 빈 게이지가 보이지 않게) */
-  warm(id) { if (this.BAKED[id]) ["spd", "acc", "lat"].forEach(k => this.loadAtlas(id, "c", k)); },
+  /** 돌려 그리는 테마의 고리 그림을 미리 계산해 둔다 (처음 열 때 빈 게이지가 덜 보이게) */
+  warm(id) { if (ROT.IDS[id]) ["spd", "acc", "lat"].forEach((k, i) => setTimeout(() => GT.layer(id, k, "spin", 8), 300 + i * 500)); },
   /** 모음 사진의 j번째 칸 → 캔버스 g에 그린다 */
   cell(g, im, j, N, px, alpha) {
     const cols = Math.ceil(Math.sqrt(N + 1)), S = im.naturalWidth / cols;
@@ -419,8 +419,52 @@ const GTS = {
   },
   svg(sh) { const s = document.createElementNS(SVGNS, "svg"); s.setAttribute("viewBox", GT.VB[sh].join(" ") + " " + GT.VB[sh][2]); s.setAttribute("aria-hidden", "true"); return s; },
 };
+/** 원형 L1·L2: 겹 그림을 한 번만 만들어 두고 빛 고리를 실제로 돌려 그린다 (2026-12-09. 48단계 사진을 섞으면 바늘이 두 겹으로 보였다).
+    L2는 바늘까지 함께 돌고 아랫부분 가리개는 고정. L1은 머리(반짝임)는 옮기기만 하고, 눈금 시작점 앞의 꼬리는 잘라 낸다 */
+const ROT = {
+  IDS: { L1: { r: 124, parts: ["base", "spin", "head", "top"] }, L2: { turn: 1, parts: ["base", "spin", "mask", "mid", "head", "top"] } },
+  has(id, sh) { return sh === "c" && !!this.IDS[id]; },
+  px(css) { return clamp(Math.ceil(css * Math.min(window.devicePixelRatio || 1, 3) / 32) * 32, 96, 640); },
+  cache: new Map(), busy: new Map(), bytes: 0, MAX: 64 * 1048576, tmp: null,
+  peek(id, k, px) { const key = `${id}|${k}|${px}`, L = this.cache.get(key); if (L) { this.cache.delete(key); this.cache.set(key, L); } return L; },
+  load(id, k, px) {
+    const key = `${id}|${k}|${px}`; if (this.cache.has(key)) return Promise.resolve(this.cache.get(key));
+    if (!this.busy.has(key)) this.busy.set(key, (async () => {
+      const L = {}; for (const n of this.IDS[id].parts) { L[n] = await GTS.raster(GT.layer(id, k, n, px), px); if (!L[n]) return null; }
+      this.cache.set(key, L); this.bytes += this.IDS[id].parts.length * px * px * 4;
+      for (const [k0, L0] of this.cache) { if (this.bytes <= this.MAX || k0 === key) break; this.cache.delete(k0); this.bytes -= Object.values(L0).reduce((a, c) => a + c.width * c.height * 4, 0); }
+      return L;
+    })().finally(() => this.busy.delete(key)));
+    return this.busy.get(key);
+  },
+  /** 값 v(0~1)의 게이지를 캔버스 cv(겹과 같은 크기)에 그린다 */
+  paint(cv, id, L, v) {
+    v = clamp(v, 0, 1);
+    const R = this.IDS[id], px = L.base.width, h = px / 2, g = cv.getContext("2d"), turn = (270 * v - 135) * Math.PI / 180;
+    const t = this.tmp && this.tmp.width === px ? this.tmp : (this.tmp = Object.assign(document.createElement("canvas"), { width: px, height: px })), q = t.getContext("2d");
+    const spun = (c, im) => { c.save(); c.imageSmoothingQuality = "high"; c.translate(h, h); c.rotate(turn); c.drawImage(im, -h, -h); c.restore(); };
+    q.globalCompositeOperation = "source-over"; q.clearRect(0, 0, px, px); spun(q, L.spin);
+    q.globalCompositeOperation = "destination-in";
+    if (L.mask) q.drawImage(L.mask, 0, 0);
+    else if (q.createConicGradient) {   // L1: 눈금 시작(135°)에서 18°에 걸쳐 나타나 머리 30° 앞까지만 보인다
+      const s = q.createConicGradient(135 * Math.PI / 180, h, h), end = (30 + 270 * v) / 360;
+      s.addColorStop(0, "rgba(0,0,0,0)"); s.addColorStop(18 / 360, "#000"); s.addColorStop(end, "#000"); s.addColorStop(end + .03, "rgba(0,0,0,0)");
+      q.fillStyle = s; q.fillRect(0, 0, px, px);
+    }
+    q.globalCompositeOperation = "source-over";
+    g.clearRect(0, 0, px, px); g.drawImage(L.base, 0, 0); g.drawImage(t, 0, 0); if (L.mid) g.drawImage(L.mid, 0, 0);
+    if (R.turn) spun(g, L.head);
+    else { const a = (135 + 270 * v) * Math.PI / 180, r = R.r * px / GT.VB.c[2]; g.drawImage(L.head, r * Math.cos(a), r * Math.sin(a)); }
+    if (L.top) g.drawImage(L.top, 0, 0);
+  },
+};
 /** 움직이지 않는 테마 게이지 하나를 칸(el)에 그린다: 기록 목록의 작은 게이지·설정 미리보기 */
 function gtStill(el, id, sh, k, css, i, n, main, unit) {
+  if (ROT.has(id, sh)) {
+    const px = ROT.px(css), cv = document.createElement("canvas"), ov = GTS.svg(sh); cv.width = cv.height = px; el.append(cv, ov);
+    ov.innerHTML = GTS.text(id, sh, k, gtText(main), unit);
+    ROT.load(id, k, px).then(L => L && ROT.paint(cv, id, L, n ? i / n : 0)); return;
+  }
   if (lowSpec.full()) { el.innerHTML = GT.svg(id, sh, k, { v: n ? i / n : 0, main: gtText(main), unit }); return; }   // 극한: 예전처럼 SVG를 그대로 그린다
   const px = GTS.px(css), cv = document.createElement("canvas"), ov = GTS.svg(sh); cv.width = cv.height = px; el.append(cv, ov);
   ov.innerHTML = GTS.text(id, sh, k, gtText(main), unit);
@@ -433,7 +477,8 @@ class ThemeGauge {
   constructor(shape, kind, size, unit) {
     this.id = gt.id; this.shape = shape; this.kind = kind; this.unit = unit || GT_UNIT[kind]; this.N = GTS.lv(this.id); this.px = GTS.px(size);
     this.el = document.createElement("div"); this.el.className = `${shape === "c" ? "sphere" : "tri"} tg k-${kind}`; this.el.style.cssText = `--d:${size}px`;
-    this.live = lowSpec.full();   // 극한: 비트맵 단계 그림 대신 예전처럼 값마다 시안 SVG를 그대로 그린다 (2026-12-08)
+    this.rot = ROT.has(this.id, shape); if (this.rot) this.px = ROT.px(size);
+    this.live = !this.rot && lowSpec.full();   // 극한: 비트맵 단계 그림 대신 예전처럼 값마다 시안 SVG를 그대로 그린다 (2026-12-08)
     if (this.live) { this.cv = GTS.svg(shape); this.cx = null; this.lt = 0; this.dv = null; }
     else { this.cv = document.createElement("canvas"); this.cv.width = this.cv.height = this.px; this.cx = this.cv.getContext("2d"); }
     this.ov = GTS.svg(shape); this.el.append(this.cv, this.ov);
@@ -470,6 +515,12 @@ class ThemeGauge {
   }
   paint() {
     if (this.live) return this.paintLive();
+    if (this.rot) {   // 원형 L1·L2: 실제 회전
+      const L = ROT.peek(this.id, this.kind, this.px);
+      if (L) ROT.paint(this.cv, this.id, L, this.cur);
+      else if (!this.loading) { this.loading = true; ROT.load(this.id, this.kind, this.px).then(r => { this.loading = false; if (r) this.paint(); }); }
+      return;
+    }
     const pos = this.cur * this.N, i0 = Math.floor(pos), f = pos - i0, g = this.cx, N = this.N, px = this.px;
     if (GTS.BAKED[this.id]) {   // 구워 둔 테마: 모음 사진에서 바로 그린다(단계 그림을 따로 만들지 않아 빈 칸·엉뚱한 단계가 보이지 않는다)
       const im = GTS.atlasNow(this.id, this.shape, this.kind, this.cb); if (!im) return;   // 사진이 오기 전에는 비워 둔 채 두고, 오면 다시 그린다

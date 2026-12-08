@@ -416,34 +416,44 @@ STYLES.N3 = { name: '방사선 다이얼', def: { c: '#45c8ff', bg: '#04121c' },
 STYLES.L1 = { name: '빛줄기', def: { c: '#b89cff', bg: '#04040a' }, vars: [{ c: '#7ad7ff', bg: '#000000' }, { c: '#ffb36b', bg: '#0b0502' }],
   draw(shape, D, { c, bg }) {
     const g = G(shape), dg = uid('g'), f1 = uid('b'), f2 = uid('b'), f3 = uid('b'), lg = uid('g');
-    let s = `<defs>${blur(f1, 8)}${blur(f2, 2.5)}${blur(f3, 1)}
+    const defs = `<defs>${blur(f1, 8)}${blur(f2, 2.5)}${blur(f3, 1)}
       <radialGradient id="${dg}" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="${mix(bg, '#000', .3)}" stop-opacity=".88"/><stop offset=".85" stop-color="${mix(bg, '#000', .2)}" stop-opacity=".7"/><stop offset="1" stop-color="${bg}" stop-opacity="0"/></radialGradient>
       <linearGradient id="${lg}" x1="0" x2="1"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset=".5" stop-color="${mix(c, '#fff', .3)}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>`;
-    s += `<path d="${g.body(132)}" fill="url(#${dg})"/>`;
+    let s = `<path d="${g.body(132)}" fill="url(#${dg})"/>`;
     s += `<path d="${g.body(122)}" fill="none" stroke="#fff" stroke-opacity=".05" stroke-width="1"/>`;
+    const base = s; s = '';
+    // 원형은 머리가 12시인 그림(u=.8)을 한 번 그려 두고 통째로 돌린다 (2026-12-09)
+    const v = g.c ? .8 : D.v, trk = R => g.c ? trackC(R, -306, 270) : g.track(R);
     // 가닥: 꼬리 쪽은 벌어지고 머리 쪽에서 모임
-    const t0 = Math.max(0, D.v - .62), strands = [[-9, .7, .35], [-5, 1, .55], [-2, 1.4, .8], [1, 1.1, .7], [4, .8, .5], [8, .6, .35], [12, .5, .22]];
+    const t0 = Math.max(0, v - .62), strands = [[-9, .7, .35], [-5, 1, .55], [-2, 1.4, .8], [1, 1.1, .7], [4, .8, .5], [8, .6, .35], [12, .5, .22]];
     let st = '';
     for (const [dr, w, al] of strands) {
       const n = 46; for (let i = 0; i < n; i++) {
-        const a = t0 + (D.v - t0) * i / n, b = t0 + (D.v - t0) * (i + 1) / n, k = (i + .5) / n, R = 124 + dr * (1 - k) * 1.6;
-        const tk = g.track(R); st += `<path d="${tk.d(a, b + .002)}" stroke="${mix(c, '#fff', .15 + .5 * k * k)}" stroke-opacity="${F(al * Math.pow(k, 1.4))}" stroke-width="${F(w * (.6 + .6 * k))}" fill="none"/>`;
+        const a = t0 + (v - t0) * i / n, b = t0 + (v - t0) * (i + 1) / n, k = (i + .5) / n, R = 124 + dr * (1 - k) * 1.6;
+        const tk = trk(R); st += `<path d="${tk.d(a, b + .002)}" stroke="${mix(c, '#fff', .15 + .5 * k * k)}" stroke-opacity="${F(al * Math.pow(k, 1.4))}" stroke-width="${F(w * (.6 + .6 * k))}" fill="none"/>`;
       }
     }
-    const core = g.track(124);
-    s += `<g filter="url(#${f2})" opacity=".9">${alphaStroke(core, D.v - .3, D.v, g.w(7), c, 0, .8, 40)}</g>`;
-    s += `<g filter="url(#${f1})" opacity=".7">${alphaStroke(core, D.v - .18, D.v, g.w(12), c, 0, .9, 30)}</g>`;
-    s += st + alphaStroke(core, D.v - .34, D.v, 2.2, '#ffffff', 0, 1, 50);
+    const core = trk(124);
+    s += `<g filter="url(#${f2})" opacity=".9">${alphaStroke(core, v - .3, v, g.w(7), c, 0, .8, 40)}</g>`;
+    s += `<g filter="url(#${f1})" opacity=".7">${alphaStroke(core, v - .18, v, g.w(12), c, 0, .9, 30)}</g>`;
+    s += st + alphaStroke(core, v - .34, v, 2.2, '#ffffff', 0, 1, 50);
     // 머리 + 반짝임
-    const h = core.at(D.v), hx2 = h.x, hy = h.y;
+    const spin = s; s = '';
+    const h = g.c ? { x: 150, y: 150 } : core.at(v), hx2 = h.x, hy = h.y;   // 원형: 가운데에 그려 두고 머리 자리로 옮긴다(십자 반짝임은 늘 똑바로)
     s += `<circle cx="${F(hx2)}" cy="${F(hy)}" r="16" fill="${c}" opacity=".55" filter="url(#${f1})"/><circle cx="${F(hx2)}" cy="${F(hy)}" r="5.5" fill="#fff" filter="url(#${f2})"/><circle cx="${F(hx2)}" cy="${F(hy)}" r="2.6" fill="#fff"/>`;
     s += `<path d="M${F(hx2 - 15)} ${F(hy)}L${F(hx2 + 15)} ${F(hy)}M${F(hx2)} ${F(hy - 15)}L${F(hx2)} ${F(hy + 15)}" stroke="#fff" stroke-width=".9" stroke-opacity=".85" filter="url(#${f3})"/>`;
+    const head = s;
     if (g.c) {
+      const top = `<rect x="78" y="233" width="144" height="1.2" fill="url(#${lg})"/>`;
+      if (D.layer) return defs + ({ base, spin, head, top }[D.layer] || '');
+      const a = 135 + 270 * clamp(D.v, 0, 1), cp = uid('c'), at = d => `${F(150 + 200 * Math.cos(d * PI / 180))} ${F(150 + 200 * Math.sin(d * PI / 180))}`;
+      s = defs + `<defs><clipPath id="${cp}"><path d="M150 150L${at(135)}A200 200 0 ${a - 105 > 180 ? 1 : 0} 1 ${at(a + 30)}Z"/></clipPath></defs>` + base +
+        `<g clip-path="url(#${cp})"><g transform="rotate(${F(a + 90)} 150 150)">${spin}</g></g><g transform="translate(${F(124 * Math.cos(a * PI / 180))} ${F(124 * Math.sin(a * PI / 180))})">${head}</g>` + top;
       s += digits('thin', D.main, 192, 176, 48, '#fff', { ls: -1, anchor: 'end', r: 118 });
       s += T(197, 176, D.unit, 14, 300, 'rgba(255,255,255,.88)', { a: 'start' });
       s += T(92, 222, D.sub, 11.5, 400, 'rgba(255,255,255,.85)', { a: 'start' });
-      s += `<rect x="78" y="233" width="144" height="1.2" fill="url(#${lg})"/>`;
     } else {
+      s = defs + base + spin + head;
       s += T(...TX.cap, D.cap, 9.5, 400, 'rgba(255,255,255,.75)') + digits('thin', D.main, 178, 204, TX.h + 4, '#fff', { anchor: 'end', tri: [14, 2] }) + T(181, 204, D.unit, 9, 300, 'rgba(255,255,255,.85)', { a: 'start' });
       s += triOut(D, '#fff', mix(c, '#fff', .35), 'thin');
     }
@@ -650,14 +660,18 @@ STYLES.L2 = { name: '실크 리본', def: { c: '#5b42ff', bg: '#0b0e14' }, vars:
       <linearGradient id="${gr}" gradientUnits="userSpaceOnUse" x1="40" y1="30" x2="260" y2="270"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".5" stop-color="${lav}" stop-opacity=".55"/><stop offset="1" stop-color="${lav}" stop-opacity=".22"/></linearGradient>
       <linearGradient id="${gn}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#f1f0fb"/><stop offset="1" stop-color="${mix('#a6a3d3', c, .12)}"/></linearGradient>
       <radialGradient id="${gh}"><stop offset="0" stop-color="#fff"/><stop offset=".35" stop-color="${mix(hot, '#fff', .4)}" stop-opacity=".8"/><stop offset="1" stop-color="${hot}" stop-opacity="0"/></radialGradient></defs>`;
-    const rot = o => full ? `<g class="l2rot" transform="rotate(${F(head + 90)} 150 150)">${o}</g>` : o;
+    const defs = s, LY = {};   // 원형은 겹(base·spin·mask·mid·head·top)을 따로 꺼낼 수 있다: 겹은 바늘이 12시인 채로 두고 앱이 돌린다
+    const rot = o => full && !D.layer ? `<g class="l2rot" transform="rotate(${F(head + 90)} 150 150)">${o}</g>` : o;
     if (full) {
       // 아랫부분: 가리개는 화면에 고정, 고리 그림만 돈다
       const m1 = uid('m'), m2 = uid('m');
       const mask = (id, kind) => `<mask id="${id}" maskUnits="userSpaceOnUse" x="-20" y="-20" width="340" height="340">${MODE === 2 ? '' : `<image href="${l2Mask(kind)}" x="-20" y="-20" width="340" height="340"/>`}</mask>`;
       s += `<defs>${mask(m1, 'ring')}${mask(m2, 'base')}</defs>`;
+      const ring = MODE === 2 ? '' : `<image href="${l2Ring(c)}" x="6" y="6" width="288" height="288"/>`;
+      LY.base = `<defs>${mask(m2, 'base')}</defs><g mask="url(#${m2})"><circle cx="150" cy="150" r="${RO}" fill="${K}"/><circle cx="150" cy="150" r="${RO - 1}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity=".9"/></g>`;
+      LY.spin = ring; if (D.layer === 'mask') LY.mask = `<image href="${l2Mask('ring')}" x="-20" y="-20" width="340" height="340"/>`;
       s += `<g mask="url(#${m2})"><circle cx="150" cy="150" r="${RO}" fill="${K}"/><circle cx="150" cy="150" r="${RO - 1}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity=".9"/></g>`;
-      s += `<g mask="url(#${m1})">${MODE === 2 ? '' : rot(`<image href="${l2Ring(c)}" x="6" y="6" width="288" height="288"/>`)}</g>`;
+      s += `<g mask="url(#${m1})">${ring && rot(ring)}</g>`;
       s += `<path d="${g.body(RD)}" fill="${K}"/>`;
     } else {
     // 검은 바탕 (윤곽 안쪽 전체)
@@ -686,12 +700,13 @@ STYLES.L2 = { name: '실크 리본', def: { c: '#5b42ff', bg: '#0b0e14' }, vars:
     s += `<path d="${blade}" fill="#fff" opacity=".45" filter="url(#${fb})"/><path d="${blade}" fill="url(#${gb})"/>`;
     s += `<circle cx="${F(b0[0] + dir[0] * 6)}" cy="${F(b0[1] + dir[1] * 6)}" r="${g.c ? 16 : 10}" fill="${rgba(mix(hot, '#fff', .3), .55)}" filter="url(#${fb4})"/>`;
     s += `<circle cx="${F(b0[0])}" cy="${F(b0[1])}" r="${g.c ? 7 : 5}" fill="url(#${gh})" filter="url(#${fb2})"/>`;
-    if (full) s = s.slice(0, nd) + rot(s.slice(nd));
+    if (full) { LY.mid = `<path d="${g.body(RD)}" fill="${K}"/>` + discRim; LY.head = s.slice(nd); s = s.slice(0, nd) + rot(LY.head); }
     // 눈금: 바깥 가장자리 바로 안쪽, 약 20°마다
     let ticks = '';
     for (let i = 0; i < (full ? 16 : 15); i++) { const A = (135 + i * 22.5) * PI / 180, at = d => [150 + (RO - d) * Math.cos(A), 150 + (RO - d) * Math.sin(A)];
       const a = full ? at(1.6) : Pu(i / 14, 1.6), b = full ? at(7.5) : Pu(i / 14, 9); ticks += `<path d="M${F(a[0])} ${F(a[1])}L${F(b[0])} ${F(b[1])}" stroke="#fff" stroke-opacity=".88" stroke-width="1.3" stroke-linecap="round"/>`; }
     s += ticks;
+    if (full && D.layer) { LY.top = ticks; return defs + (LY[D.layer] || ''); }
     // 숫자: 아주 가는 숫자, 위는 흰색 → 아래는 채도 낮은 라벤더 회색 / 단위는 자간 넓은 대문자
     const unit = D.unit.toUpperCase();
     if (g.c) {
@@ -738,5 +753,7 @@ function gaugeTexts(id, shape, kind, D) {
   let t = TT.get(key); if (!t) { t = drawIn(id, shape, kind, Object.assign({}, D, { main: pat }), 2); if (TT.size > 300) TT.clear(); TT.set(key, t); }
   return t.map(f => NUMRE.test(f) ? f.replace(NUMRE, (m, a, b) => a + main + b) : f);
 }
-window.GT = { svg: gaugeSvg, body: gaugeBody, texts: gaugeTexts, VB, META, ORDER, DATA };
+/** 돌려 그리는 원형(L1·L2)의 겹 하나. name: base·spin·mask·mid·head·top */
+const gaugeLayer = (id, kind, name, px) => gaugeBody(id, 'c', kind, { v: .5, layer: name }, px);
+window.GT = { layer: gaugeLayer, svg: gaugeSvg, body: gaugeBody, texts: gaugeTexts, VB, META, ORDER, DATA };
 })();

@@ -100,7 +100,7 @@ const videoMaker = (() => {
       const px = opt.px || 768; if (px !== this.px) { this.px = px; this.cache.clear(); this.bytes = 0; }
       onProgress && onProgress(1);
     },
-    free() { this.cache.clear(); this.texts.clear(); this.need.clear(); this.bytes = 0; this.tmp = null; },
+    free() { this.cache.clear(); this.texts.clear(); this.need.clear(); this.bytes = 0; this.tmp = this.rc = null; },
     key(id, sh, k, i) { return `${id}|${sh}|${k}|${this.px}|${i}`; },
     /** i칸의 그림. 없으면 null을 주고 만들 것을 적어 둔다(settle이 만든 뒤 프레임을 다시 그린다) */
     get(id, sh, k, i) {
@@ -113,6 +113,7 @@ const videoMaker = (() => {
       const jobs = [...this.need.values()]; this.need.clear(); const px = this.px;
       for (let n = 0; n < jobs.length; n += 3) {
         await Promise.all(jobs.slice(n, n + 3).map(async ([key, id, sh, k, i]) => {
+          if (i < 0) { await ROT.load(id, k, px); return; }   // 돌려 그리는 원형의 겹
           const c = await GTS.raster(GT.body(id, sh, k, { v: i / this.VG, lite: false }, px), px);
           if (c) { this.cache.set(key, c); this.bytes += px * px * 4; }
         }));
@@ -142,9 +143,13 @@ const videoMaker = (() => {
       }
     },
     draw(g, P, sh, kind, x, y, d, level, main, unit) {
-      const id = P.tg, VG = this.VG, pos = Math.max(0, Math.min(1, level)) * VG, i0 = Math.floor(pos), f = pos - i0;
-      const A = this.get(id, sh, kind, i0), B = f > .002 && i0 < VG ? this.get(id, sh, kind, i0 + 1) : null;
-      if (A && B) {   // 이웃 두 칸 섞기: (1-f)·A + f·B 를 따로 합쳐 두고 한 번에 얹는다 (아래 장면과 더해지지 않게)
+      const id = P.tg, VG = this.VG, spin = ROT.has(id, sh), pos = Math.max(0, Math.min(1, level)) * VG, i0 = Math.floor(pos), f = pos - i0;
+      const A = spin ? null : this.get(id, sh, kind, i0), B = !spin && f > .002 && i0 < VG ? this.get(id, sh, kind, i0 + 1) : null;
+      if (spin) {   // 원형 L1·L2: 칸을 섞지 않고 값 그대로 돌려 그린다
+        const px = this.px, L = ROT.peek(id, kind, px);
+        if (!L) this.need.set(`rot|${id}|${kind}`, ["", id, sh, kind, -1]);
+        else { const c = this.rc && this.rc.width === px ? this.rc : (this.rc = Object.assign(document.createElement("canvas"), { width: px, height: px })); ROT.paint(c, id, L, level); g.imageSmoothingQuality = "high"; g.drawImage(c, x, y, d, d); }
+      } else if (A && B) {   // 이웃 두 칸 섞기: (1-f)·A + f·B 를 따로 합쳐 두고 한 번에 얹는다 (아래 장면과 더해지지 않게)
         const px = this.px, t = this.tmp && this.tmp.width === px ? this.tmp : (this.tmp = Object.assign(document.createElement("canvas"), { width: px, height: px })), q = t.getContext("2d");
         q.globalCompositeOperation = "source-over"; q.clearRect(0, 0, px, px); q.globalAlpha = 1 - f; q.drawImage(A, 0, 0);
         q.globalCompositeOperation = "lighter"; q.globalAlpha = f; q.drawImage(B, 0, 0); q.globalAlpha = 1; q.globalCompositeOperation = "source-over";

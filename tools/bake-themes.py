@@ -22,7 +22,7 @@ async def main():
         await pg.goto("http://localhost:8123/index.html"); await pg.wait_for_timeout(1500)
         tot = 0
         for id in IDS:
-            for sh in "ct":
+            for sh in "t":
                 for k in ("spd", "acc", "lat"):
                     d = base64.b64decode(await pg.evaluate(JS, [id, sh, k, PX, Q])); tot += len(d)
                     open(os.path.join(OUT, f"{id}-{sh}-{k}.webp"), "wb").write(d)
