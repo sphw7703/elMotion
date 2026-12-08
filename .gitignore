@@ -3,3 +3,4 @@ node_modules/
 www/
 *.keystore
 google-services.json
+tools/l2/preview.html

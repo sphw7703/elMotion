@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.6";
+const APP_VERSION = "0.18.7";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -324,7 +324,7 @@ const gt = {
   _id: null,   // 읽기는 자주 불리므로 저장소를 매번 읽지 않고 기억해 둔다 (2026-12-07)
   get id() { if (this._id == null) { const v = prefs.get("gtheme", "base"); this._id = window.GT && GT.META[v] ? v : "base"; } return this._id; },
   get on() { return this.id !== "base"; },
-  apply() { const root = document.documentElement; if (this.on) root.dataset.gt = this.id; else delete root.dataset.gt; theme.apply(); },
+  apply() { const root = document.documentElement; if (this.on) root.dataset.gt = this.id; else delete root.dataset.gt; theme.apply(); if (this.on && typeof GTS !== "undefined") setTimeout(() => GTS.warm(this.id), 300); },
   set(id) { prefs.set("gtheme", id); this._id = null; this.apply(); },
   /** 그래프 색: 게이지 색을 따른다 (흰색 게이지는 연한 파랑) */
   chart(key) {
@@ -341,7 +341,7 @@ const SVGNS = "http://www.w3.org/2000/svg";
     예전에는 값이 바뀔 때마다 시안 SVG를 통째로 다시 그려 L1·L2가 특히 느렸다. 이제 값을 몇 단계(LV)로 나눠 단계마다 한 번만 비트맵으로 그려 두고,
     화면에서는 그 비트맵을 골라 붙인다(단계 사이는 겹쳐 부드럽게). 글자·숫자는 가벼운 SVG를 위에 따로 얹는다. */
 const GTS = {
-  LVS: { L2: 24, L1: 32 },                    // 무거운 테마는 단계를 줄여 그릴 장수를 줄인다 (tools/bake-themes.py의 단계 수와 같아야 한다)
+  LVS: { L2: 48, L1: 48 },                    // 구워 둔 테마의 단계 수 (tools/bake-themes.py가 이 값을 읽어 굽는다. 2026-12-08: 24·32 → 48, 뚝뚝 끊겨 보이던 것을 부드럽게)
   GAP: { D1: 30, D2: 30, D3: 30 },            // 한 장 그린 뒤 쉬는 시간(ms): 그 사이에 화면이 움직인다
   BAKED: { L1: 1, L2: 1 },                    // 한 장 그리는 데 오래 걸려 미리 구워 둔 테마 (assets/themes/s/<테마>-<모양>-<종류>.webp, 한 칸 384px)
   lv(id) { return this.LVS[id] || 40; },
@@ -358,10 +358,23 @@ const GTS = {
       im.onerror = () => done(null); im.src = u;
     });
   },
-  atlas: new Map(),
+  atlas: new Map(), atl: new Map(), waits: new Map(),
   loadAtlas(id, sh, k) {
-    const key = `${id}-${sh}-${k}`; if (!this.atlas.has(key)) this.atlas.set(key, new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => { this.atlas.delete(key); ok(null); }; im.src = `assets/themes/s/${key}.webp`; }));
+    const key = `${id}-${sh}-${k}`; if (!this.atlas.has(key)) this.atlas.set(key, new Promise(ok => { const im = new Image(); im.onload = () => (im.decode ? im.decode().catch(() => 0) : Promise.resolve()).then(() => { this.atl.set(key, im); ok(im); (this.waits.get(key) || []).forEach(f => { try { f(); } catch (e) { /* 사라진 게이지 */ } }); this.waits.delete(key); });  /* 처음 그릴 때 풀리느라 멈칫하지 않게 미리 풀어 둔다 */ im.onerror = () => { this.atlas.delete(key); this.waits.delete(key); ok(null); }; im.src = `assets/themes/s/${key}.webp`; }));
     return this.atlas.get(key);
+  },
+  /** 구워 둔 모음 사진이 이미 와 있으면 바로 돌려준다(그리기가 끊기지 않게 동기로). 없으면 불러오기를 시작하고 오면 cb (2026-12-08 깜빡임 수정) */
+  atlasNow(id, sh, k, cb) {
+    const key = `${id}-${sh}-${k}`, im = this.atl.get(key); if (im) return im;
+    if (cb) { const w = this.waits.get(key) || []; if (!w.includes(cb)) w.push(cb); this.waits.set(key, w); }
+    this.loadAtlas(id, sh, k); return null;
+  },
+  /** 구워 둔 테마의 원형 모음 사진을 미리 받아 둔다 (기록 상세·측정 화면을 처음 열 때 빈 게이지가 보이지 않게) */
+  warm(id) { if (this.BAKED[id]) ["spd", "acc", "lat"].forEach(k => this.loadAtlas(id, "c", k)); },
+  /** 모음 사진의 j번째 칸 → 캔버스 g에 그린다 */
+  cell(g, im, j, N, px, alpha) {
+    const cols = Math.ceil(Math.sqrt(N + 1)), S = im.naturalWidth / cols;
+    if (alpha < 1) g.globalAlpha = alpha; g.drawImage(im, (j % cols) * S, Math.floor(j / cols) * S, S, S, 0, 0, px, px); if (alpha < 1) g.globalAlpha = 1;
   },
   /** 한 칸(i/n 단계)을 만든다: 구워 둔 그림이 있으면 거기서 잘라 쓰고(빠름), 없으면 기기에서 그린다 */
   async make(id, sh, k, i, n, px) {
@@ -447,9 +460,17 @@ class ThemeGauge {
     return null;
   }
   paint() {
-    const pos = this.cur * this.N, i0 = Math.floor(pos), f = pos - i0, g = this.cx; g.clearRect(0, 0, this.px, this.px);
-    const a = this.pick(i0); if (a) g.drawImage(a, 0, 0);
-    if (f > .03 && i0 < this.N) { const b = this.pick(i0 + 1); if (b) { g.globalAlpha = f; g.drawImage(b, 0, 0); g.globalAlpha = 1; } }
+    const pos = this.cur * this.N, i0 = Math.floor(pos), f = pos - i0, g = this.cx, N = this.N, px = this.px;
+    if (GTS.BAKED[this.id]) {   // 구워 둔 테마: 모음 사진에서 바로 그린다(단계 그림을 따로 만들지 않아 빈 칸·엉뚱한 단계가 보이지 않는다)
+      const im = GTS.atlasNow(this.id, this.shape, this.kind, this.cb); if (!im) return;   // 사진이 오기 전에는 비워 둔 채 두고, 오면 다시 그린다
+      g.imageSmoothingQuality = "high"; g.clearRect(0, 0, px, px); GTS.cell(g, im, i0, N, px, 1);
+      if (f > .01 && i0 < N) GTS.cell(g, im, i0 + 1, N, px, f);
+      return;
+    }
+    const a = this.pick(i0), b = f > .03 && i0 < N ? this.pick(i0 + 1) : null;
+    if (!a && !b) return;   // 그릴 그림이 아직 없으면 지우지 않고 이전 그림을 둔다 (깜빡임 방지)
+    g.clearRect(0, 0, px, px); if (a) g.drawImage(a, 0, 0);
+    if (b) { g.globalAlpha = f; g.drawImage(b, 0, 0); g.globalAlpha = 1; }
   }
   drawText() { this.ov.innerHTML = GTS.text(this.id, this.shape, this.kind, this.shown != null ? this.shown : this.main, this.unit); }
   /** 숫자 올라가기 연출 중 보여 줄 글자 (null이면 원래 값) */
