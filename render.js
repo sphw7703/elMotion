@@ -394,14 +394,152 @@ const videoMaker = (() => {
     g.restore();
   }
 
+  /** GPU 영상 만들기 (2026-12-08). 설정 prefs "vdev": "auto"(기본: GPU 먼저, 안 되면 자동으로 CPU) | "cpu"(문제가 있을 때)
+   *  ① 인코더: hardwareAcceleration "prefer-hardware"를 먼저 요청한다. 크롬은 기기에 하드웨어 인코더가 있을 때만 이 요청을 받아 주고
+   *     (윈도 NVENC·QSV·AMF, 맥 VideoToolbox, 리눅스 VAAPI, 안드로이드 MediaCodec) 그중 무엇을 쓸지는 브라우저가 정한다. 웹 코드에서 고를 수 없다.
+   *  ② 색/마스크 나누기: 예전에는 getImageData → JS 반복문(프레임당 약 300만 화소)이었다. 이제 WebGL2 셰이더 한 번으로 하고
+   *     결과 캔버스를 그대로 VideoFrame으로 넘겨 GPU→CPU 복사를 없앤다. WebGL2는 브라우저가 ANGLE로 기기의 그래픽 API(Vulkan · D3D11 · Metal · GLES)에 옮겨 돌린다.
+   *     어느 것인지는 웹 코드에서 고를 수 없고, 설정 화면에는 브라우저가 알려 주는 이름(UNMASKED_RENDERER)을 그대로 보여 준다.
+   *     (WebGPU 방식도 만들어 봤지만 소프트웨어 GPU에서만 시험할 수 있어 프레임을 읽지 못해 확인하지 못했다: 넣지 않음)
+   *  시작할 때 시험 무늬 한 장으로 CPU 결과와 맞는지 확인하고, 다르거나 중간에 오류가 나면 CPU 방식으로 처음부터 다시 만든다. */
+  const GLV = "#version 300 es\nvoid main() { vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2. - 1., 0., 1.); }";
+  const GLF = `#version 300 es
+precision highp float; precision highp int;
+uniform highp sampler2D u_s; uniform int u_m; out vec4 o;
+void main() {
+  ivec2 d = textureSize(u_s, 0); ivec2 p = ivec2(int(gl_FragCoord.x), d.y - 1 - int(gl_FragCoord.y));
+  vec4 c = texelFetch(u_s, p, 0);
+  if (u_m == 1) { o = vec4(vec3(c.a), 1.); return; }
+  if (c.a > 0.) { o = vec4(min(c.rgb / c.a, vec3(1.)), 1.); return; }
+  float best = 1e9; vec3 col = vec3(0.);
+  for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) {
+    ivec2 q = p + ivec2(dx, dy);
+    if (q.x < 0 || q.y < 0 || q.x >= d.x || q.y >= d.y) continue;
+    vec4 w = texelFetch(u_s, q, 0);
+    if (w.a > 0.) { float e = float(dx * dx + dy * dy); if (e < best) { best = e; col = min(w.rgb / w.a, vec3(1.)); } }
+  }
+  o = vec4(col, 1.);
+}`;
+  const VG = {
+    last: { hw: false, comp: null },
+    CODECS: ["avc1.640033", "avc1.640034", "avc1.4D4033", "avc1.420033", "avc1.640032"],   // 2560×1190은 H.264 레벨 5.1 이상이 필요하다
+    dev() { try { return typeof prefs !== "undefined" && prefs.get("vdev", "auto") === "cpu" ? "cpu" : "auto"; } catch (e) { return "auto"; } },
+    tag() { return `인코더 ${this.last.hw ? "GPU" : "CPU"} · 합성 ${this.last.comp || "CPU"}`; },
+    took(t0) { const s = Math.round((performance.now() - t0) / 1000); return s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`; },
+    /** 인코더 설정 고르기: 하드웨어 → 브라우저 자동 순서로 (CPU만이면 소프트웨어 → 자동) 기기가 받아 주는 첫 설정 */
+    async enc(codecs, base, dev) {
+      for (const a of dev === "cpu" ? ["prefer-software", "no-preference"] : ["prefer-hardware", "no-preference"]) for (const codec of codecs) {
+        const c = Object.assign({ codec, hardwareAcceleration: a }, base);
+        try { if ((await VideoEncoder.isConfigSupported(c)).supported) return { cfg: c, hw: a === "prefer-hardware" }; } catch (e) { /* 다음 */ }
+      }
+      return null;
+    },
+    /** CPU 방식: 캔버스 픽셀(d = getImageData().data) → 색 · 마스크 버퍼
+     *  색: 투명도를 뺀 원래 색, 완전히 투명한 곳은 둘레 2px까지 옆 색을 번져 채워 색 압축(4:2:0)이 가장자리에 검은 테를 만들지 않게 / 마스크: 흰색 = 보임, 검정 = 투명 */
+    cpuSplit(d, OW, OH, colBuf, matBuf, has) {
+      const PX = OW * OH;
+      for (let i = 0, j = 0; i < PX; i++, j += 4) {
+        const a = d[j + 3]; matBuf[j] = matBuf[j + 1] = matBuf[j + 2] = a; matBuf[j + 3] = 255;
+        if (a) { colBuf[j] = d[j]; colBuf[j + 1] = d[j + 1]; colBuf[j + 2] = d[j + 2]; has[i] = 2; } else { colBuf[j] = colBuf[j + 1] = colBuf[j + 2] = 0; has[i] = 0; }
+        colBuf[j + 3] = 255;
+      }
+      const copy = (to, from) => { const a = to * 4, b = from * 4; colBuf[a] = colBuf[b]; colBuf[a + 1] = colBuf[b + 1]; colBuf[a + 2] = colBuf[b + 2]; has[to] = 1; };
+      for (let y = 0; y < OH; y++) {                       // 가로로 2px
+        const r = y * OW;
+        for (let x = 1; x < OW; x++) if (!has[r + x] && has[r + x - 1] === 2) { copy(r + x, r + x - 1); if (x + 1 < OW && !has[r + x + 1]) { copy(r + x + 1, r + x); x++; } }
+        for (let x = OW - 2; x >= 0; x--) if (!has[r + x] && has[r + x + 1] === 2) { copy(r + x, r + x + 1); if (x > 0 && !has[r + x - 1]) { copy(r + x - 1, r + x); x--; } }
+      }
+      for (let i = 0; i < PX; i++) if (has[i]) has[i] = 2;
+      for (let x = 0; x < OW; x++) {                       // 세로로 2px
+        for (let y = 1; y < OH; y++) { const i = y * OW + x; if (!has[i] && has[i - OW] === 2) { copy(i, i - OW); if (y + 1 < OH && !has[i + OW]) { copy(i + OW, i); y++; } } }
+        for (let y = OH - 2; y >= 0; y--) { const i = y * OW + x; if (!has[i] && has[i + OW] === 2) { copy(i, i + OW); if (y > 0 && !has[i - OW]) { copy(i - OW, i); y--; } } }
+      }
+    },
+    /** GPU 나누기 도구 만들기 (WebGL2). 쓸 수 없거나 시험에 떨어지면 null → CPU 방식. 돌려주는 값: { kind, frames(캔버스, {timestamp,duration,alpha}) → [색 프레임, 마스크 프레임], close() } */
+    async split(W, H) {
+      let s = null;
+      try { s = this.webgl(W, H); if (s && await this.check(s, W, H)) return s; } catch (e) { console.warn("GPU 합성 준비 실패:", e); }
+      if (s) s.close();
+      return null;
+    },
+    webgl(W, H) {
+      const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+      const gl = cv.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false, powerPreference: "high-performance", failIfMajorPerformanceCaveat: !window.__vgForce });   // 소프트웨어 GL이면 null → CPU 방식
+      if (!gl) return null;
+      const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+      const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, GLV)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, GLF)); gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+      gl.useProgram(pr); gl.viewport(0, 0, W, H);
+      const tx = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tx);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      const um = gl.getUniformLocation(pr, "u_m");
+      return { kind: "WebGL2",
+        frames(src, init) {
+          if (gl.isContextLost()) throw new Error("GPU 장치 연결이 끊겼어요");
+          gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
+          return [0, 1].map(m => { gl.uniform1i(um, m); gl.drawArrays(gl.TRIANGLES, 0, 3); return new VideoFrame(cv, init); });   // 그린 바로 다음에 프레임으로 떠 둔다
+        },
+        close() { try { const e = gl.getExtension("WEBGL_lose_context"); e && e.loseContext(); } catch (e) { /* 무시 */ } } };
+    },
+    /** 시험: 불투명·반투명·투명이 섞인 무늬 한 장을 GPU와 CPU로 나눠 비교. 위아래·색 순서·투명도 곱하기가 틀리면 떨어진다 */
+    async check(gs, W, H) {
+      const tc = document.createElement("canvas"); tc.width = W; tc.height = H; const g = tc.getContext("2d");
+      const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, "#ff3b30"); gr.addColorStop(.5, "#34c759"); gr.addColorStop(1, "#0a84ff");
+      g.fillStyle = gr; g.fillRect(W * .1, H * .15, W * .5, H * .4);
+      g.fillStyle = "rgba(255,200,0,.5)"; g.fillRect(W * .45, H * .35, W * .4, H * .5);
+      g.fillStyle = "rgba(10,132,255,.2)"; g.beginPath(); g.arc(W * .75, H * .3, H * .2, 0, 7); g.fill();
+      g.fillStyle = "#fff"; g.fillRect(W * .02, H * .9, W * .3, 6);
+      const PX = W * H, d = g.getImageData(0, 0, W, H).data, col = new Uint8ClampedArray(PX * 4), mat = new Uint8ClampedArray(PX * 4);
+      this.cpuSplit(d, W, H, col, mat, new Uint8Array(PX));
+      const [f1, f2] = gs.frames(tc, { timestamp: 0, duration: 1, alpha: "discard" });
+      const rd = async f => {
+        try {
+          try { const b = new Uint8Array(f.allocationSize({ format: "RGBA" })); await f.copyTo(b, { format: "RGBA" }); return b; }
+          catch (e) { const b = new Uint8Array(f.allocationSize()); await f.copyTo(b); if (/^B/.test(f.format || "")) for (let i = 0; i < b.length; i += 4) { const t = b[i]; b[i] = b[i + 2]; b[i + 2] = t; } return b; }
+        } finally { f.close(); }
+      };
+      const A = await rd(f1), B = await rd(f2); let bad = 0;
+      if (A.length !== col.length || B.length !== mat.length) return false;
+      for (let i = 0, j = 0; i < PX; i++, j += 4) {
+        const a = mat[j];
+        if (Math.abs(B[j] - a) > 2 || Math.abs(B[j + 1] - a) > 2 || Math.abs(B[j + 2] - a) > 2) { bad++; continue; }
+        if (a >= 24) { if (Math.abs(A[j] - col[j]) > 6 || Math.abs(A[j + 1] - col[j + 1]) > 6 || Math.abs(A[j + 2] - col[j + 2]) > 6) bad++; }
+        else if (a === 0 && (col[j] | col[j + 1] | col[j + 2]) !== 0 !== ((A[j] | A[j + 1] | A[j + 2]) > 3)) bad++;   // 번짐이 생기는 자리가 같은지
+      }
+      if (bad / PX > .0005) { console.warn(`GPU 합성 시험 불일치(${gs.kind}): ${bad}/${PX}`); return false; }
+      return true;
+    },
+    /** 설정 화면 안내용: 이 기기에서 쓸 수 있는 것. { enc: 하드웨어 인코더 있음, gl: 그래픽 API 이름(예: "Vulkan") 또는 "WebGL2" 또는 null } */
+    async probe() {
+      const o = { enc: false, gl: null };
+      try { if (typeof VideoEncoder !== "undefined") { const p = await this.enc(this.CODECS, { width: OW, height: OH, bitrate: 22e6, framerate: FPS, avc: { format: "avc" }, latencyMode: "quality" }, "auto"); o.enc = !!(p && p.hw); } } catch (e) { /* 무시 */ }
+      try {
+        const c = document.createElement("canvas"), gl = c.getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+        if (gl) { const x = gl.getExtension("WEBGL_debug_renderer_info"), r = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : "", m = /ANGLE \([^,]*, (Vulkan|Direct3D\d*|Metal|OpenGL ES|OpenGL)/i.exec(r);
+          o.gl = m ? m[1].replace(/^Direct3D/i, "D3D") : "WebGL2"; const e = gl.getExtension("WEBGL_lose_context"); e && e.loseContext(); }
+      } catch (e) { /* 무시 */ }
+      return o;
+    },
+  };
+
   /** 기록 하나 → 영상 */
   /** 영상 = 색 영상 + 흑백 마스크 영상 두 개 (2026-11-25 사용자 확정: 프리미어 '트랙 매트 키' · '매트 루마') */
   async function make(rec, onProgress, isCancelled, stillAt) {
+    const dev = VG.dev();
+    try { return await makeOnce(rec, onProgress, isCancelled, stillAt, dev); }
+    catch (e) {   // GPU(인코더·합성)에서 난 오류면 CPU 방식으로 처음부터 다시 (2026-12-08)
+      if (!(e && e.vgFail) || dev === "cpu" || stillAt != null || (isCancelled && isCancelled())) throw e;
+      console.warn("GPU로 영상 만들기 실패 → CPU로 다시 만듦:", e);
+      onProgress && onProgress(0, "GPU 오류, CPU로 다시 만들어요");
+      return await makeOnce(rec, onProgress, isCancelled, stillAt, "cpu");
+    }
+  }
+  async function makeOnce(rec, onProgress, isCancelled, stillAt, dev) {
     if (stillAt == null && typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") throw new Error("이 브라우저는 영상 만들기를 지원하지 않아요. 크롬 최신 버전에서 해 주세요.");
-    // 2560×1190은 H.264 레벨 5.1 이상이 필요하다
-    const cfgs = ["avc1.640033", "avc1.640034", "avc1.4D4033", "avc1.420033", "avc1.640032"].map(codec => ({ codec, width: OW, height: OH, bitrate: 22e6, framerate: FPS, avc: { format: "avc" }, latencyMode: "quality" }));
-    let cfg = null; if (stillAt == null) for (const c of cfgs) { try { if ((await VideoEncoder.isConfigSupported(c)).supported) { cfg = c; break; } } catch (e) { /* 다음 */ } }
-    if (!cfg && stillAt == null) throw new Error("이 기기에서는 2560×1190 영상을 만들 수 없어요.");
+    const picked = stillAt == null ? await VG.enc(VG.CODECS, { width: OW, height: OH, bitrate: 22e6, framerate: FPS, avc: { format: "avc" }, latencyMode: "quality" }, dev) : null;
+    if (!picked && stillAt == null) throw new Error("이 기기에서는 2560×1190 영상을 만들 수 없어요.");
+    const cfg = picked && picked.cfg, bad = e => { if (e && dev !== "cpu") e.vgFail = true; return e; };   // bad: GPU 방식에서 난 오류 표시
 
     const A = analysisOf(rec), m = A.m, ev = m.eval, S = A.series, dark = false;   // 앱이 다크 모드여도 게이지 장면은 항상 라이트 디자인(확정 시안) (2026-11-25)
     const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -616,7 +754,9 @@ const videoMaker = (() => {
     };
 
     // 모션 블러 (2026-11-25 사용자 요청): 움직이는 구간은 프레임 반 동안(셔터 180°) 4번 그려 평균, 멈춘 구간은 한 번
-    const fcv = document.createElement("canvas"); fcv.width = OW; fcv.height = OH; const fg = fcv.getContext("2d", { willReadFrequently: true });
+    const gs = stillAt == null && dev !== "cpu" ? await VG.split(OW, OH) : null;   // GPU 합성 (안 되면 null → CPU 방식)
+    if (stillAt == null) VG.last = { hw: !!(picked && picked.hw), comp: gs ? gs.kind : null };
+    const fcv = document.createElement("canvas"); fcv.width = OW; fcv.height = OH; const fg = fcv.getContext("2d", { willReadFrequently: !gs });   // GPU 합성이면 화면 캔버스를 GPU에 둔다 (CPU로 읽을 때만 willReadFrequently)
     const MOVING = [[.1, 2.4], [T.gOut - .05, T.aiIn + 1.1], [T.zoom - .05, Math.max(T.zoomEnd + .9, T.chartsIn + (charts4.length - 1) * T.chartGap + 1.3)]];
     const renderFrame = t => {
       tNum = t;
@@ -631,30 +771,8 @@ const videoMaker = (() => {
       try { if (P.tg) await TG.settle(() => renderFrame(stillAt)); else renderFrame(stillAt); return await new Promise(ok => fcv.toBlob(ok, "image/png")); }
       finally { charts4.forEach(q => q.ch.destroy()); host.remove(); }
     }
-    // 한 프레임을 색 영상 · 마스크 영상으로 나눈다
-    //  색: 투명도를 뺀 원래 색(반투명한 곳도 제 색 그대로). 완전히 투명한 곳은 둘레 2px까지 옆 색을 번져 채워
-    //      색 압축(4:2:0)이 가장자리에 검은 테를 만들지 않게 하고, 나머지는 검정
-    //  마스크: 흰색 = 보임, 검정 = 투명, 그 사이 회색 = 반투명 (프리미어 '트랙 매트 키'의 '매트 루마')
-    const PX = OW * OH, colBuf = new Uint8ClampedArray(PX * 4), matBuf = new Uint8ClampedArray(PX * 4), has = new Uint8Array(PX);
-    const split = () => {
-      const d = fg.getImageData(0, 0, OW, OH).data;
-      for (let i = 0, j = 0; i < PX; i++, j += 4) {
-        const a = d[j + 3]; matBuf[j] = matBuf[j + 1] = matBuf[j + 2] = a; matBuf[j + 3] = 255;
-        if (a) { colBuf[j] = d[j]; colBuf[j + 1] = d[j + 1]; colBuf[j + 2] = d[j + 2]; has[i] = 2; } else { colBuf[j] = colBuf[j + 1] = colBuf[j + 2] = 0; has[i] = 0; }
-        colBuf[j + 3] = 255;
-      }
-      const copy = (to, from) => { const a = to * 4, b = from * 4; colBuf[a] = colBuf[b]; colBuf[a + 1] = colBuf[b + 1]; colBuf[a + 2] = colBuf[b + 2]; has[to] = 1; };
-      for (let y = 0; y < OH; y++) {                       // 가로로 2px
-        const r = y * OW;
-        for (let x = 1; x < OW; x++) if (!has[r + x] && has[r + x - 1] === 2) { copy(r + x, r + x - 1); if (x + 1 < OW && !has[r + x + 1]) { copy(r + x + 1, r + x); x++; } }
-        for (let x = OW - 2; x >= 0; x--) if (!has[r + x] && has[r + x + 1] === 2) { copy(r + x, r + x + 1); if (x > 0 && !has[r + x - 1]) { copy(r + x - 1, r + x); x--; } }
-      }
-      for (let i = 0; i < PX; i++) if (has[i]) has[i] = 2;
-      for (let x = 0; x < OW; x++) {                       // 세로로 2px
-        for (let y = 1; y < OH; y++) { const i = y * OW + x; if (!has[i] && has[i - OW] === 2) { copy(i, i - OW); if (y + 1 < OH && !has[i + OW]) { copy(i + OW, i); y++; } } }
-        for (let y = OH - 2; y >= 0; y--) { const i = y * OW + x; if (!has[i] && has[i + OW] === 2) { copy(i, i + OW); if (y > 0 && !has[i - OW]) { copy(i - OW, i); y--; } } }
-      }
-    };
+    // 한 프레임을 색 영상 · 마스크 영상으로 나눈다 (GPU: VG.split 셰이더 / CPU: VG.cpuSplit, 설명은 VG에)
+    const PX = OW * OH, colBuf = gs ? null : new Uint8ClampedArray(PX * 4), matBuf = gs ? null : new Uint8ClampedArray(PX * 4), has = gs ? null : new Uint8Array(PX);
     const mkEnc = () => {
       const o = { samples: [], avcC: null, err: null };
       o.enc = new VideoEncoder({
@@ -672,19 +790,25 @@ const videoMaker = (() => {
         if (isCancelled && isCancelled()) throw new Error("취소");
         if (P.tg) await TG.settle(() => renderFrame(i / FPS)); else renderFrame(i / FPS);   // 테마 게이지 그림이 모자라면 만들고 다시 그린다
         const ts = { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) }, key = { keyFrame: i % (FPS * 2) === 0 };
-        split();
-        const f1 = new VideoFrame(colBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts)); E1.enc.encode(f1, key); f1.close();
-        const f2 = new VideoFrame(matBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts)); E2.enc.encode(f2, key); f2.close();
+        let f1, f2;
+        if (gs) [f1, f2] = gs.frames(fcv, Object.assign({ alpha: "discard" }, ts));
+        else {
+          VG.cpuSplit(fg.getImageData(0, 0, OW, OH).data, OW, OH, colBuf, matBuf, has);
+          f1 = new VideoFrame(colBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts)); f2 = new VideoFrame(matBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts));
+        }
+        E1.enc.encode(f1, key); f1.close(); E2.enc.encode(f2, key); f2.close();
         while (E1.enc.encodeQueueSize > 4 || E2.enc.encodeQueueSize > 4) await new Promise(r => setTimeout(r, 4));
         if (i % 6 === 0) { onProgress && onProgress(i / N); await new Promise(r => setTimeout(r, 0)); }   // 테마 게이지 준비가 앞 15%
       }
       await E1.enc.flush(); await E2.enc.flush();
+    } catch (e) { if (!(e && e.message === "취소")) bad(e); throw e;
     } finally {
       for (const o of [E1, E2]) { try { o.enc.close(); } catch (e) { /* 무시 */ } }
+      gs && gs.close();
       charts4.forEach(q => q.ch.destroy()); host.remove();
     }
-    if (E1.err || E2.err) throw E1.err || E2.err;
-    if (!E1.avcC || !E2.avcC) throw new Error("영상 정보를 만들지 못했어요.");
+    if (E1.err || E2.err) throw bad(E1.err || E2.err);
+    if (!E1.avcC || !E2.avcC) throw bad(new Error("영상 정보를 만들지 못했어요."));
     onProgress && onProgress(1, "영상 합치는 중");
     await new Promise(r => setTimeout(r, 40));   // 안내 글이 먼저 그려지게
     return { color: mux(E1.samples, E1.avcC, OW, OH, FPS), matte: mux(E2.samples, E2.avcC, OW, OH, FPS) };
@@ -697,17 +821,18 @@ const videoMaker = (() => {
     dialog(`<h3>영상 만드는 중</h3><p id="vidP">0%</p><div class="vid-bar"><i id="vidB"></i></div>
       <div class="acts"><button id="dC">취소</button></div>`, (b, c) => { close = c; b.querySelector("#dC").onclick = () => { cancelled = true; }; });
     $("#dlgBack").onclick = null;
+    const t0 = performance.now();
     try {
-      const out = await make(rec, (p, lab) => { const t = Math.round(p * 100); const a = $("#vidP"), bb = $("#vidB"); if (a) a.textContent = lab ? `${t}% · ${lab}` : `${t}% · 2560×1190 60프레임 · 색 + 마스크`; if (bb) bb.style.width = t + "%"; }, () => cancelled);
+      const out = await make(rec, (p, lab) => { const t = Math.round(p * 100); const a = $("#vidP"), bb = $("#vidB"); if (a) a.textContent = lab ? `${t}% · ${lab}` : `${t}% · 2560×1190 60프레임 · 색 + 마스크 · ${VG.tag()}`; if (bb) bb.style.width = t + "%"; }, () => cancelled);
       const base = ((rec.name || "").trim() || "elMotion").replace(/[\\/:*?"<>|]/g, "_") + "_elMotion";
-      const mb = bl => (bl.size / 1048576).toFixed(1);
+      const mb = bl => (bl.size / 1048576).toFixed(1), took = VG.took(t0);   // took: 만드는 데 걸린 시간 (GPU·CPU 비교용)
       let ok = false;
       try {
         ok = await saveBlobs([{ blob: out.color, name: base + "_색.mp4" }, { blob: out.matte, name: base + "_마스크.mp4" }], "영상 저장·공유", m => { const a = $("#vidP"); if (a) a.textContent = m; });
       } catch (e) { close && close(); close = null; saveFailDlg(e); return; }
       close && close(); close = null;
-      if (ok === "dev") toast(`다운로드/elMotion 폴더에 영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB`, 6500);
-      else if (ok) toast(`영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB`, 5200);
+      if (ok === "dev") toast(`다운로드/elMotion 폴더에 영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB · ${took}`, 6500);
+      else if (ok) toast(`영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB · ${took}`, 5200);
     } catch (e) {
       close && close();
       toast(cancelled ? "영상 만들기를 취소했어요." : (e && e.message) || "영상을 만들지 못했어요.", 4500);
@@ -716,5 +841,5 @@ const videoMaker = (() => {
       setTimeout(() => { window.__vidBusy = false; }, 10000);   // 저장이 끝날 틈을 두고 나서야 새 버전으로 바꿀 수 있게
     }
   }
-  return { make, run, mux, kit: { F, rr, panel, sphere, triGauge, loadImg, ease, out, seg, lerp, TG } };   // kit: 시뮬레이션(sim.js)이 같은 그리기 도구를 쓴다
+  return { make, run, mux, kit: { F, rr, panel, sphere, triGauge, loadImg, ease, out, seg, lerp, TG, VG } };   // kit: 시뮬레이션(sim.js)이 같은 그리기 도구를 쓴다
 })();

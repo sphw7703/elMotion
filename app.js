@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.8";
+const APP_VERSION = "0.18.9";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -1856,12 +1856,28 @@ const settings = {
         prefs.set("perf", b.dataset.perf); lowSpec.apply(); show();
       });
     }
+    // 영상 만들기 장치 (2026-12-08): GPU 인코더 · GPU 합성을 먼저 쓰고 안 되면 CPU. 문제가 있을 때만 CPU만으로
+    const vs = $("#vdevSeg");
+    if (vs) {
+      const show = () => vs.querySelectorAll("button").forEach(b => { const on = b.dataset.vdev === prefs.get("vdev", "auto"); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+      show();
+      vs.querySelectorAll("button").forEach(b => b.onclick = () => { prefs.set("vdev", b.dataset.vdev); show(); this.vdevNote(); });
+    }
     this.renderMode();
     // 데모 측정: 홈으로 가서 데모 신호로 측정 (일반 / 경사형)
     document.querySelectorAll("#demoBtns button").forEach(b => b.onclick = () => {
       if (ctl.state === "measure") { toast("측정 중에는 데모를 시작할 수 없어요."); return; }
       nav.go(1); setTimeout(() => ctl.startDemo(b.dataset.demo === "incl"), 350);
     });
+  },
+  /** '영상 만들기' 안내 글: 이 기기에서 쓸 수 있는 GPU (한 번만 확인) */
+  async vdevNote() {
+    const n = $("#vdevNote"); if (!n) return;
+    if (prefs.get("vdev", "auto") === "cpu") { n.textContent = "CPU로만 만들어요. 느리지만 영상이 깨질 때 써 보세요."; return; }
+    if (typeof videoMaker === "undefined") return;
+    if (!this._vp) { n.textContent = "이 기기 확인 중…"; try { this._vp = await videoMaker.kit.VG.probe(); } catch (e) { this._vp = { enc: false, gl: null }; } }
+    if (prefs.get("vdev", "auto") === "cpu") return;
+    const p = this._vp; n.textContent = `인코더 ${p.enc ? "GPU" : "CPU"} · 합성 ${p.gl ? "GPU(" + p.gl + ")" : "CPU"}`;
   },
   renderMode() {
     const mode = ctl.mode, seg = $("#modeSeg"), btns = [...seg.querySelectorAll("button")];
@@ -2226,7 +2242,7 @@ const nav = {
     if (changed) {
       stagger($(["#pRecords", "#pHome", "#pSettings"][i]));
       if (i === 0) records.render();
-      if (i === 2) settings.renderMode();
+      if (i === 2) { settings.renderMode(); settings.vdevNote(); }
       if (i === 1) ctl.needDisturb = false;
     }
     ctl.dirty = true; home.updateSingle();

@@ -551,8 +551,8 @@ body { background: var(--page-bg); background-attachment: fixed; }
 @media (prefers-reduced-motion: reduce) { .ai-box .ai-chip::before, .ai-box.glass::before, .ai-glow i { animation: none; } }
 /* 성능 모드 5단계 (2026-12-01): 최소=평면 디자인+작은 애니메이션 · 낮음=애니메이션 전부 끔 · 보통=작은 것만 · 높음=+중간(카드 등장·숫자) · 극한=전부
    영향 큰 애니메이션(물결·AI 테두리·칩 소용돌이)은 극한에서만, 영향 중간(카드 등장)은 높음부터 */
-#perfSeg button { padding: 0 9px; font-size: 13px; }
-#perfSeg button.on { background: var(--navy-grad); box-shadow: 0 6px 14px -6px rgba(27,42,99,.6); }
+#perfSeg button, #vdevSeg button { padding: 0 9px; font-size: 13px; }
+#perfSeg button.on, #vdevSeg button.on { background: var(--navy-grad); box-shadow: 0 6px 14px -6px rgba(27,42,99,.6); }
 :root.lowspec-none *, :root.lowspec-none *::before, :root.lowspec-none *::after { animation: none !important; transition: none !important; }
 :root.lowspec-none .pop { opacity: 1; transform: none; }
 :root.lowspec .fade-in, :root.lowspec #homeBody { animation: none; transition: none; }
@@ -820,7 +820,7 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.flat .pill-btn, :root.flat .ai-chip, :root.flat[data-ui] .ai-box .ai-chip { background: var(--accent) !important; color: var(--on-accent) !important; box-shadow: var(--fl-sh) !important; text-shadow: none !important; }
 :root.flat .ai-box.glass { background: var(--fl-card); }
 :root.flat .ai-box.glass::before, :root.flat .ai-glow, :root.flat .ai-box .ai-chip::before, :root.flat .ai-box .ai-chip::after { display: none !important; }
-:root.flat .seg button.on, :root.flat #perfSeg button.on { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+:root.flat .seg button.on, :root.flat #perfSeg button.on, :root.flat #vdevSeg button.on { background: var(--accent); color: var(--on-accent); box-shadow: none; }
 /* 구슬: 단색 원 + 단색 물 */
 :root.flat .sphere .glass-base { inset: 3.8% 2.25% 4.2%; border-radius: 50%; background: var(--fl-gauge); box-shadow: 0 calc(var(--d) * .04) calc(var(--d) * .07) calc(var(--d) * -.025) var(--fl-gsh); }
 :root.flat .sphere .glass-top, :root.flat .sphere .sv-e, :root.flat .sphere .wl, :root.flat .tri .wl, :root.flat .tri .tg-top, :root.flat .tri .tg-l, :root.flat .tri .tg-d { display: none; }
@@ -921,6 +921,12 @@ body.selecting #recList { padding-bottom: 150px; }
           <div class="set-row">
             <div class="t"><h3 style="margin:0">성능 모드</h3></div>
             <div class="seg" id="perfSeg"><button data-perf="1">최소</button><button data-perf="2">낮음</button><button data-perf="3">보통</button><button data-perf="4">높음</button><button data-perf="5">극한</button></div>
+          </div>
+        </div>
+        <div class="set-card glass">
+          <div class="set-row">
+            <div class="t"><h3 style="margin:0">영상 만들기</h3><p id="vdevNote"></p></div>
+            <div class="seg" id="vdevSeg"><button data-vdev="auto">GPU 우선</button><button data-vdev="cpu">CPU만</button></div>
           </div>
         </div>
         <div class="set-card glass" id="syncCard">
