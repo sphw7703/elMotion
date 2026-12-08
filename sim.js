@@ -137,13 +137,12 @@ const simMaker = (() => {
       triGlass: await loadImg("assets/glass-tri.webp"), triSil: await loadImg("assets/glass-tri-sil.webp") };
     if (gt.on) {   // 설정에서 고른 게이지 테마로 (2026-12-07)
       const M = GT.META[gt.id]; P.tg = gt.id; P.dark = M.dark; P.ink = M.dark ? "#FFFFFF" : M.ink; P.ink2 = M.dark ? "rgba(255,255,255,.72)" : "rgba(38,42,53,.72)"; P.ink3 = M.dark ? "rgba(255,255,255,.5)" : "rgba(38,42,53,.5)";
-      TG.simPrep = p => onProgress && onProgress(p * 0.15);
     }
     const Pg = Object.assign({}, P, { glassCard: true });
     const R = replay(rec), fr = plan(R), N = fr.length, tot = R.n / FS;
-    if (gt.on) { await TG.prep(gt.id, TG.simPrep, { px: 320, sh: R.th.some(v => !Number.isNaN(v)) ? "ct" : "c" }); TG.simPrep = null; }   // 경사형이 감지되는 기록만 삼각형도 준비
+    if (gt.on) await TG.prep(gt.id, null, { px: 448 });   // 시안 SVG를 448px 비트맵으로 (게이지는 영상에서 약 313px)
     const cv = document.createElement("canvas"); cv.width = OW; cv.height = OH; const g = cv.getContext("2d", { willReadFrequently: true });
-    if (stillAt != null) { draw(g, P, Pg, R, fr[clamp(Math.round(stillAt * FPS), 0, N - 1)], tot); return await new Promise(ok => cv.toBlob(ok, "image/png")); }
+    if (stillAt != null) { const o = fr[clamp(Math.round(stillAt * FPS), 0, N - 1)]; if (P.tg) await TG.settle(() => draw(g, P, Pg, R, o, tot)); else draw(g, P, Pg, R, o, tot); return await new Promise(ok => cv.toBlob(ok, "image/png")); }
     // 한 프레임을 색 영상 · 마스크 영상으로 나눈다 (영상 만들기와 같은 방식)
     //  색: 투명도를 뺀 원래 색, 완전히 투명한 곳은 둘레 2px까지 옆 색을 번져 채워 압축이 가장자리에 검은 테를 만들지 않게 / 마스크: 흰색 = 보임, 검정 = 투명
     const PX = OW * OH, colBuf = new Uint8ClampedArray(PX * 4), matBuf = new Uint8ClampedArray(PX * 4), has = new Uint8Array(PX);
@@ -180,12 +179,13 @@ const simMaker = (() => {
       for (let i = 0; i < N; i++) {
         if (E1.err || E2.err) throw E1.err || E2.err;
         if (isCancelled && isCancelled()) throw new Error("취소");
-        draw(g, P, Pg, R, fr[i], tot); split();
+        if (P.tg) await TG.settle(() => draw(g, P, Pg, R, fr[i], tot)); else draw(g, P, Pg, R, fr[i], tot);   // 테마 게이지 그림이 모자라면 만들고 다시 그린다
+        split();
         const ts = { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) }, key = { keyFrame: i % (FPS * 2) === 0 };
         const f1 = new VideoFrame(colBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts)); E1.enc.encode(f1, key); f1.close();
         const f2 = new VideoFrame(matBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts)); E2.enc.encode(f2, key); f2.close();
         while (E1.enc.encodeQueueSize > 4 || E2.enc.encodeQueueSize > 4) await new Promise(r => setTimeout(r, 4));
-        if (i % 6 === 0) { onProgress && onProgress((gt.on ? .15 : 0) + (gt.on ? .85 : 1) * i / N); await new Promise(r => setTimeout(r, 0)); }
+        if (i % 6 === 0) { onProgress && onProgress(i / N); await new Promise(r => setTimeout(r, 0)); }
       }
       await E1.enc.flush(); await E2.enc.flush();
     } finally { for (const o of [E1, E2]) { try { o.enc.close(); } catch (e) { /* 무시 */ } } }

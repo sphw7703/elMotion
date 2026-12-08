@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.7";
+const APP_VERSION = "0.18.8";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -421,6 +421,7 @@ const GTS = {
 };
 /** 움직이지 않는 테마 게이지 하나를 칸(el)에 그린다: 기록 목록의 작은 게이지·설정 미리보기 */
 function gtStill(el, id, sh, k, css, i, n, main, unit) {
+  if (lowSpec.full()) { el.innerHTML = GT.svg(id, sh, k, { v: n ? i / n : 0, main: gtText(main), unit }); return; }   // 극한: 예전처럼 SVG를 그대로 그린다
   const px = GTS.px(css), cv = document.createElement("canvas"), ov = GTS.svg(sh); cv.width = cv.height = px; el.append(cv, ov);
   ov.innerHTML = GTS.text(id, sh, k, gtText(main), unit);
   const paint = () => { const c = GTS.want(id, sh, k, px, i, n, paint); if (c) { cv.getContext("2d").drawImage(c, 0, 0); } };
@@ -432,7 +433,9 @@ class ThemeGauge {
   constructor(shape, kind, size, unit) {
     this.id = gt.id; this.shape = shape; this.kind = kind; this.unit = unit || GT_UNIT[kind]; this.N = GTS.lv(this.id); this.px = GTS.px(size);
     this.el = document.createElement("div"); this.el.className = `${shape === "c" ? "sphere" : "tri"} tg k-${kind}`; this.el.style.cssText = `--d:${size}px`;
-    this.cv = document.createElement("canvas"); this.cv.width = this.cv.height = this.px; this.cx = this.cv.getContext("2d");
+    this.live = lowSpec.full();   // 극한: 비트맵 단계 그림 대신 예전처럼 값마다 시안 SVG를 그대로 그린다 (2026-12-08)
+    if (this.live) { this.cv = GTS.svg(shape); this.cx = null; this.lt = 0; this.dv = null; }
+    else { this.cv = document.createElement("canvas"); this.cv.width = this.cv.height = this.px; this.cx = this.cv.getContext("2d"); }
     this.ov = GTS.svg(shape); this.el.append(this.cv, this.ov);
     this.tgt = 0; this.cur = 0; this.raf = 0; this.last = 0; this.shown = null; this.cb = () => this.paint();
     this.main = kind === "acc" ? "0.00" : "0.0"; this.tgfx = true;
@@ -449,7 +452,8 @@ class ThemeGauge {
     this.raf = 0; const dt = Math.min(80, t - this.last); this.last = t;
     this.cur += (this.tgt - this.cur) * (1 - Math.exp(-dt / 200));
     if (Math.abs(this.tgt - this.cur) < .002) this.cur = this.tgt;
-    this.paint(); if (this.cur !== this.tgt) this.raf = requestAnimationFrame(t2 => this.step(t2));
+    if (!this.live || t - this.lt >= 30 || this.cur === this.tgt) { this.lt = t; this.paint(); }   // 극한: SVG를 그리는 데 시간이 걸리니 30ms에 한 번까지
+    if (this.cur !== this.tgt) this.raf = requestAnimationFrame(t2 => this.step(t2));
   }
   /** 단계 i의 비트맵. 아직 못 그렸으면 가장 가까운 그려진 단계로 대신한다 */
   pick(i) {
@@ -459,18 +463,27 @@ class ThemeGauge {
     for (let d = 1; d <= far; d++) for (const j of [i - d, i + d]) { if (j < 0 || j > N) continue; const c2 = GTS.peek(GTS.key(id, sh, k, px, j, N)); if (c2) return c2; }
     return null;
   }
+  /** 극한: 지금 값의 시안 SVG 몸통을 그대로 그린다 (글자·숫자는 그 위 SVG가 따로) */
+  paintLive() {
+    const v = clamp(this.cur, 0, 1); if (v === this.dv) return; this.dv = v;
+    this.cv.innerHTML = GT.body(this.id, this.shape, this.kind, { v }, 100).replace(/^<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
+  }
   paint() {
+    if (this.live) return this.paintLive();
     const pos = this.cur * this.N, i0 = Math.floor(pos), f = pos - i0, g = this.cx, N = this.N, px = this.px;
     if (GTS.BAKED[this.id]) {   // 구워 둔 테마: 모음 사진에서 바로 그린다(단계 그림을 따로 만들지 않아 빈 칸·엉뚱한 단계가 보이지 않는다)
       const im = GTS.atlasNow(this.id, this.shape, this.kind, this.cb); if (!im) return;   // 사진이 오기 전에는 비워 둔 채 두고, 오면 다시 그린다
-      g.imageSmoothingQuality = "high"; g.clearRect(0, 0, px, px); GTS.cell(g, im, i0, N, px, 1);
-      if (f > .01 && i0 < N) GTS.cell(g, im, i0 + 1, N, px, f);
+      g.imageSmoothingQuality = "high"; g.clearRect(0, 0, px, px);
+      if (f > .01 && i0 < N) {   // 두 단계 섞기: (1-f)·A + f·B 를 더해서 만든다. 예전처럼 A 위에 B를 f만큼 덮으면 반투명한 빛무리가 겹쳐 단계 사이에서 밝았다가 다음 단계에서 어두워졌다 (2026-12-08)
+        GTS.cell(g, im, i0, N, px, 1 - f); g.globalCompositeOperation = "lighter"; GTS.cell(g, im, i0 + 1, N, px, f); g.globalCompositeOperation = "source-over";
+      } else GTS.cell(g, im, i0, N, px, 1);
       return;
     }
     const a = this.pick(i0), b = f > .03 && i0 < N ? this.pick(i0 + 1) : null;
     if (!a && !b) return;   // 그릴 그림이 아직 없으면 지우지 않고 이전 그림을 둔다 (깜빡임 방지)
-    g.clearRect(0, 0, px, px); if (a) g.drawImage(a, 0, 0);
-    if (b) { g.globalAlpha = f; g.drawImage(b, 0, 0); g.globalAlpha = 1; }
+    g.clearRect(0, 0, px, px);
+    if (a && b) { g.globalAlpha = 1 - f; g.drawImage(a, 0, 0); g.globalCompositeOperation = "lighter"; g.globalAlpha = f; g.drawImage(b, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; }
+    else if (a) g.drawImage(a, 0, 0); else { g.globalAlpha = f; g.drawImage(b, 0, 0); g.globalAlpha = 1; }
   }
   drawText() { this.ov.innerHTML = GTS.text(this.id, this.shape, this.kind, this.shown != null ? this.shown : this.main, this.unit); }
   /** 숫자 올라가기 연출 중 보여 줄 글자 (null이면 원래 값) */

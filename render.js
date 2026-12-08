@@ -87,29 +87,42 @@ const videoMaker = (() => {
     if (cur) lines.push(cur); return lines;
   }
 
-  /* ───── 게이지 테마 (2026-12-07): 설정에서 고른 테마로 영상도 그린다 ─────
-     게이지 몸통은 값 40단계를 미리 그림으로 만들어 두고(SVG → 이미지), 숫자·글자는 그때그때 SVG 조각을 캔버스에 옮겨 그린다. */
+  /* ───── 게이지 테마 (2026-12-07, 2026-12-08 화질·부드러움 개선): 설정에서 고른 테마로 영상도 그린다 ─────
+     게이지 몸통은 시안 SVG를 그대로 큰 비트맵으로 그려서 쓴다(구워 둔 작은 그림은 쓰지 않는다). 값을 VG(120)칸 격자로 나눠 필요한 칸만 그릴 때마다 만들고(LRU 보관),
+     프레임의 값은 이웃 두 칸을 (1-f)·A + f·B 로 섞어 그린다 → 값이 연속으로 움직여 뚝뚝 끊기지 않고, 섞을 때 밝기가 튀지 않는다. 오래 걸려도 품질을 우선한다.
+     숫자·글자는 그때그때 SVG 조각을 캔버스에 옮겨 그린다. */
   const TG = {
-    cache: new Map(), texts: new Map(),
+    cache: new Map(), bytes: 0, MAX: 240 * 1048576, need: new Map(), texts: new Map(), VG: 120, px: 768, tmp: null,
     kinds: [["c", "spd"], ["c", "acc"], ["c", "lat"], ["t", "spd"], ["t", "acc"], ["t", "lat"]],
-    /** 영상 만들기 전에 한 번: 테마 게이지 몸통을 비트맵(캔버스)으로 그려 둔다 (2026-12-07).
-        예전에는 SVG 그림 246장을 그대로 쥐고 프레임마다 다시 그려 느리고 메모리를 많이 썼다.
-        opt: { px: 한 장 크기, sh: "c"·"t"·"ct" (쓰는 모양만), top: { 종류: 그 종류에서 쓰는 가장 높은 단계 } } */
+    /** 영상 만들기 전에 한 번: 그림 크기만 정하고 보관소를 비운다 (그림은 프레임을 그리며 필요할 때 만든다) */
     async prep(id, onProgress, opt = {}) {
-      const px = opt.px || 512, LV = GTS.lv(id); let st = this.cache.get(id); if (!st || st.px !== px) { st = { px }; this.cache.set(id, st); }
-      const jobs = [];
-      for (const [sh, k] of this.kinds) {
-        if (opt.sh && !opt.sh.includes(sh)) continue;
-        const arr = st[sh + k] || (st[sh + k] = []), top = opt.top && opt.top[k] != null ? Math.min(LV, opt.top[k]) : LV;
-        for (let i = 0; i <= top; i++) if (!arr[i]) jobs.push([arr, i, sh, k]);
-      }
-      for (let n = 0; n < jobs.length; n += 3) {
-        await Promise.all(jobs.slice(n, n + 3).map(async ([arr, i, sh, k]) => { arr[i] = await GTS.make(id, sh, k, i, LV, px); }));
-        onProgress && onProgress(Math.min(1, (n + 3) / jobs.length));
-        await new Promise(r => setTimeout(r, 0));   // 화면(진행 막대)이 움직일 틈
-      }
+      const px = opt.px || 768; if (px !== this.px) { this.px = px; this.cache.clear(); this.bytes = 0; }
+      onProgress && onProgress(1);
     },
-    free() { this.cache.clear(); this.texts.clear(); },
+    free() { this.cache.clear(); this.texts.clear(); this.need.clear(); this.bytes = 0; this.tmp = null; },
+    key(id, sh, k, i) { return `${id}|${sh}|${k}|${this.px}|${i}`; },
+    /** i칸의 그림. 없으면 null을 주고 만들 것을 적어 둔다(settle이 만든 뒤 프레임을 다시 그린다) */
+    get(id, sh, k, i) {
+      const key = this.key(id, sh, k, i), c = this.cache.get(key);
+      if (c) { this.cache.delete(key); this.cache.set(key, c); return c; }
+      if (!this.need.has(key)) this.need.set(key, [key, id, sh, k, i]); return null;
+    },
+    /** 적어 둔 그림을 만든다 (세 장씩 동시에) */
+    async fill() {
+      const jobs = [...this.need.values()]; this.need.clear(); const px = this.px;
+      for (let n = 0; n < jobs.length; n += 3) {
+        await Promise.all(jobs.slice(n, n + 3).map(async ([key, id, sh, k, i]) => {
+          const c = await GTS.raster(GT.body(id, sh, k, { v: i / this.VG, lite: false }, px), px);
+          if (c) { this.cache.set(key, c); this.bytes += px * px * 4; }
+        }));
+        await new Promise(r => setTimeout(r, 0));
+      }
+      for (const [k, c] of this.cache) { if (this.bytes <= this.MAX) break; this.cache.delete(k); this.bytes -= c.width * c.height * 4; }
+    },
+    /** fn(한 프레임 그리기)을 필요한 그림이 다 갖춰질 때까지 되풀이한다 */
+    async settle(fn) {
+      for (let n = 0; n < 6; n++) { this.need.clear(); fn(); if (!this.need.size) return; await this.fill(); }
+    },
     /** SVG 조각(<text>·<rect>·<circle>·<polygon>)을 캔버스에 */
     frag(g, P, f, vb, x, y, d) {
       const sc = d / vb[2], X = v => x + (v - vb[0]) * sc, Y = v => y + (v - vb[1]) * sc;
@@ -128,10 +141,14 @@ const videoMaker = (() => {
       }
     },
     draw(g, P, sh, kind, x, y, d, level, main, unit) {
-      const id = P.tg, arr = this.cache.get(id) && this.cache.get(id)[sh + kind]; if (!arr) return;
-      const LV = GTS.lv(id), lv = Math.max(0, Math.min(1, level)), ix = Math.round(lv * LV); let im = arr[ix];
-      for (let q = 1; !im && q <= LV; q++) im = arr[ix - q] || arr[ix + q];   // 그려 두지 않은 단계는 가까운 단계로
-      if (im) g.drawImage(im, x, y, d, d);
+      const id = P.tg, VG = this.VG, pos = Math.max(0, Math.min(1, level)) * VG, i0 = Math.floor(pos), f = pos - i0;
+      const A = this.get(id, sh, kind, i0), B = f > .002 && i0 < VG ? this.get(id, sh, kind, i0 + 1) : null;
+      if (A && B) {   // 이웃 두 칸 섞기: (1-f)·A + f·B 를 따로 합쳐 두고 한 번에 얹는다 (아래 장면과 더해지지 않게)
+        const px = this.px, t = this.tmp && this.tmp.width === px ? this.tmp : (this.tmp = Object.assign(document.createElement("canvas"), { width: px, height: px })), q = t.getContext("2d");
+        q.globalCompositeOperation = "source-over"; q.clearRect(0, 0, px, px); q.globalAlpha = 1 - f; q.drawImage(A, 0, 0);
+        q.globalCompositeOperation = "lighter"; q.globalAlpha = f; q.drawImage(B, 0, 0); q.globalAlpha = 1; q.globalCompositeOperation = "source-over";
+        g.imageSmoothingQuality = "high"; g.drawImage(t, x, y, d, d);
+      } else if (A) { g.imageSmoothingQuality = "high"; g.drawImage(A, x, y, d, d); }
       main = String(main == null ? "" : main).replace(/[—–−]/g, "-"); const key = `${id}|${sh}|${kind}|${main}|${unit}`;
       let t = this.texts.get(key); if (t == null) { t = GT.texts(id, sh, kind, { v: .5, main, unit }).join(""); if (this.texts.size > 3000) this.texts.clear(); this.texts.set(key, t); }
       g.save(); g.shadowColor = "transparent"; this.frag(g, P, t, GT.VB[sh], x, y, d); g.restore();
@@ -397,8 +414,7 @@ const videoMaker = (() => {
       const lvl = m.incl ? (() => { const sn = Math.sin(m.incl.theta * Math.PI / 180), along = m.incl.speedAlong != null ? m.incl.speedAlong : m.speedMax / sn;
         return { acc: m.accPeak / sn / LEGEND_INC.acc, lat: (vibMean(m) || 0) / LEGEND_INC.vib, spd: along / LEGEND_INC.spd }; })()
         : { acc: m.accPeak / LEGEND.acc, lat: (vibMean(m) || 0) / LEGEND.vib, spd: m.speedMax / LEGEND.spd };
-      const top = {}; for (const k in lvl) top[k] = Math.ceil(Math.min(1, Math.max(0, lvl[k] || 0)) * GTS.lv(gt.id)) + 1;   // 이 기록이 쓰는 단계까지만 그린다
-      await TG.prep(gt.id, p => onProgress && onProgress(p * 0.15), { px: 512, sh: m.incl ? "t" : "c", top });
+      await TG.prep(gt.id, null, { px: 768 });
     }
     // 게이지가 사라진 뒤의 장면은 모두 다크 모드 디자인 (2026-11-25 사용자 확정). 무지개 순서는 같게
     const order = pal.map(c => (dark ? RAINBOW.dark : RAINBOW.light).indexOf(c));
@@ -612,7 +628,7 @@ const videoMaker = (() => {
       fg.globalCompositeOperation = "source-over"; fg.globalAlpha = 1;
     };
     if (stillAt != null) {            // 한 장면만 그림으로
-      try { renderFrame(stillAt); return await new Promise(ok => fcv.toBlob(ok, "image/png")); }
+      try { if (P.tg) await TG.settle(() => renderFrame(stillAt)); else renderFrame(stillAt); return await new Promise(ok => fcv.toBlob(ok, "image/png")); }
       finally { charts4.forEach(q => q.ch.destroy()); host.remove(); }
     }
     // 한 프레임을 색 영상 · 마스크 영상으로 나눈다
@@ -654,13 +670,13 @@ const videoMaker = (() => {
       for (let i = 0; i < N; i++) {
         if (E1.err || E2.err) throw E1.err || E2.err;
         if (isCancelled && isCancelled()) throw new Error("취소");
-        renderFrame(i / FPS);
+        if (P.tg) await TG.settle(() => renderFrame(i / FPS)); else renderFrame(i / FPS);   // 테마 게이지 그림이 모자라면 만들고 다시 그린다
         const ts = { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) }, key = { keyFrame: i % (FPS * 2) === 0 };
         split();
         const f1 = new VideoFrame(colBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts)); E1.enc.encode(f1, key); f1.close();
         const f2 = new VideoFrame(matBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts)); E2.enc.encode(f2, key); f2.close();
         while (E1.enc.encodeQueueSize > 4 || E2.enc.encodeQueueSize > 4) await new Promise(r => setTimeout(r, 4));
-        if (i % 6 === 0) { onProgress && onProgress((gt.on ? .15 : 0) + (gt.on ? .85 : 1) * i / N); await new Promise(r => setTimeout(r, 0)); }   // 테마 게이지 준비가 앞 15%
+        if (i % 6 === 0) { onProgress && onProgress(i / N); await new Promise(r => setTimeout(r, 0)); }   // 테마 게이지 준비가 앞 15%
       }
       await E1.enc.flush(); await E2.enc.flush();
     } finally {
