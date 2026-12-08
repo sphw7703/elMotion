@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.9";
+const APP_VERSION = "0.18.10";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -850,6 +850,11 @@ const store = {
 
 const isNative = () => !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());   // 안드로이드 앱(Capacitor) 안인가
 const inPreview = () => !!(window.claude && window.claude.use);
+/** 휴대폰·태블릿인가 (2026-12-08): 영상 만들기는 PC에서만. 안드로이드 앱·모바일 브라우저·아이패드(맥으로 보이는 터치 기기) */
+const isMobileDevice = () => { try {
+  const ua = navigator.userAgent || "";
+  return isNative() || /Android|iPhone|iPad|iPod|Mobile|HarmonyOS|Tablet/i.test(ua) || !!(navigator.userAgentData && navigator.userAgentData.mobile) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+} catch (e) { return false; } };
 
 /* ════════════════════════════════════════════════════════════════
    측정 컨트롤러: 센서/데모 → 60 Hz → 안정 감지 → 측정 → 비정상 흔들림 자동 종료
@@ -890,7 +895,7 @@ const ctl = {
       const a = e.accelerationIncludingGravity;
       if (!a || a.x == null || a.y == null || a.z == null) return;
       if (!this.gotEvent) { this.gotEvent = true; this.sensorOk = true; home.render(); }
-      if (this.demo) return;
+      if (this.demo || this.replay) return;      // 데모·시뮬레이션 재생 중에는 실제 센서를 쓰지 않는다
       this.res.onEvent(e.timeStamp || performance.now(), a.x, a.y, a.z);
     });
     setTimeout(() => { if (!this.gotEvent && (!this.needPermission || inPreview())) { this.sensorOk = false; home.render(); } }, 2500);
@@ -918,6 +923,59 @@ const ctl = {
     home.render();
   },
   stopDemo() { if (this.demo) { clearInterval(this.demo); this.demo = null; this.progress = 0; home.render(); } },
+  /** 시뮬레이션 (2026-12-08 사용자 요청): 저장된 기록을 측정 때처럼 한 샘플씩 측정 화면에 흘려 그때의 화면을 다시 보여 준다.
+      간단히·자세히 모두 실제 측정 화면 그대로, '측정 중' 알약은 숨기고, 저장하지 않으며 센서는 쓰지 않는다 (영상 파일이 아님) */
+  playRecord(rec) {
+    if (this.state === "measure") { toast("측정 중에는 시뮬레이션을 볼 수 없어요."); return; }
+    this.stopDemo(); this.state = "idle"; this.progress = 0;
+    nav.closeRecord();
+    setTimeout(() => { nav.go(1); setTimeout(() => this.startReplay(rec), 380); }, 280);
+  },
+  startReplay(rec) {
+    if (this.state === "measure" || this.replay) return;
+    const n = rec.vert.length, hasLat = !!rec.lat && rec.lat.length === n;
+    let hasLon = false; if (hasLat && rec.lon && rec.lon.length === n) { let z = 0; for (let i = 0; i < n; i++) if (Math.abs(rec.lon[i]) <= 1e-6) z++; hasLon = z < 0.5 * n; }
+    this.res.reset(); this.stab.reset(); this.needDisturb = false;
+    this.replay = { rec, n, hasLat, hasLon, tri: hasLat && hasLon, cuts: new Set((rec.segs || []).filter(s => s > 0)), i: 0, t0: 0, paused: false, pa: 0, ended: false, tm: 0 };
+    home.detail = false;
+    this.begin({ project: (x, y, z) => [x, y, z] });                       // 기록에는 이미 수직·좌우·앞뒤로 나뉜 값이 들어 있다
+    this.replay.t0 = performance.now() + (home.layout === "single" || home.leaving ? 800 : 300);   // 엘리베이터 문이 닫히고 게이지가 나타난 뒤부터
+    this.replay.tm = setInterval(() => this.replayTick(), 16);
+  },
+  replayTick() {
+    const R = this.replay; if (!R || R.paused) return;
+    const now = performance.now(); if (now < R.t0) return;
+    const rec = R.rec, target = Math.min(R.n, Math.floor((now - R.t0) * FS / 1000));
+    while (R.i < target) {
+      const i = R.i++;
+      if (R.cuts.has(i)) {                                                  // 일시정지 뒤 재개 자리: 새 분석기 (재개 때와 같은 처리)
+        this.distOff += this.o ? this.o.dist : 0; this.an = new Core.RideAnalyzer(FS); this.o = null; this.inclReset(false);
+        if (this.vert.length > this.segs[this.segs.length - 1]) this.segs.push(this.vert.length);
+      }
+      this.onMeasure(rec.vert[i], R.hasLat ? rec.lat[i] : NaN, R.hasLon ? rec.lon[i] : NaN);
+    }
+    if (R.i >= R.n && !R.ended) { R.ended = true; setTimeout(() => { if (this.replay === R) this.endReplay(true); }, 900); }   // 끝나고 잠깐 둔 뒤 기록으로 돌아간다
+  },
+  pauseReplay() {
+    const R = this.replay; if (!R || R.ended) return;
+    R.paused = !R.paused; if (R.paused) R.pa = performance.now(); else R.t0 += performance.now() - R.pa;
+    home.renderActions();
+  },
+  restartReplay() {
+    const R = this.replay; if (!R) return;
+    this.unlockScreen(); R.i = 0; R.ended = false; R.paused = false; home.detail = false;
+    this.begin({ project: (x, y, z) => [x, y, z] });
+    R.t0 = performance.now() + 500;
+  },
+  /** back: 끝나면(또는 종료 버튼) 기록 화면으로 / false: 다른 화면으로 나가서 멈출 때 */
+  endReplay(back) {
+    const R = this.replay; if (!R) return;
+    clearInterval(R.tm); this.replay = null;
+    this.state = "idle"; this.phase = "run"; this.progress = 0; this.needDisturb = false; this.incl = null;
+    this.unlockScreen(); this.res.reset(); this.stab.reset();
+    home.render();
+    if (back) { nav.go(0); detail.open(R.rec, "records"); }
+  },
   get armed() {
     if (this.state === "wait") return true;
     return this.mode === "auto" && this.state === "idle" && !this.needDisturb && nav.page === 1 && !nav.overlay;
@@ -938,7 +996,7 @@ const ctl = {
   begin(cal) {
     this.state = "measure"; this.phase = "run"; this.cal = cal; this.progress = 0;
     this.segs = [0]; this.distOff = 0;
-    this.abn = this.mode === "auto" ? new Core.AbnormalDetector(cal, FS) : null;
+    this.abn = this.mode === "auto" && !this.replay ? new Core.AbnormalDetector(cal, FS) : null;
     this.an = new Core.RideAnalyzer(FS);
     this.vert = []; this.lat = []; this.lon = [];
     this.live = { acc: [], jerk: [], vibV: [], vibF: [], vibL: [], speed: [] };   // vibF: 앞뒤 흔들림 (둘째 수평축이 없으면 NaN)
@@ -953,7 +1011,7 @@ const ctl = {
     this.vert.push(v); this.lat.push(l); this.lon.push(h);
     const o = this.an.push(v, l, h);   // h: 앞뒤 (흔들림 큐브, 2026-11-27)
     // 경사형 엘리베이터: 가감속마다 3축 방향을 보고 감지·경사각 변화 판단, 감지 뒤에는 앞뒤 축을 따로 잰다
-    const ev = this.idet.push(v, l, h, this.an.v);
+    const ev = !this.replay || this.replay.tri ? this.idet.push(v, l, h, this.an.v) : null;   // 시뮬레이션: 앞뒤·좌우 축이 없는 기록은 경사형 감지를 하지 않는다
     if (ev) this.onIncl(ev);
     // 추정 경사각은 1초에 한 번 알약·게이지에 (2026-11-26 사용자 확정)
     if (this.incl && this.idet.est != null && this.vert.length % FS === 0) {
@@ -1067,7 +1125,7 @@ const home = {
     if (relay()) return;                                              // 4:3 폴더블: 자세히 ↔ 간단히 배치 전환
     const st = ctl.state, measuring = st === "measure";
     const want = measuring ? (this.detail ? "live-detail" : ctl.incl ? "live-incl" : "live-simple") : "single";
-    $("#livePill").hidden = !measuring;
+    $("#livePill").hidden = !measuring || !!ctl.replay;                // 시뮬레이션에는 '측정 중' 표시를 뺀다
     const ip = $("#inclPill"); ip.hidden = !(measuring && ctl.incl); if (!ip.hidden) ip.textContent = `경사 ${ctl.incl.deg}°`;
     const held = measuring && ctl.phase !== "run";
     $("#livePill").classList.toggle("paused", held);
@@ -1193,10 +1251,10 @@ const home = {
   },
   renderActions() {
     const measuring = ctl.state === "measure", ph = measuring ? ctl.phase : "";
-    const k = `${measuring}|${this.detail}|${ctl.mode}|${ph}`;
+    const rp = ctl.replay, k = `${measuring}|${this.detail}|${ctl.mode}|${ph}|${rp ? "r" + (rp.paused ? 1 : 0) : ""}`;
     const box = $("#homeActions"); if (box.dataset.k === k) return; box.dataset.k = k;
     const tog = `<button class="tog-text ${this.detail ? "up" : ""}" id="bTog">${ICON.chev}${this.detail ? "접을래요" : "자세히 볼래요"}</button>`;   // 화살표 + 글자만 (2026-11-25)
-    const stop = measuring ? `<button class="pill-btn danger" id="bStop">${ICON.stop}${ctl.mode === "auto" ? "즉시 정지" : "측정 종료"}</button>` : "";
+    const stop = measuring ? `<button class="pill-btn danger" id="bStop">${ICON.stop}${rp ? "시뮬레이션 종료" : ctl.mode === "auto" ? "즉시 정지" : "측정 종료"}</button>` : "";
     const cancel = !measuring && ctl.state === "wait" ? `<button class="pill-btn" id="bCancel">취소</button>` : "";
     if (measuring && ph !== "run") {
       // 일시정지 → 측정 재개 (0.3초 이상 길게 눌렀다 떼기)
@@ -1207,21 +1265,27 @@ const home = {
       if (!calib) this.bindHold($("#bResume"), () => ctl.recalibrate(), () => {
         const n = $("#pNote"); n.classList.remove("nudge"); void n.offsetWidth; n.classList.add("nudge"); });
     } else {
-      const pause = measuring ? `<button class="pill-btn round hold" id="bPause" aria-label="일시정지 (0.3초 이상 길게 누르기)" title="0.3초 이상 길게 눌렀다 떼면 일시정지"><i class="fill"></i>${ICON.pause}</button>` : "";
-      const reset = measuring ? `<button class="pill-btn round hold" id="bReset" aria-label="리셋 (0.3초 이상 누르고 떼기)" title="0.3초 이상 누르고 떼면 리셋"><i class="fill"></i>${ICON.reset}</button>` : "";
+      const pause = !measuring ? "" : rp ? `<button class="pill-btn round" id="bPause" aria-label="${rp.paused ? "다시 재생" : "일시정지"}">${rp.paused ? ICON.play : ICON.pause}</button>`
+        : `<button class="pill-btn round hold" id="bPause" aria-label="일시정지 (0.3초 이상 길게 누르기)" title="0.3초 이상 길게 눌렀다 떼면 일시정지"><i class="fill"></i>${ICON.pause}</button>`;
+      const reset = !measuring ? "" : rp ? `<button class="pill-btn round" id="bReset" aria-label="처음부터 다시 보기">${ICON.reset}</button>`
+        : `<button class="pill-btn round hold" id="bReset" aria-label="리셋 (0.3초 이상 누르고 떼기)" title="0.3초 이상 누르고 떼면 리셋"><i class="fill"></i>${ICON.reset}</button>`;
       box.innerHTML = `<div class="toggle-wrap act-row">${tog}${measuring ? `<span class="act-grp">${reset}${pause}${stop}</span>` : cancel}</div>`;
     }
     if ($("#bTog")) $("#bTog").onclick = () => { this.detail = !this.detail; this.render(); unstick($("#pHome")); };
-    if ($("#bPause")) {
+    if (rp) {                                                    // 시뮬레이션: 길게 누르기 없이 그냥 누른다
+      if ($("#bPause")) $("#bPause").onclick = () => ctl.pauseReplay();
+      if ($("#bReset")) $("#bReset").onclick = () => ctl.restartReplay();
+      if ($("#bStop")) $("#bStop").onclick = () => ctl.endReplay(true);
+    } else if ($("#bPause")) {
       // 누르기 시작한 순간의 위치를 기억해 두었다가, 그 0.2초 전까지만 남긴다
       let at = null;
       this.bindHold($("#bPause"), () => ctl.pause(at), () => toast("0.3초 이상 길게 눌렀다 떼 주세요."),
         () => { at = ctl.vert ? ctl.vert.length : null; });
     }
-    if ($("#bReset")) this.bindHold($("#bReset"),
+    if (!rp && $("#bReset")) this.bindHold($("#bReset"),
       () => ctl.reset(),   // 2026-11-26: 리셋은 언제나 (예전: 엘리베이터가 서 있을 때만). 경사형 게이지도 일반 게이지로 돌아간다
       () => toast("0.3초 이상 누르고 떼면 리셋돼요."));
-    if ($("#bStop")) $("#bStop").onclick = () => ctl.stop("manual");
+    if (!rp && $("#bStop")) $("#bStop").onclick = () => ctl.stop("manual");
     if ($("#bCancel")) $("#bCancel").onclick = () => { ctl.state = "idle"; ctl.progress = 0; ctl.stopDemo(); home.render(); };
   },
   /** 길게 누르기: 0.3초가 차오르는 동안 버튼이 채워지고, 다 차면 손을 뗄 때 보정 시작 */
@@ -1626,6 +1690,8 @@ function rainbowColors(el) {
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
   order.forEach((k, i) => { el.style.setProperty(`--l${i + 1}`, RAINBOW.light[k]); el.style.setProperty(`--d${i + 1}`, RAINBOW.dark[k]); });
 }
+/** 영상 만들기(mp4 저장)는 숨김 기능: 주인 코드를 켠 PC에서만 (2026-12-08, 모바일은 막음) */
+const vidOk = () => { try { return owner.on && !isMobileDevice(); } catch (e) { return false; } };   // owner는 render.js에 있어 앱을 처음 그릴 때는 아직 없다
 const detail = {
   rec: null, from: "records", detail: false,
   open(rec, from) {
@@ -1650,8 +1716,8 @@ const detail = {
     charts.clear(box); box.classList.remove("fl-full");
     box.innerHTML = `<div class="top${owner.on ? " own" : ""}" id="dHead"><button class="round-btn pop" id="dBack" aria-label="뒤로">${ICON.back}</button>
         <div class="tt"><h2></h2><div></div></div>
-        ${owner.on ? `<button class="round-btn pop" id="dVid" aria-label="영상 만들기" title="영상 만들기 (2560×1190 · 60프레임)">${ICON.film}</button>` : ""}
-        ${owner.on ? `<button class="round-btn pop" id="dSim" aria-label="시뮬레이션 영상" title="시뮬레이션 영상 (1280×720 · 30프레임 · 측정 화면 재현)">${ICON.sim}</button>` : ""}
+        ${vidOk() ? `<button class="round-btn pop" id="dVid" aria-label="영상 만들기" title="영상 만들기 (2560×1190 · 60프레임 · PC)">${ICON.film}</button>` : ""}
+        <button class="round-btn pop" id="dSim" aria-label="시뮬레이션" title="시뮬레이션: 측정 때의 화면을 다시 보여 줘요">${ICON.sim}</button>
         <button class="round-btn pop" id="dEdit" aria-label="이름 변경">${ICON.edit}</button>
         <button class="round-btn pop del" id="dDel" aria-label="기록 삭제">${ICON.del}</button></div>
       <div class="ai-box glass fade-in"><span class="ai-glow" aria-hidden="true"><i></i></span><span class="ai-chip">${ICON.aiStar}<span class="ai-t">AI 평가</span></span><p>${esc(ev.overall)}</p></div>
@@ -1663,7 +1729,13 @@ const detail = {
     $("#dEdit").onclick = () => records.renameDlg(r.id, r.name);
     $("#dDel").onclick = () => this.remove();
     if ($("#dVid")) $("#dVid").onclick = () => videoMaker.run(r);
-    if ($("#dSim")) $("#dSim").onclick = () => simMaker.run(r);
+    $("#dSim").onclick = () => {
+      if (!vidOk()) { ctl.playRecord(r); return; }                 // 주인 + PC: 화면으로 보기 / 영상으로 저장 중에서 고른다 (영상 저장은 숨김 기능)
+      dialog(`<h3>시뮬레이션</h3><p>측정 때의 화면을 기록으로 다시 보여 줘요.</p>
+        <div class="acts"><button id="sX">닫기</button><button id="sV">영상으로 저장</button><button class="solid" id="sP">화면으로 보기</button></div>`, (b, close) => {
+        b.querySelector("#sX").onclick = close; b.querySelector("#sP").onclick = () => { close(); ctl.playRecord(r); }; b.querySelector("#sV").onclick = () => { close(); simMaker.run(r); };
+      });
+    };
     $("#dTog").onclick = () => { if (this.detail) nav.back(); else { this.setDetail(true); nav.push("recordfull"); } };
     stagger(box);
     if (!this.detail) this.simple(A); else this.full(A);
@@ -1859,9 +1931,10 @@ const settings = {
     // 영상 만들기 장치 (2026-12-08): GPU 인코더 · GPU 합성을 먼저 쓰고 안 되면 CPU. 문제가 있을 때만 CPU만으로
     const vs = $("#vdevSeg");
     if (vs) {
-      const show = () => vs.querySelectorAll("button").forEach(b => { const on = b.dataset.vdev === prefs.get("vdev", "auto"); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
-      show();
-      vs.querySelectorAll("button").forEach(b => b.onclick = () => { prefs.set("vdev", b.dataset.vdev); show(); this.vdevNote(); });
+      this.vdevShow(); this.vdevCard();
+      vs.querySelectorAll("button").forEach(b => b.onclick = () => { prefs.set("vdev", b.dataset.vdev); this.vdevShow(); this.vdevNote(); });
+      // 지난 영상 만들기 도중 앱이 꺼졌으면 한 단계 가벼운 방식으로 바꿨다고 알려 준다
+      setTimeout(() => { try { const m = typeof videoMaker !== "undefined" && videoMaker.kit.VG.recover(); if (m) { toast(m, 8000); this.vdevShow(); this.vdevNote(); } } catch (e) { /* 무시 */ } }, 1500);
     }
     this.renderMode();
     // 데모 측정: 홈으로 가서 데모 신호로 측정 (일반 / 경사형)
@@ -1870,14 +1943,17 @@ const settings = {
       nav.go(1); setTimeout(() => ctl.startDemo(b.dataset.demo === "incl"), 350);
     });
   },
-  /** '영상 만들기' 안내 글: 이 기기에서 쓸 수 있는 GPU (한 번만 확인) */
+  vdevCard() { const c = $("#vdevCard"); if (c) c.hidden = !vidOk(); },   // 영상 만들기 설정은 주인 + PC에서만 보인다
+  vdevShow() { const v = prefs.get("vdev", "auto"); document.querySelectorAll("#vdevSeg button").forEach(b => { const on = b.dataset.vdev === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); }); },
+  /** '영상 만들기' 안내 글: 이 기기에서 쓸 수 있는 GPU (한 번만 확인). 만들다 앱이 꺼지면 '인코더만' → 'CPU만' 순으로 바꿔 보세요 */
   async vdevNote() {
     const n = $("#vdevNote"); if (!n) return;
-    if (prefs.get("vdev", "auto") === "cpu") { n.textContent = "CPU로만 만들어요. 느리지만 영상이 깨질 때 써 보세요."; return; }
+    const v = () => prefs.get("vdev", "auto");
+    if (v() === "cpu") { n.textContent = "인코더·합성 모두 CPU로 만들어요. 가장 느리지만 안정적이에요."; return; }
     if (typeof videoMaker === "undefined") return;
     if (!this._vp) { n.textContent = "이 기기 확인 중…"; try { this._vp = await videoMaker.kit.VG.probe(); } catch (e) { this._vp = { enc: false, gl: null }; } }
-    if (prefs.get("vdev", "auto") === "cpu") return;
-    const p = this._vp; n.textContent = `인코더 ${p.enc ? "GPU" : "CPU"} · 합성 ${p.gl ? "GPU(" + p.gl + ")" : "CPU"}`;
+    if (v() === "cpu") return;
+    const p = this._vp; n.textContent = v() === "enc" ? `인코더 ${p.enc ? "GPU" : "CPU"} · 합성 CPU` : `인코더 ${p.enc ? "GPU" : "CPU"} · 합성 ${p.gl ? "GPU(" + p.gl + ")" : "CPU"}`;
   },
   renderMode() {
     const mode = ctl.mode, seg = $("#modeSeg"), btns = [...seg.querySelectorAll("button")];
@@ -2178,6 +2254,7 @@ const nav = {
       const A = Capacitor.Plugins && Capacitor.Plugins.App;
       if (A) try { A.addListener("backButton", () => {
         const d = $("#dlgBack"); if (d && !d.hidden) { const c = d.querySelector("#dN, #dC"); if (c) c.click(); return; }
+        if (ctl.replay) { ctl.endReplay(true); return; }
         if (this.stack.length > 1) this.back(); else A.exitApp();
       }).catch(() => {}); } catch (e) { /* 플러그인 없음 */ }
     }
@@ -2235,6 +2312,7 @@ const nav = {
   place() { $("#pager").style.transform = isFlip() ? `translateY(${-this.page * 33.3334}%)` : `translateX(${-this.page * 33.3334}%)`; },
   showPage(i) {
     const changed = i !== this.page;
+    if (ctl.replay && i !== 1) ctl.endReplay(false);       // 시뮬레이션 중 다른 화면으로 나가면 멈춘다
     this.page = i; this.place(); if (i === 2) gtPick.fill();
     ["#navRecords", "#navHome", "#navSettings"].forEach((s, k) => $(s).classList.toggle("on", k === i));
     ["#pRecords", "#pHome", "#pSettings"].forEach((s, k) => { const el = $(s); if (el) el.classList.toggle("cur", k === i); });
@@ -2242,7 +2320,7 @@ const nav = {
     if (changed) {
       stagger($(["#pRecords", "#pHome", "#pSettings"][i]));
       if (i === 0) records.render();
-      if (i === 2) { settings.renderMode(); settings.vdevNote(); }
+      if (i === 2) { settings.renderMode(); settings.vdevCard(); settings.vdevNote(); }
       if (i === 1) ctl.needDisturb = false;
     }
     ctl.dirty = true; home.updateSingle();

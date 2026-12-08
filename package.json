@@ -1,6 +1,6 @@
 {
   "name": "elmotion-android",
-  "version": "0.18.9",
+  "version": "0.18.10",
   "private": true,
   "description": "elMotion 안드로이드 앱 (Capacitor). 웹 코드는 그대로 쓰고, 이 파일은 APK를 만들 때만 쓴다.",
   "dependencies": {

@@ -14,14 +14,14 @@ const owner = {
   /** 설정의 버전 글자를 누르면: 비밀 코드 입력 (켜져 있으면 끄기) */
   dialog() {
     if (this.on) {
-      confirmDlg("영상 만들기를 끌까요?", "이 기기에서 영상 만들기·시뮬레이션 버튼을 숨겨요.", "끄기", "취소").then(y => { if (y) { prefs.set("owner", ""); toast("영상 만들기·시뮬레이션을 껐어요."); if (detail.rec && nav.overlay === "record") detail.render(); } });
+      confirmDlg("영상 만들기를 끌까요?", "이 기기에서 영상 만들기·시뮬레이션 영상 저장 버튼을 숨겨요.", "끄기", "취소").then(y => { if (y) { prefs.set("owner", ""); toast("영상 만들기를 껐어요."); if (detail.rec && nav.overlay === "record") detail.render(); } });
       return;
     }
     dialog(`<h3>코드</h3><input id="ownI" type="password" autocomplete="off" maxlength="40">
       <div class="acts"><button id="dC">취소</button><button class="solid" id="dS">확인</button></div>`, (b, close) => {
       const go = async () => {
         const ok = await this.check(b.querySelector("#ownI").value); close();
-        if (ok) { prefs.set("owner", OWNER_HASH); toast("이 기기에서 영상 만들기·시뮬레이션을 켰어요. 기록 화면 위쪽의 영상·시뮬레이션 버튼으로 만들 수 있어요.", 4200); }
+        if (ok) { prefs.set("owner", OWNER_HASH); toast(isMobileDevice() ? "이 기기는 모바일이라 영상 만들기를 쓸 수 없어요. PC에서 켜 주세요." : "이 기기에서 영상 만들기를 켰어요. 기록 화면 위쪽의 영상 버튼과 시뮬레이션 버튼(영상으로 저장)으로 만들 수 있어요.", 4200); }
         else toast("코드가 맞지 않아요.");
       };
       b.querySelector("#dC").onclick = close; b.querySelector("#dS").onclick = go;
@@ -92,7 +92,8 @@ const videoMaker = (() => {
      프레임의 값은 이웃 두 칸을 (1-f)·A + f·B 로 섞어 그린다 → 값이 연속으로 움직여 뚝뚝 끊기지 않고, 섞을 때 밝기가 튀지 않는다. 오래 걸려도 품질을 우선한다.
      숫자·글자는 그때그때 SVG 조각을 캔버스에 옮겨 그린다. */
   const TG = {
-    cache: new Map(), bytes: 0, MAX: 240 * 1048576, need: new Map(), texts: new Map(), VG: 120, px: 768, tmp: null,
+    cache: new Map(), bytes: 0, MAX: (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 96 : 240) * 1048576,   // 모바일은 메모리가 모자라 앱이 종료되던 일이 있어 낮게 (2026-12-08)
+     need: new Map(), texts: new Map(), VG: 120, px: 768, tmp: null,
     kinds: [["c", "spd"], ["c", "acc"], ["c", "lat"], ["t", "spd"], ["t", "acc"], ["t", "lat"]],
     /** 영상 만들기 전에 한 번: 그림 크기만 정하고 보관소를 비운다 (그림은 프레임을 그리며 필요할 때 만든다) */
     async prep(id, onProgress, opt = {}) {
@@ -423,12 +424,24 @@ void main() {
   const VG = {
     last: { hw: false, comp: null },
     CODECS: ["avc1.640033", "avc1.640034", "avc1.4D4033", "avc1.420033", "avc1.640032"],   // 2560×1190은 H.264 레벨 5.1 이상이 필요하다
-    dev() { try { return typeof prefs !== "undefined" && prefs.get("vdev", "auto") === "cpu" ? "cpu" : "auto"; } catch (e) { return "auto"; } },
+    /** 만드는 방식: "auto" 인코더·합성 모두 GPU / "enc" 인코더만 GPU(합성은 CPU) / "cpu" 모두 CPU */
+    dev() { try { const v = typeof prefs !== "undefined" ? prefs.get("vdev", "auto") : "auto"; return v === "cpu" || v === "enc" ? v : "auto"; } catch (e) { return "auto"; } },
+    /** 시작 표시: 영상 만들기 도중 앱이 통째로 꺼지면(모바일 메모리 부족 등) 끝났다는 표시가 안 남는다 → 다음에 앱을 열 때 한 단계 가벼운 방식으로 바꾼다 */
+    arm(dev) { try { localStorage.setItem("elmotion.vrun", dev); } catch (e) { /* 무시 */ } },
+    disarm() { try { localStorage.removeItem("elmotion.vrun"); } catch (e) { /* 무시 */ } },
+    recover() {
+      let r = null; try { r = localStorage.getItem("elmotion.vrun"); } catch (e) { return null; }
+      if (!r) return null; this.disarm();
+      const next = r === "auto" ? "enc" : r === "enc" ? "cpu" : null;
+      if (!next) return "지난 영상 만들기 중에 앱이 종료됐어요. 기기 메모리가 모자랄 수 있어요.";
+      try { prefs.set("vdev", next); } catch (e) { /* 무시 */ }
+      return `지난 영상 만들기 중에 앱이 종료돼서 '${next === "enc" ? "인코더만 GPU" : "CPU만"}' 방식으로 바꿨어요.`;
+    },
     tag() { return `인코더 ${this.last.hw ? "GPU" : "CPU"} · 합성 ${this.last.comp || "CPU"}`; },
     took(t0) { const s = Math.round((performance.now() - t0) / 1000); return s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`; },
     /** 인코더 설정 고르기: 하드웨어 → 브라우저 자동 순서로 (CPU만이면 소프트웨어 → 자동) 기기가 받아 주는 첫 설정 */
     async enc(codecs, base, dev) {
-      for (const a of dev === "cpu" ? ["prefer-software", "no-preference"] : ["prefer-hardware", "no-preference"]) for (const codec of codecs) {
+      for (const a of dev === "cpu" ? ["prefer-software", "no-preference"] : ["prefer-hardware", "no-preference"]) for (const codec of codecs) {   // auto·enc: 하드웨어 먼저
         const c = Object.assign({ codec, hardwareAcceleration: a }, base);
         try { if ((await VideoEncoder.isConfigSupported(c)).supported) return { cfg: c, hw: a === "prefer-hardware" }; } catch (e) { /* 다음 */ }
       }
@@ -478,7 +491,9 @@ void main() {
         frames(src, init) {
           if (gl.isContextLost()) throw new Error("GPU 장치 연결이 끊겼어요");
           gl.bindTexture(gl.TEXTURE_2D, tx); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
-          return [0, 1].map(m => { gl.uniform1i(um, m); gl.drawArrays(gl.TRIANGLES, 0, 3); return new VideoFrame(cv, init); });   // 그린 바로 다음에 프레임으로 떠 둔다
+          const f = [0, 1].map(m => { gl.uniform1i(um, m); gl.drawArrays(gl.TRIANGLES, 0, 3); return new VideoFrame(cv, init); });   // 그린 바로 다음에 프레임으로 떠 둔다
+          gl.finish();   // 한 프레임 일이 끝날 때까지 기다린다: 장면 그리기·합성 명령이 GPU에 쌓여 메모리가 넘치지 않게 (모바일)
+          return f;
         },
         close() { try { const e = gl.getExtension("WEBGL_lose_context"); e && e.loseContext(); } catch (e) { /* 무시 */ } } };
     },
@@ -527,13 +542,15 @@ void main() {
   /** 영상 = 색 영상 + 흑백 마스크 영상 두 개 (2026-11-25 사용자 확정: 프리미어 '트랙 매트 키' · '매트 루마') */
   async function make(rec, onProgress, isCancelled, stillAt) {
     const dev = VG.dev();
+    if (stillAt == null) VG.arm(dev);
     try { return await makeOnce(rec, onProgress, isCancelled, stillAt, dev); }
     catch (e) {   // GPU(인코더·합성)에서 난 오류면 CPU 방식으로 처음부터 다시 (2026-12-08)
       if (!(e && e.vgFail) || dev === "cpu" || stillAt != null || (isCancelled && isCancelled())) throw e;
       console.warn("GPU로 영상 만들기 실패 → CPU로 다시 만듦:", e);
       onProgress && onProgress(0, "GPU 오류, CPU로 다시 만들어요");
+      VG.arm("cpu");
       return await makeOnce(rec, onProgress, isCancelled, stillAt, "cpu");
-    }
+    } finally { if (stillAt == null) VG.disarm(); }
   }
   async function makeOnce(rec, onProgress, isCancelled, stillAt, dev) {
     if (stillAt == null && typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") throw new Error("이 브라우저는 영상 만들기를 지원하지 않아요. 크롬 최신 버전에서 해 주세요.");
@@ -754,7 +771,7 @@ void main() {
     };
 
     // 모션 블러 (2026-11-25 사용자 요청): 움직이는 구간은 프레임 반 동안(셔터 180°) 4번 그려 평균, 멈춘 구간은 한 번
-    const gs = stillAt == null && dev !== "cpu" ? await VG.split(OW, OH) : null;   // GPU 합성 (안 되면 null → CPU 방식)
+    const gs = stillAt == null && dev === "auto" ? await VG.split(OW, OH) : null;   // GPU 합성 (안 되면 null → CPU 방식)
     if (stillAt == null) VG.last = { hw: !!(picked && picked.hw), comp: gs ? gs.kind : null };
     const fcv = document.createElement("canvas"); fcv.width = OW; fcv.height = OH; const fg = fcv.getContext("2d", { willReadFrequently: !gs });   // GPU 합성이면 화면 캔버스를 GPU에 둔다 (CPU로 읽을 때만 willReadFrequently)
     const MOVING = [[.1, 2.4], [T.gOut - .05, T.aiIn + 1.1], [T.zoom - .05, Math.max(T.zoomEnd + .9, T.chartsIn + (charts4.length - 1) * T.chartGap + 1.3)]];
@@ -782,7 +799,7 @@ void main() {
       });
       o.enc.configure(cfg); return o;
     };
-    const E1 = mkEnc(), E2 = mkEnc();
+    const E1 = mkEnc(), E2 = mkEnc(), QMAX = gs ? 2 : 4;   // GPU 방식은 프레임이 GPU 메모리를 차지해 대기열을 짧게
     const N = Math.round(DUR * FPS);
     try {
       for (let i = 0; i < N; i++) {
@@ -797,7 +814,7 @@ void main() {
           f1 = new VideoFrame(colBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts)); f2 = new VideoFrame(matBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts));
         }
         E1.enc.encode(f1, key); f1.close(); E2.enc.encode(f2, key); f2.close();
-        while (E1.enc.encodeQueueSize > 4 || E2.enc.encodeQueueSize > 4) await new Promise(r => setTimeout(r, 4));
+        while (E1.enc.encodeQueueSize > QMAX || E2.enc.encodeQueueSize > QMAX) await new Promise(r => setTimeout(r, 4));
         if (i % 6 === 0) { onProgress && onProgress(i / N); await new Promise(r => setTimeout(r, 0)); }   // 테마 게이지 준비가 앞 15%
       }
       await E1.enc.flush(); await E2.enc.flush();
@@ -816,6 +833,7 @@ void main() {
 
   /** 상세 화면의 영상 버튼 */
   async function run(rec) {
+    if (isMobileDevice()) { toast("영상 만들기는 PC에서만 할 수 있어요.", 4000); return; }   // 모바일은 막는다 (2026-12-08)
     window.__vidBusy = true;
     let cancelled = false, close = null;
     dialog(`<h3>영상 만드는 중</h3><p id="vidP">0%</p><div class="vid-bar"><i id="vidB"></i></div>

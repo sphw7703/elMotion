@@ -128,13 +128,15 @@ const simMaker = (() => {
   /** 기록 하나 → 시뮬레이션 영상 (stillAt: 초 — 주면 그 장면만 PNG로) */
   async function make(rec, onProgress, isCancelled, stillAt) {
     const dev = VG.dev();
+    if (stillAt == null) VG.arm(dev);
     try { return await makeOnce(rec, onProgress, isCancelled, stillAt, dev); }
     catch (e) {   // GPU(인코더·합성)에서 난 오류면 CPU 방식으로 처음부터 다시 (2026-12-08)
       if (!(e && e.vgFail) || dev === "cpu" || stillAt != null || (isCancelled && isCancelled())) throw e;
       console.warn("GPU로 시뮬레이션 만들기 실패 → CPU로 다시 만듦:", e);
       onProgress && onProgress(0, "GPU 오류, CPU로 다시 만들어요");
+      VG.arm("cpu");
       return await makeOnce(rec, onProgress, isCancelled, stillAt, "cpu");
-    }
+    } finally { if (stillAt == null) VG.disarm(); }
   }
   async function makeOnce(rec, onProgress, isCancelled, stillAt, dev) {
     if (stillAt == null && (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined")) throw new Error("이 브라우저는 영상 만들기를 지원하지 않아요. 크롬 최신 버전에서 해 주세요.");
@@ -151,7 +153,7 @@ const simMaker = (() => {
     const Pg = Object.assign({}, P, { glassCard: true });
     const R = replay(rec), fr = plan(R), N = fr.length, tot = R.n / FS;
     if (gt.on) await TG.prep(gt.id, null, { px: 448 });   // 시안 SVG를 448px 비트맵으로 (게이지는 영상에서 약 313px)
-    const gs = stillAt == null && dev !== "cpu" ? await VG.split(OW, OH) : null;   // GPU 합성 (안 되면 null → CPU 방식)
+    const gs = stillAt == null && dev === "auto" ? await VG.split(OW, OH) : null;   // GPU 합성 (안 되면 null → CPU 방식)
     if (stillAt == null) VG.last = { hw: !!(picked && picked.hw), comp: gs ? gs.kind : null };
     const cv = document.createElement("canvas"); cv.width = OW; cv.height = OH; const g = cv.getContext("2d", { willReadFrequently: !gs });   // GPU 합성이면 캔버스를 GPU에 둔다
     if (stillAt != null) { const o = fr[clamp(Math.round(stillAt * FPS), 0, N - 1)]; if (P.tg) await TG.settle(() => draw(g, P, Pg, R, o, tot)); else draw(g, P, Pg, R, o, tot); return await new Promise(ok => cv.toBlob(ok, "image/png")); }
@@ -166,7 +168,7 @@ const simMaker = (() => {
       });
       o.enc.configure(cfg); return o;
     };
-    const E1 = mkEnc(), E2 = mkEnc();
+    const E1 = mkEnc(), E2 = mkEnc(), QMAX = gs ? 2 : 4;   // GPU 방식은 프레임이 GPU 메모리를 차지해 대기열을 짧게
     try {
       for (let i = 0; i < N; i++) {
         if (E1.err || E2.err) throw E1.err || E2.err;
@@ -180,7 +182,7 @@ const simMaker = (() => {
           f1 = new VideoFrame(colBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts)); f2 = new VideoFrame(matBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts));
         }
         E1.enc.encode(f1, key); f1.close(); E2.enc.encode(f2, key); f2.close();
-        while (E1.enc.encodeQueueSize > 4 || E2.enc.encodeQueueSize > 4) await new Promise(r => setTimeout(r, 4));
+        while (E1.enc.encodeQueueSize > QMAX || E2.enc.encodeQueueSize > QMAX) await new Promise(r => setTimeout(r, 4));
         if (i % 6 === 0) { onProgress && onProgress(i / N); await new Promise(r => setTimeout(r, 0)); }
       }
       await E1.enc.flush(); await E2.enc.flush();
@@ -195,6 +197,7 @@ const simMaker = (() => {
 
   /** 상세 화면의 시뮬레이션 버튼 */
   async function run(rec) {
+    if (isMobileDevice()) { toast("영상 저장은 PC에서만 할 수 있어요.", 4000); return; }   // 모바일은 막는다 (2026-12-08)
     window.__vidBusy = true;
     let cancelled = false, close = null;
     dialog(`<h3>시뮬레이션 만드는 중</h3><p id="vidP">0%</p><div class="vid-bar"><i id="vidB"></i></div>

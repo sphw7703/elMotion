@@ -923,10 +923,10 @@ body.selecting #recList { padding-bottom: 150px; }
             <div class="seg" id="perfSeg"><button data-perf="1">최소</button><button data-perf="2">낮음</button><button data-perf="3">보통</button><button data-perf="4">높음</button><button data-perf="5">극한</button></div>
           </div>
         </div>
-        <div class="set-card glass">
+        <div class="set-card glass" id="vdevCard" hidden>
           <div class="set-row">
             <div class="t"><h3 style="margin:0">영상 만들기</h3><p id="vdevNote"></p></div>
-            <div class="seg" id="vdevSeg"><button data-vdev="auto">GPU 우선</button><button data-vdev="cpu">CPU만</button></div>
+            <div class="seg" id="vdevSeg"><button data-vdev="auto">GPU 우선</button><button data-vdev="enc">인코더만</button><button data-vdev="cpu">CPU만</button></div>
           </div>
         </div>
         <div class="set-card glass" id="syncCard">
