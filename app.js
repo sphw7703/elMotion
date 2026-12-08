@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.10";
+const APP_VERSION = "0.18.13";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -941,11 +941,29 @@ const ctl = {
     this.begin({ project: (x, y, z) => [x, y, z] });                       // 기록에는 이미 수직·좌우·앞뒤로 나뉜 값이 들어 있다
     this.replay.t0 = performance.now() + (home.layout === "single" || home.leaving ? 800 : 300);   // 엘리베이터 문이 닫히고 게이지가 나타난 뒤부터
     this.replay.tm = setInterval(() => this.replayTick(), 16);
+    const bar = $("#simSeek"); bar.max = n; $("#simEnd").textContent = simClock(n);
+    bar.oninput = () => { const R = this.replay; if (!R) return; R.paused = true; $("#simCur").textContent = simClock(+bar.value); };   // 끄는 동안은 멈춤
+    bar.onchange = () => this.seekReplay(+bar.value);
+    this.simMark();
+  },
+  simMark() { const R = this.replay; if (!R) return; $("#simSeek").value = R.i; $("#simCur").textContent = simClock(R.i); },
+  /** 타임라인에서 고른 자리로: 뒤로 가면 처음부터 다시 흘려 보낸다 (분석 결과가 측정 때와 같게) */
+  seekReplay(to) {
+    const R = this.replay; if (!R) return;
+    if (to < R.i) { const d = home.detail; R.i = 0; this.begin({ project: (x, y, z) => [x, y, z] }); home.detail = d; }
+    this.feedReplay(to);
+    R.t0 = performance.now() - R.i * 1000 / FS; R.paused = false; R.ended = false;
+    this.dirty = true; home.render(); this.simMark();
   },
   replayTick() {
     const R = this.replay; if (!R || R.paused) return;
     const now = performance.now(); if (now < R.t0) return;
-    const rec = R.rec, target = Math.min(R.n, Math.floor((now - R.t0) * FS / 1000));
+    this.feedReplay(Math.min(R.n, Math.floor((now - R.t0) * FS / 1000)));
+    this.simMark();
+    if (R.i >= R.n && !R.ended) { R.ended = true; setTimeout(() => { if (this.replay === R && R.ended) this.endReplay(true); }, 900); }   // 끝나고 잠깐 둔 뒤 기록으로 돌아간다
+  },
+  feedReplay(target) {
+    const R = this.replay, rec = R.rec;
     while (R.i < target) {
       const i = R.i++;
       if (R.cuts.has(i)) {                                                  // 일시정지 뒤 재개 자리: 새 분석기 (재개 때와 같은 처리)
@@ -954,18 +972,6 @@ const ctl = {
       }
       this.onMeasure(rec.vert[i], R.hasLat ? rec.lat[i] : NaN, R.hasLon ? rec.lon[i] : NaN);
     }
-    if (R.i >= R.n && !R.ended) { R.ended = true; setTimeout(() => { if (this.replay === R) this.endReplay(true); }, 900); }   // 끝나고 잠깐 둔 뒤 기록으로 돌아간다
-  },
-  pauseReplay() {
-    const R = this.replay; if (!R || R.ended) return;
-    R.paused = !R.paused; if (R.paused) R.pa = performance.now(); else R.t0 += performance.now() - R.pa;
-    home.renderActions();
-  },
-  restartReplay() {
-    const R = this.replay; if (!R) return;
-    this.unlockScreen(); R.i = 0; R.ended = false; R.paused = false; home.detail = false;
-    this.begin({ project: (x, y, z) => [x, y, z] });
-    R.t0 = performance.now() + 500;
   },
   /** back: 끝나면(또는 종료 버튼) 기록 화면으로 / false: 다른 화면으로 나가서 멈출 때 */
   endReplay(back) {
@@ -1119,9 +1125,11 @@ const ctl = {
 /* ════════════════════════════════════════════════════════════════
    홈
    ════════════════════════════════════════════════════════════════ */
+const simClock = i => { const s = Math.floor(i / FS); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 const home = {
   detail: false, layout: "",
   render() {
+    document.querySelector(".app").classList.toggle("replaying", !!ctl.replay);
     if (relay()) return;                                              // 4:3 폴더블: 자세히 ↔ 간단히 배치 전환
     const st = ctl.state, measuring = st === "measure";
     const want = measuring ? (this.detail ? "live-detail" : ctl.incl ? "live-incl" : "live-simple") : "single";
@@ -1251,10 +1259,11 @@ const home = {
   },
   renderActions() {
     const measuring = ctl.state === "measure", ph = measuring ? ctl.phase : "";
-    const rp = ctl.replay, k = `${measuring}|${this.detail}|${ctl.mode}|${ph}|${rp ? "r" + (rp.paused ? 1 : 0) : ""}`;
+    const rp = ctl.replay, k = `${measuring}|${this.detail}|${ctl.mode}|${ph}|${rp ? "r" : ""}`;
     const box = $("#homeActions"); if (box.dataset.k === k) return; box.dataset.k = k;
     const tog = `<button class="tog-text ${this.detail ? "up" : ""}" id="bTog">${ICON.chev}${this.detail ? "접을래요" : "자세히 볼래요"}</button>`;   // 화살표 + 글자만 (2026-11-25)
-    const stop = measuring ? `<button class="pill-btn danger" id="bStop">${ICON.stop}${rp ? "시뮬레이션 종료" : ctl.mode === "auto" ? "즉시 정지" : "측정 종료"}</button>` : "";
+    const stop = !measuring ? "" : rp ? `<button class="pill-btn danger sq" id="bStop" aria-label="시뮬레이션 정지">${ICON.stop}</button>`
+      : `<button class="pill-btn danger" id="bStop">${ICON.stop}${ctl.mode === "auto" ? "즉시 정지" : "측정 종료"}</button>`;
     const cancel = !measuring && ctl.state === "wait" ? `<button class="pill-btn" id="bCancel">취소</button>` : "";
     if (measuring && ph !== "run") {
       // 일시정지 → 측정 재개 (0.3초 이상 길게 눌렀다 떼기)
@@ -1265,16 +1274,12 @@ const home = {
       if (!calib) this.bindHold($("#bResume"), () => ctl.recalibrate(), () => {
         const n = $("#pNote"); n.classList.remove("nudge"); void n.offsetWidth; n.classList.add("nudge"); });
     } else {
-      const pause = !measuring ? "" : rp ? `<button class="pill-btn round" id="bPause" aria-label="${rp.paused ? "다시 재생" : "일시정지"}">${rp.paused ? ICON.play : ICON.pause}</button>`
-        : `<button class="pill-btn round hold" id="bPause" aria-label="일시정지 (0.3초 이상 길게 누르기)" title="0.3초 이상 길게 눌렀다 떼면 일시정지"><i class="fill"></i>${ICON.pause}</button>`;
-      const reset = !measuring ? "" : rp ? `<button class="pill-btn round" id="bReset" aria-label="처음부터 다시 보기">${ICON.reset}</button>`
-        : `<button class="pill-btn round hold" id="bReset" aria-label="리셋 (0.3초 이상 누르고 떼기)" title="0.3초 이상 누르고 떼면 리셋"><i class="fill"></i>${ICON.reset}</button>`;
+      const pause = !measuring || rp ? "" : `<button class="pill-btn round hold" id="bPause" aria-label="일시정지 (0.3초 이상 길게 누르기)" title="0.3초 이상 길게 눌렀다 떼면 일시정지"><i class="fill"></i>${ICON.pause}</button>`;
+      const reset = !measuring || rp ? "" : `<button class="pill-btn round hold" id="bReset" aria-label="리셋 (0.3초 이상 누르고 떼기)" title="0.3초 이상 누르고 떼면 리셋"><i class="fill"></i>${ICON.reset}</button>`;
       box.innerHTML = `<div class="toggle-wrap act-row">${tog}${measuring ? `<span class="act-grp">${reset}${pause}${stop}</span>` : cancel}</div>`;
     }
     if ($("#bTog")) $("#bTog").onclick = () => { this.detail = !this.detail; this.render(); unstick($("#pHome")); };
-    if (rp) {                                                    // 시뮬레이션: 길게 누르기 없이 그냥 누른다
-      if ($("#bPause")) $("#bPause").onclick = () => ctl.pauseReplay();
-      if ($("#bReset")) $("#bReset").onclick = () => ctl.restartReplay();
+    if (rp) {                                                    // 시뮬레이션: 정지만 (일시정지·리셋은 타임라인으로 대신)
       if ($("#bStop")) $("#bStop").onclick = () => ctl.endReplay(true);
     } else if ($("#bPause")) {
       // 누르기 시작한 순간의 위치를 기억해 두었다가, 그 0.2초 전까지만 남긴다

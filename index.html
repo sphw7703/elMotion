@@ -841,15 +841,25 @@ body.selecting #recList { padding-bottom: 150px; }
 .gt-card { position: relative; height: 156px; border-radius: 20px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink); box-shadow: inset 0 0 0 2px transparent; transition: box-shadow .2s; }
 .gt-card.on { box-shadow: inset 0 0 0 2px var(--accent); }
 .gt-card.cur > span::after { content: " ✓"; }
-.gt-prev { position: absolute; left: 50%; top: 2px; transform: translateX(-50%); width: 104px; height: 104px; display: grid; place-items: center; }
-.gt-prev .tg, .gt-prev .sphere { width: 104px; height: 104px; position: relative; }
-.gt-prev .sphere { --d: 88px !important; width: 88px; height: 88px; }
+.gt-prev { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); width: min(104px, calc(100% - 8px)); aspect-ratio: 1; display: grid; place-items: center; }
+.gt-prev .tg, .gt-prev .sphere { width: 100%; height: 100%; position: relative; }
+.gt-prev .sphere { --d: min(88px, 21vw) !important; width: var(--d); height: var(--d); }
 .gt-card > span { position: absolute; left: 0; right: 0; bottom: 10px; font-size: 11.5px; font-weight: 800; }
 .gt-note { margin: 10px 2px 0; font-size: 12px; color: var(--ink-3); } .gt-note:empty { display: none; }
 .theme-opts.dim { opacity: .45; }
 .tg > svg, .tg > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; } .tg > svg { overflow: visible; } .tg > svg, .tgm > svg { pointer-events: none; }
 .tgm { position: relative; width: 56px; height: 56px; flex: none; } .tgm > svg, .tgm > canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .tgm > svg { overflow: visible; }
 .minis:has(.tgm) { gap: 6px; }
+/* ───── 시뮬레이션: 정지는 네모 버튼, 하단 바 자리는 타임라인 (2026-12-09) ───── */
+.pill-btn.danger.sq { width: 46px; padding: 0; flex: none; border-radius: 12px; }
+:root.ui-flip .pill-btn.danger.sq { width: 34px; border-radius: 9px; }
+.sim-bar { display: none; position: relative; z-index: 6; flex: none; align-items: center; gap: 12px; height: 70px; width: min(488px, calc(100% - 32px)); align-self: center; margin: 0 0 calc(12px + env(safe-area-inset-bottom)); padding: 0 22px; border-radius: 35px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.sim-bar input { flex: 1; min-width: 0; height: 36px; margin: 0; accent-color: var(--accent); touch-action: none; }
+.app.replaying .nav { display: none; }
+.app.replaying .sim-bar { display: flex; }
+:root.wide .sim-bar { width: 540px; }
+:root.ui-flip .sim-bar { order: 2; flex-direction: column; width: 56px; height: calc(100% - 24px); margin: 0 8px 0 0; padding: 14px 0; border-radius: 28px; font-size: 11px; }
+:root.ui-flip .sim-bar input { writing-mode: vertical-lr; width: 36px; height: auto; min-height: 0; }
 </style>
 <link rel="stylesheet" href="themes.css">
 </head>
@@ -958,6 +968,9 @@ body.selecting #recList { padding-bottom: 150px; }
     <button id="navHome" class="mid pop" aria-label="측정"><img src="assets/ic-measure.png" alt=""></button>
     <button id="navSettings" class="pop" aria-label="설정"><img src="assets/ic-settings.png" alt=""></button>
   </nav>
+  <div class="sim-bar glass" id="simBar">
+    <span id="simCur">0:00</span><input type="range" id="simSeek" min="0" value="0" step="1" aria-label="시뮬레이션 타임라인"><span id="simEnd">0:00</span>
+  </div>
 </div>
 
 <!-- 기록 상세 -->
