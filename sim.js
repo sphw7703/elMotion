@@ -138,12 +138,23 @@ const simMaker = (() => {
       return await makeOnce(rec, onProgress, isCancelled, stillAt, "cpu");
     } finally { if (stillAt == null) VG.disarm(); }
   }
+  /** HDR로 만들다 오류가 나면 같은 방식의 SDR로 처음부터 다시 */
   async function makeOnce(rec, onProgress, isCancelled, stillAt, dev) {
+    try { return await makeRun(rec, onProgress, isCancelled, stillAt, dev, true); }
+    catch (e) {
+      if (!(e && e.hdrRun) || (isCancelled && isCancelled())) throw e;
+      console.warn("HDR로 시뮬레이션 만들기 실패 → SDR로 다시 만듦:", e);
+      onProgress && onProgress(0, "HDR 오류, SDR로 다시 만들어요");
+      return await makeRun(rec, onProgress, isCancelled, stillAt, dev, false);
+    }
+  }
+  async function makeRun(rec, onProgress, isCancelled, stillAt, dev, hdr) {
     if (stillAt == null && (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined")) throw new Error("이 브라우저는 영상 만들기를 지원하지 않아요. 크롬 최신 버전에서 해 주세요.");
     if (rec.vert.length / FS > MAX_SEC) throw new Error("시뮬레이션은 5분까지의 기록만 만들 수 있어요.");
     const picked = stillAt == null ? await VG.enc(["avc1.64001F", "avc1.4D401F", "avc1.42001F", "avc1.640028", "avc1.640020"], { width: OW, height: OH, bitrate: 6e6, framerate: FPS, avc: { format: "avc" }, latencyMode: "quality" }, dev) : null;
     if (!picked && stillAt == null) throw new Error("이 기기에서는 1280×720 영상을 만들 수 없어요.");
-    const cfg = picked && picked.cfg, bad = e => { if (e && dev !== "cpu") e.vgFail = true; return e; };   // bad: GPU 방식에서 난 오류 표시
+    const wantH = hdr && stillAt == null && gt.on && VG.HDR.use(gt.id), pickedH = wantH ? await VG.HDR.pick(OW, OH, FPS, 8e6, dev) : null, isHdr = !!pickedH;   // HDR(자운·빛줄기·하늬서리): 색 영상만 10비트 HEVC
+    const cfg = picked && picked.cfg, bad = e => { if (e) { if (isHdr) e.hdrRun = true; else if (dev !== "cpu") e.vgFail = true; } return e; };   // bad: GPU 방식에서 난 오류 표시
     try { await document.fonts.load(F(800, 40)); await document.fonts.load(F(200, 40)); await document.fonts.load(F(400, 20)); } catch (e) { /* 기본 글꼴 */ }
     const P = { key: true, dark: false, ink: "#131A2B", ink2: "#48526A", ink3: "#8691A7", colors: [], glass: await loadImg("assets/glass.webp"),
       triGlass: await loadImg("assets/glass-tri.webp"), triSil: await loadImg("assets/glass-tri-sil.webp") };
@@ -153,13 +164,14 @@ const simMaker = (() => {
     const Pg = Object.assign({}, P, { glassCard: true });
     const R = replay(rec), fr = plan(R), N = fr.length, tot = R.n / FS;
     if (gt.on) await TG.prep(gt.id, null, { px: 448 });   // 시안 SVG를 448px 비트맵으로 (게이지는 영상에서 약 313px)
-    const gs = stillAt == null && dev === "auto" ? await VG.split(OW, OH) : null;   // GPU 합성 (안 되면 null → CPU 방식)
-    if (stillAt == null) VG.last = { hw: !!(picked && picked.hw), comp: gs ? gs.kind : null };
+    const gs = stillAt == null && dev === "auto" && !isHdr ? await VG.split(OW, OH) : null;   // GPU 합성 (안 되면 null → CPU 방식). HDR는 CPU에서 10비트로 바꾼다
+    if (stillAt == null) VG.last = { hw: !!((isHdr ? pickedH : picked) && (isHdr ? pickedH : picked).hw), comp: gs ? gs.kind : null, hdr: isHdr, hdrWant: wantH };
     const cv = document.createElement("canvas"); cv.width = OW; cv.height = OH; const g = cv.getContext("2d", { willReadFrequently: !gs });   // GPU 합성이면 캔버스를 GPU에 둔다
     if (stillAt != null) { const o = fr[clamp(Math.round(stillAt * FPS), 0, N - 1)]; if (P.tg) await TG.settle(() => draw(g, P, Pg, R, o, tot)); else draw(g, P, Pg, R, o, tot); return await new Promise(ok => cv.toBlob(ok, "image/png")); }
     // 한 프레임을 색 영상 · 마스크 영상으로 나눈다 (영상 만들기와 같은 방식: GPU는 VG.split 셰이더, CPU는 VG.cpuSplit)
     const PX = OW * OH, colBuf = gs ? null : new Uint8ClampedArray(PX * 4), matBuf = gs ? null : new Uint8ClampedArray(PX * 4), has = gs ? null : new Uint8Array(PX);
-    const mkEnc = () => {
+    const hbuf = isHdr ? new Uint16Array(OW * OH * 3 / 2) : null;
+    const mkEnc = (cfg) => {
       const o = { samples: [], avcC: null, err: null };
       o.enc = new VideoEncoder({
         output: (chunk, meta) => { const d = new Uint8Array(chunk.byteLength); chunk.copyTo(d); o.samples.push({ data: d, key: chunk.type === "key" });
@@ -168,7 +180,7 @@ const simMaker = (() => {
       });
       o.enc.configure(cfg); return o;
     };
-    const E1 = mkEnc(), E2 = mkEnc(), QMAX = gs ? 2 : 4;   // GPU 방식은 프레임이 GPU 메모리를 차지해 대기열을 짧게
+    const E1 = mkEnc(isHdr ? pickedH.cfg : cfg), E2 = mkEnc(cfg), QMAX = gs ? 2 : 4;   // GPU 방식은 프레임이 GPU 메모리를 차지해 대기열을 짧게
     try {
       for (let i = 0; i < N; i++) {
         if (E1.err || E2.err) throw E1.err || E2.err;
@@ -179,7 +191,9 @@ const simMaker = (() => {
         if (gs) [f1, f2] = gs.frames(cv, Object.assign({ alpha: "discard" }, ts));
         else {
           VG.cpuSplit(g.getImageData(0, 0, OW, OH).data, OW, OH, colBuf, matBuf, has);
-          f1 = new VideoFrame(colBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts)); f2 = new VideoFrame(matBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts));
+          if (isHdr) { VG.HDR.toI420P10(colBuf, OW, OH, hbuf); f1 = new VideoFrame(hbuf, Object.assign({ format: "I420P10", codedWidth: OW, codedHeight: OH, colorSpace: VG.HDR.CS }, ts)); }
+          else f1 = new VideoFrame(colBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts));
+          f2 = new VideoFrame(matBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts));
         }
         E1.enc.encode(f1, key); f1.close(); E2.enc.encode(f2, key); f2.close();
         while (E1.enc.encodeQueueSize > QMAX || E2.enc.encodeQueueSize > QMAX) await new Promise(r => setTimeout(r, 4));
@@ -192,7 +206,7 @@ const simMaker = (() => {
     if (!E1.avcC || !E2.avcC) throw bad(new Error("영상 정보를 만들지 못했어요."));
     onProgress && onProgress(1, "영상 합치는 중");
     await new Promise(r => setTimeout(r, 40));   // 안내 글이 먼저 그려지게
-    return { color: mux(E1.samples, E1.avcC, OW, OH, FPS), matte: mux(E2.samples, E2.avcC, OW, OH, FPS) };
+    return { color: mux(E1.samples, E1.avcC, OW, OH, FPS, isHdr), matte: mux(E2.samples, E2.avcC, OW, OH, FPS), hdr: isHdr };
   }
 
   /** 상세 화면의 시뮬레이션 버튼 */
@@ -213,8 +227,8 @@ const simMaker = (() => {
         ok = await saveBlobs([{ blob: out.color, name: base + "_색.mp4" }, { blob: out.matte, name: base + "_마스크.mp4" }], "시뮬레이션 영상 저장·공유", m => { const a = $("#vidP"); if (a) a.textContent = m; });
       } catch (e) { close && close(); close = null; saveFailDlg(e); return; }
       close && close(); close = null;
-      if (ok === "dev") toast(`다운로드/elMotion 폴더에 시뮬레이션 영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB · ${took}`, 6500);
-      else if (ok) toast(`시뮬레이션 영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB · ${took}`, 5200);
+      if (ok === "dev") toast(`다운로드/elMotion 폴더에 시뮬레이션 영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB · ${took}${VG.hdrNote()}`, 6500);
+      else if (ok) toast(`시뮬레이션 영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB · ${took}${VG.hdrNote()}`, 5200);
     } catch (e) {
       close && close();
       toast(cancelled ? "시뮬레이션 만들기를 취소했어요." : (e && e.message) || "시뮬레이션을 만들지 못했어요.", 4500);

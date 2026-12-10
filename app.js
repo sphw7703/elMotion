@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.14";
+const APP_VERSION = "0.18.16";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -426,11 +426,11 @@ const ROT = {
   has(id, sh) { return sh === "c" && !!this.IDS[id]; },
   px(css) { return clamp(Math.ceil(css * Math.min(window.devicePixelRatio || 1, 3) / 32) * 32, 96, 640); },
   cache: new Map(), busy: new Map(), bytes: 0, MAX: 64 * 1048576, tmp: null,
-  peek(id, k, px) { const key = `${id}|${k}|${px}`, L = this.cache.get(key); if (L) { this.cache.delete(key); this.cache.set(key, L); } return L; },
-  load(id, k, px) {
-    const key = `${id}|${k}|${px}`; if (this.cache.has(key)) return Promise.resolve(this.cache.get(key));
+  peek(id, k, px, vid) { const key = `${id}|${k}|${px}${vid ? 'v' : ''}`, L = this.cache.get(key); if (L) { this.cache.delete(key); this.cache.set(key, L); } return L; },
+  load(id, k, px, vid) {   // vid: 영상 전용 그림(앱 그림과 따로 보관)
+    const key = `${id}|${k}|${px}${vid ? 'v' : ''}`; if (this.cache.has(key)) return Promise.resolve(this.cache.get(key));
     if (!this.busy.has(key)) this.busy.set(key, (async () => {
-      const L = {}; for (const n of this.IDS[id].parts) { L[n] = await GTS.raster(GT.layer(id, k, n, px), px); if (!L[n]) return null; }
+      const L = {}; for (const n of this.IDS[id].parts) { L[n] = await GTS.raster(GT.layer(id, k, n, px, vid), px); if (!L[n]) return null; }
       this.cache.set(key, L); this.bytes += this.IDS[id].parts.length * px * px * 4;
       for (const [k0, L0] of this.cache) { if (this.bytes <= this.MAX || k0 === key) break; this.cache.delete(k0); this.bytes -= Object.values(L0).reduce((a, c) => a + c.width * c.height * 4, 0); }
       return L;

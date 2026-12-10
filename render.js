@@ -54,12 +54,13 @@ const videoMaker = (() => {
   const full = (type, ver, flags, ...parts) => box(type, u8(ver), Uint8Array.of((flags >> 16) & 255, (flags >> 8) & 255, flags & 255), ...parts);
   const zeros = n => new Uint8Array(n);
   const MATRIX = cat([u32(0x10000), u32(0), u32(0), u32(0), u32(0x10000), u32(0), u32(0), u32(0), u32(0x40000000)]);
-  function mux(samples, avcC, w, h, fps) {
+  function mux(samples, avcC, w, h, fps, hevc) {   // hevc: true면 10비트 HEVC(HDR) 트랙 (avcC 자리에 hvcC가 온다)
     const n = samples.length, durMs = Math.round(n / fps * 1000);
-    const ftyp = box("ftyp", enc.encode("isom"), u32(512), enc.encode("isomiso2avc1mp41"));
+    const ftyp = box("ftyp", enc.encode("isom"), u32(512), enc.encode(hevc ? "isomiso2hvc1mp41" : "isomiso2avc1mp41"));
     const mdatHead = cat([u32(8 + samples.reduce((a, s) => a + s.data.length, 0)), enc.encode("mdat")]);
     const keys = []; samples.forEach((s, i) => { if (s.key) keys.push(i + 1); });
-    const avc1 = box("avc1", zeros(6), u16(1), u16(0), u16(0), zeros(12), u16(w), u16(h), u32(0x480000), u32(0x480000), u32(0), u16(1), zeros(32), u16(0x18), u16(0xffff), box("avcC", avcC));
+    const avc1 = box(hevc ? "hvc1" : "avc1", zeros(6), u16(1), u16(0), u16(0), zeros(12), u16(w), u16(h), u32(0x480000), u32(0x480000), u32(0), u16(1), zeros(32), u16(0x18), u16(0xffff),
+      hevc ? box("hvcC", avcC) : box("avcC", avcC), ...(hevc ? [box("colr", enc.encode("nclx"), u16(9), u16(16), u16(9), u8(0))] : []));   // colr: BT.2020 · PQ · 제한 범위
     const stbl = box("stbl",
       full("stsd", 0, 0, u32(1), avc1),
       full("stts", 0, 0, u32(1), u32(n), u32(1)),
@@ -113,8 +114,8 @@ const videoMaker = (() => {
       const jobs = [...this.need.values()]; this.need.clear(); const px = this.px;
       for (let n = 0; n < jobs.length; n += 3) {
         await Promise.all(jobs.slice(n, n + 3).map(async ([key, id, sh, k, i]) => {
-          if (i < 0) { await ROT.load(id, k, px); return; }   // 돌려 그리는 원형의 겹
-          const c = await GTS.raster(GT.body(id, sh, k, { v: i / this.VG, lite: false }, px), px);
+          if (i < 0) { await ROT.load(id, k, px, true); return; }   // 돌려 그리는 원형의 겹
+          const c = await GTS.raster(GT.body(id, sh, k, { v: i / this.VG, lite: false, vid: 1 }, px), px);
           if (c) { this.cache.set(key, c); this.bytes += px * px * 4; }
         }));
         await new Promise(r => setTimeout(r, 0));
@@ -146,7 +147,7 @@ const videoMaker = (() => {
       const id = P.tg, VG = this.VG, spin = ROT.has(id, sh), pos = Math.max(0, Math.min(1, level)) * VG, i0 = Math.floor(pos), f = pos - i0;
       const A = spin ? null : this.get(id, sh, kind, i0), B = !spin && f > .002 && i0 < VG ? this.get(id, sh, kind, i0 + 1) : null;
       if (spin) {   // 원형 L1·L2: 칸을 섞지 않고 값 그대로 돌려 그린다
-        const px = this.px, L = ROT.peek(id, kind, px);
+        const px = this.px, L = ROT.peek(id, kind, px, true);
         if (!L) this.need.set(`rot|${id}|${kind}`, ["", id, sh, kind, -1]);
         else { const c = this.rc && this.rc.width === px ? this.rc : (this.rc = Object.assign(document.createElement("canvas"), { width: px, height: px })); ROT.paint(c, id, L, level); g.imageSmoothingQuality = "high"; g.drawImage(c, x, y, d, d); }
       } else if (A && B) {   // 이웃 두 칸 섞기: (1-f)·A + f·B 를 따로 합쳐 두고 한 번에 얹는다 (아래 장면과 더해지지 않게)
@@ -442,8 +443,48 @@ void main() {
       try { prefs.set("vdev", next); } catch (e) { /* 무시 */ }
       return `지난 영상 만들기 중에 앱이 종료돼서 '${next === "enc" ? "인코더만 GPU" : "CPU만"}' 방식으로 바꿨어요.`;
     },
-    tag() { return `인코더 ${this.last.hw ? "GPU" : "CPU"} · 합성 ${this.last.comp || "CPU"}`; },
+    tag() { return `인코더 ${this.last.hw ? "GPU" : "CPU"} · 합성 ${this.last.comp || "CPU"}${this.last.hdr ? " · HDR" : ""}`; },
+    /** 저장 알림에 붙이는 말: HDR로 만들었는지, 못 만들어 SDR로 저장했는지 (HDR 테마가 아니면 빈 글) */
+    hdrNote() { return this.last.hdr ? " · HDR" : this.last.hdrWant ? " · HDR 인코더가 없어 SDR로 저장" : ""; },
     took(t0) { const s = Math.round((performance.now() - t0) / 1000); return s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`; },
+    /** HDR (2026-12-11 사용자 요청): 자운·빛줄기·하늬서리 테마의 영상·시뮬레이션은 색 영상을 10비트 HEVC(BT.2020·PQ)로 만든다.
+     *  마스크 영상은 지금처럼 8비트 흑백. 흰색에 가까운 곳(반짝임·밝은 테두리)만 SDR 흰색(203니트) 위로 올려 밝게 하고, 나머지는 SDR 밝기 그대로. 인코더가 없으면 SDR로 되돌린다. */
+    HDR: {
+      IDS: { G1: 1, L1: 1, L2: 1 },
+      CODECS: ["hvc1.2.4.L150.B0", "hvc1.2.4.L153.B0", "hvc1.2.4.L156.B0"],   // 2560×1190 60프레임은 레벨 5.0 이상
+      GAIN: 1.8, REF: 203, N: 4096, T: null,   // GAIN: 가장 밝은 흰색을 SDR 흰색의 (1+GAIN)배(약 570니트)까지 올린다
+      CS: { primaries: "bt2020", transfer: "pq", matrix: "bt2020-ncl", fullRange: false },
+      use(id) { return !!this.IDS[id]; },
+      /** 10비트 프레임과 HEVC 인코더를 이 기기가 받아 주는지. 안 되면 null */
+      async pick(w, h, fps, bitrate, dev) {
+        try { if (typeof VideoEncoder === "undefined") return null; new VideoFrame(new Uint16Array(24), { format: "I420P10", codedWidth: 4, codedHeight: 4, timestamp: 0 }).close(); } catch (e) { return null; }
+        return await VG.enc(this.CODECS, { width: w, height: h, bitrate, framerate: fps, hevc: { format: "hevc" }, latencyMode: "quality" }, dev);
+      },
+      tabs() {
+        if (this.T) return this.T;
+        const N = this.N, lin = new Float32Array(256), fac = new Float32Array(256), pq = new Float32Array(N + 1), xmax = (1 + this.GAIN) * this.REF / 1e4;
+        for (let i = 0; i < 256; i++) { const v = i / 255, l = v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4), x = Math.min(1, Math.max(0, (l - .7) / .3)); lin[i] = l; fac[i] = 1 + this.GAIN * x * x * (3 - 2 * x); }
+        const m1 = .1593017578125, m2 = 78.84375, c1 = .8359375, c2 = 18.8515625, c3 = 18.6875;
+        for (let i = 0; i <= N; i++) { const x = xmax * (i / N) * (i / N), y = Math.pow(x, m1); pq[i] = Math.pow((c1 + c2 * y) / (1 + c3 * y), m2); }
+        return (this.T = { lin, fac, pq, S: N / Math.sqrt(xmax) });
+      },
+      /** 8비트 sRGB 색(RGBX) → 10비트 4:2:0 (BT.2020·PQ·제한 범위). out: Uint16Array(W×H×1.5), 값은 아래 10비트 */
+      toI420P10(src, W, H, out) {
+        const { lin, fac, pq, S } = this.tabs(), N = this.N, k = this.REF / 1e4, UP = W * H, cw = W >> 1, VP = UP + cw * (H >> 1);
+        const pe = x => { const q = (Math.sqrt(x) * S + .5) | 0; return pq[q > N ? N : q]; };
+        for (let by = 0; by < H; by += 2) for (let bx = 0; bx < W; bx += 2) {
+          let sr = 0, sg = 0, sb = 0;
+          for (let dy = 0; dy < 2; dy++) { const row = (by + dy) * W; for (let dx = 0; dx < 2; dx++) {
+            const j = (row + bx + dx) * 4, r = src[j], g = src[j + 1], b = src[j + 2], m = r > g ? (r > b ? r : b) : (g > b ? g : b), f = fac[m] * k, lr = lin[r] * f, lg = lin[g] * f, lb = lin[b] * f;
+            const er = pe(.6274 * lr + .3293 * lg + .0433 * lb), eg = pe(.0691 * lr + .9195 * lg + .0114 * lb), eb = pe(.0164 * lr + .088 * lg + .8956 * lb);   // sRGB → BT.2020 (선형) → PQ
+            out[row + bx + dx] = (64 + 876 * (.2627 * er + .678 * eg + .0593 * eb) + .5) | 0;
+            sr += er; sg += eg; sb += eb;
+          } }
+          sr *= .25; sg *= .25; sb *= .25; const y = .2627 * sr + .678 * sg + .0593 * sb, o = (by >> 1) * cw + (bx >> 1);
+          out[UP + o] = (512 + 896 * (sb - y) / 1.8814 + .5) | 0; out[VP + o] = (512 + 896 * (sr - y) / 1.4746 + .5) | 0;
+        }
+      },
+    },
     /** 인코더 설정 고르기: 하드웨어 → 브라우저 자동 순서로 (CPU만이면 소프트웨어 → 자동) 기기가 받아 주는 첫 설정 */
     async enc(codecs, base, dev) {
       for (const a of dev === "cpu" ? ["prefer-software", "no-preference"] : ["prefer-hardware", "no-preference"]) for (const codec of codecs) {   // auto·enc: 하드웨어 먼저
@@ -557,11 +598,22 @@ void main() {
       return await makeOnce(rec, onProgress, isCancelled, stillAt, "cpu");
     } finally { if (stillAt == null) VG.disarm(); }
   }
+  /** HDR로 만들다 오류가 나면(인코더 문제 등) 같은 방식의 SDR로 처음부터 다시 */
   async function makeOnce(rec, onProgress, isCancelled, stillAt, dev) {
+    try { return await makeRun(rec, onProgress, isCancelled, stillAt, dev, true); }
+    catch (e) {
+      if (!(e && e.hdrRun) || (isCancelled && isCancelled())) throw e;
+      console.warn("HDR로 영상 만들기 실패 → SDR로 다시 만듦:", e);
+      onProgress && onProgress(0, "HDR 오류, SDR로 다시 만들어요");
+      return await makeRun(rec, onProgress, isCancelled, stillAt, dev, false);
+    }
+  }
+  async function makeRun(rec, onProgress, isCancelled, stillAt, dev, hdr) {
     if (stillAt == null && typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") throw new Error("이 브라우저는 영상 만들기를 지원하지 않아요. 크롬 최신 버전에서 해 주세요.");
     const picked = stillAt == null ? await VG.enc(VG.CODECS, { width: OW, height: OH, bitrate: 22e6, framerate: FPS, avc: { format: "avc" }, latencyMode: "quality" }, dev) : null;
     if (!picked && stillAt == null) throw new Error("이 기기에서는 2560×1190 영상을 만들 수 없어요.");
-    const cfg = picked && picked.cfg, bad = e => { if (e && dev !== "cpu") e.vgFail = true; return e; };   // bad: GPU 방식에서 난 오류 표시
+    const wantH = hdr && stillAt == null && gt.on && VG.HDR.use(gt.id), pickedH = wantH ? await VG.HDR.pick(OW, OH, FPS, 30e6, dev) : null, isHdr = !!pickedH;   // HDR: 색 영상만 10비트 HEVC
+    const cfg = picked && picked.cfg, bad = e => { if (e) { if (isHdr) e.hdrRun = true; else if (dev !== "cpu") e.vgFail = true; } return e; };   // bad: GPU 방식에서 난 오류 표시 (HDR는 CPU 합성이라 HDR 오류로 표시)
 
     const A = analysisOf(rec), m = A.m, ev = m.eval, S = A.series, dark = false;   // 앱이 다크 모드여도 게이지 장면은 항상 라이트 디자인(확정 시안) (2026-11-25)
     const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -776,8 +828,8 @@ void main() {
     };
 
     // 모션 블러 (2026-11-25 사용자 요청): 움직이는 구간은 프레임 반 동안(셔터 180°) 4번 그려 평균, 멈춘 구간은 한 번
-    const gs = stillAt == null && dev === "auto" ? await VG.split(OW, OH) : null;   // GPU 합성 (안 되면 null → CPU 방식)
-    if (stillAt == null) VG.last = { hw: !!(picked && picked.hw), comp: gs ? gs.kind : null };
+    const gs = stillAt == null && dev === "auto" && !isHdr ? await VG.split(OW, OH) : null;   // GPU 합성 (안 되면 null → CPU 방식). HDR는 CPU에서 10비트로 바꾼다
+    if (stillAt == null) VG.last = { hw: !!((isHdr ? pickedH : picked) && (isHdr ? pickedH : picked).hw), comp: gs ? gs.kind : null, hdr: isHdr, hdrWant: wantH };
     const fcv = document.createElement("canvas"); fcv.width = OW; fcv.height = OH; const fg = fcv.getContext("2d", { willReadFrequently: !gs });   // GPU 합성이면 화면 캔버스를 GPU에 둔다 (CPU로 읽을 때만 willReadFrequently)
     const MOVING = [[.1, 2.4], [T.gOut - .05, T.aiIn + 1.1], [T.zoom - .05, Math.max(T.zoomEnd + .9, T.chartsIn + (charts4.length - 1) * T.chartGap + 1.3)]];
     const renderFrame = t => {
@@ -795,7 +847,8 @@ void main() {
     }
     // 한 프레임을 색 영상 · 마스크 영상으로 나눈다 (GPU: VG.split 셰이더 / CPU: VG.cpuSplit, 설명은 VG에)
     const PX = OW * OH, colBuf = gs ? null : new Uint8ClampedArray(PX * 4), matBuf = gs ? null : new Uint8ClampedArray(PX * 4), has = gs ? null : new Uint8Array(PX);
-    const mkEnc = () => {
+    const hbuf = isHdr ? new Uint16Array(OW * OH * 3 / 2) : null;
+    const mkEnc = (cfg) => {
       const o = { samples: [], avcC: null, err: null };
       o.enc = new VideoEncoder({
         output: (chunk, meta) => { const d = new Uint8Array(chunk.byteLength); chunk.copyTo(d); o.samples.push({ data: d, key: chunk.type === "key" });
@@ -804,7 +857,7 @@ void main() {
       });
       o.enc.configure(cfg); return o;
     };
-    const E1 = mkEnc(), E2 = mkEnc(), QMAX = gs ? 2 : 4;   // GPU 방식은 프레임이 GPU 메모리를 차지해 대기열을 짧게
+    const E1 = mkEnc(isHdr ? pickedH.cfg : cfg), E2 = mkEnc(cfg), QMAX = gs ? 2 : 4;   // GPU 방식은 프레임이 GPU 메모리를 차지해 대기열을 짧게
     const N = Math.round(DUR * FPS);
     try {
       for (let i = 0; i < N; i++) {
@@ -816,7 +869,9 @@ void main() {
         if (gs) [f1, f2] = gs.frames(fcv, Object.assign({ alpha: "discard" }, ts));
         else {
           VG.cpuSplit(fg.getImageData(0, 0, OW, OH).data, OW, OH, colBuf, matBuf, has);
-          f1 = new VideoFrame(colBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts)); f2 = new VideoFrame(matBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts));
+          if (isHdr) { VG.HDR.toI420P10(colBuf, OW, OH, hbuf); f1 = new VideoFrame(hbuf, Object.assign({ format: "I420P10", codedWidth: OW, codedHeight: OH, colorSpace: VG.HDR.CS }, ts)); }
+          else f1 = new VideoFrame(colBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts));
+          f2 = new VideoFrame(matBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts));
         }
         E1.enc.encode(f1, key); f1.close(); E2.enc.encode(f2, key); f2.close();
         while (E1.enc.encodeQueueSize > QMAX || E2.enc.encodeQueueSize > QMAX) await new Promise(r => setTimeout(r, 4));
@@ -833,7 +888,7 @@ void main() {
     if (!E1.avcC || !E2.avcC) throw bad(new Error("영상 정보를 만들지 못했어요."));
     onProgress && onProgress(1, "영상 합치는 중");
     await new Promise(r => setTimeout(r, 40));   // 안내 글이 먼저 그려지게
-    return { color: mux(E1.samples, E1.avcC, OW, OH, FPS), matte: mux(E2.samples, E2.avcC, OW, OH, FPS) };
+    return { color: mux(E1.samples, E1.avcC, OW, OH, FPS, isHdr), matte: mux(E2.samples, E2.avcC, OW, OH, FPS), hdr: isHdr };
   }
 
   /** 상세 화면의 영상 버튼 */
@@ -854,8 +909,8 @@ void main() {
         ok = await saveBlobs([{ blob: out.color, name: base + "_색.mp4" }, { blob: out.matte, name: base + "_마스크.mp4" }], "영상 저장·공유", m => { const a = $("#vidP"); if (a) a.textContent = m; });
       } catch (e) { close && close(); close = null; saveFailDlg(e); return; }
       close && close(); close = null;
-      if (ok === "dev") toast(`다운로드/elMotion 폴더에 영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB · ${took}`, 6500);
-      else if (ok) toast(`영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB · ${took}`, 5200);
+      if (ok === "dev") toast(`다운로드/elMotion 폴더에 영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB · ${took}${VG.hdrNote()}`, 6500);
+      else if (ok) toast(`영상 두 개를 저장했어요: 색 ${mb(out.color)} MB · 마스크 ${mb(out.matte)} MB · ${took}${VG.hdrNote()}`, 5200);
     } catch (e) {
       close && close();
       toast(cancelled ? "영상 만들기를 취소했어요." : (e && e.message) || "영상을 만들지 못했어요.", 4500);

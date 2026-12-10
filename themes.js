@@ -235,22 +235,31 @@ STYLES.G1 = { name: '프로스트 아치', def: { c: '#a98cff', bg: '#eef2f8' },
     const g = G(shape), dark = lum(bg) < .35, ink = dark ? '#ffffff' : '#2a2e38', dim = dark ? 'rgba(255,255,255,.62)' : 'rgba(42,46,56,.62)';
     const R = 124, W = g.w(30), tk = g.track(R), f1 = uid('b'), f2 = uid('b'), gid = uid('g'), cg = uid('g');
     let s = `<defs>${blur(f1, 7)}${blur(f2, 2.2)}
-      <radialGradient id="${cg}" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#fff" stop-opacity="${dark ? .16 : .62}"/><stop offset=".7" stop-color="${dark ? '#3a4150' : '#fff'}" stop-opacity="${dark ? .5 : .26}"/><stop offset="1" stop-color="${dark ? '#1a1d24' : '#dfe6f0'}" stop-opacity="${dark ? .62 : .38}"/></radialGradient></defs>`;
+      <radialGradient id="${cg}" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#fff" stop-opacity="${dark ? .16 : .62}"/><stop offset=".7" stop-color="${dark ? '#3a4150' : '#fff'}" stop-opacity="${dark ? .5 : .26}"/><stop offset="1" stop-color="${dark ? '#1a1d24' : '#dfe6f0'}" stop-opacity="${dark ? .62 : .38}"/></radialGradient>
+      <radialGradient id="${cg}m" cx="50%" cy="46%" r="70%"><stop offset="0" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity=".1"/></radialGradient>
+      <filter id="${cg}n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="1" seed="7" result="t"/><feColorMatrix in="t" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 -.5"/></filter>
+      <clipPath id="${cg}c"><path d="${g.body(88)}"/></clipPath></defs>`;
     // 바깥 번짐
-    s += `<path d="${tk.d(0, 1)}" stroke="#fff" stroke-opacity="${dark ? .14 : .55}" stroke-width="${W + 10}" fill="none" stroke-linecap="round" filter="url(#${f1})"/>`;
+    s += `<path d="${tk.d(0, D.vid ? D.v : 1)}" stroke="#fff" stroke-opacity="${dark ? .14 : .55}" stroke-width="${W + 10}" fill="none" stroke-linecap="round" filter="url(#${f1})"/>`;
     s += `<path d="${tk.d(0, D.v)}" stroke="${c}" stroke-opacity=".55" stroke-width="${W}" fill="none" stroke-linecap="round" filter="url(#${f1})"/>`;
     // 남은 구간: 서리 유리
-    s += `<path d="${tk.d(D.v - .02, 1)}" stroke="#fff" stroke-opacity="${dark ? .16 : .5}" stroke-width="${W}" fill="none" stroke-linecap="round"/>`;
+    s += `<path d="${tk.d(D.v - .02, 1)}" stroke="#fff" stroke-opacity="${D.vid ? .1 : dark ? .16 : .5}" stroke-width="${W}" fill="none" stroke-linecap="round"/>`;
     // 채워진 구간: 반투명 파스텔 그라데이션
     s += `<g opacity="${dark ? .9 : .82}">${gradStroke(tk, 0, D.v, W, [mix(c, '#ffffff', .78), mix(c, '#ffffff', .4), c, mix(c, '#ffffff', .15)])}</g>`;
     // 유리 가장자리 빛
     const tO = g.track(R + W / 2 - 1.5), tI = g.track(R - W / 2 + 1.5);
-    s += `<path d="${tO.d(0, 1)}" stroke="#fff" stroke-opacity=".85" stroke-width="1.4" fill="none" stroke-linecap="round"/>`;
-    s += `<path d="${tI.d(0, 1)}" stroke="#fff" stroke-opacity=".45" stroke-width="1" fill="none" stroke-linecap="round"/>`;
+    if (D.vid) {   // 영상 전용: 채워진 구간은 그대로, 남은 구간(10% 유리)은 가장자리 빛을 약하게
+      s += `<path d="${tO.d(0, D.v)}" stroke="#fff" stroke-opacity=".85" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="${tO.d(D.v, 1)}" stroke="#fff" stroke-opacity=".3" stroke-width="1.2" fill="none" stroke-linecap="round"/>`;
+      s += `<path d="${tI.d(0, D.v)}" stroke="#fff" stroke-opacity=".45" stroke-width="1" fill="none" stroke-linecap="round"/><path d="${tI.d(D.v, 1)}" stroke="#fff" stroke-opacity=".16" stroke-width="1" fill="none" stroke-linecap="round"/>`;
+    } else {
+      s += `<path d="${tO.d(0, 1)}" stroke="#fff" stroke-opacity=".85" stroke-width="1.4" fill="none" stroke-linecap="round"/>`;
+      s += `<path d="${tI.d(0, 1)}" stroke="#fff" stroke-opacity=".45" stroke-width="1" fill="none" stroke-linecap="round"/>`;
+    }
     s += `<path d="${g.track(R + W * .18).d(0, D.v)}" stroke="#fff" stroke-opacity=".35" stroke-width="${W * .22}" fill="none" stroke-linecap="round" filter="url(#${f2})"/>`;
     // 서리 원판
     const RD = 88;
-    s += `<path d="${g.body(RD)}" fill="url(#${cg})"/>`;
+    s += `<path d="${g.body(RD)}" fill="url(#${cg}${D.vid ? 'm' : ''})"/>`;
+    if (D.vid) s += `<g clip-path="url(#${cg}c)" opacity=".22"><rect x="0" y="0" width="300" height="300" filter="url(#${cg}n)"/></g>`;   // 매트: 고운 낟알
     s += `<path d="${g.body(RD)}" fill="none" stroke="${dark ? 'rgba(0,0,0,.45)' : 'rgba(70,78,96,.5)'}" stroke-width="3"/>`;
     s += `<path d="${g.body(RD - 2)}" fill="none" stroke="#fff" stroke-opacity="${dark ? .2 : .7}" stroke-width="1.2"/>`;
     if (g.c) {
@@ -416,8 +425,11 @@ STYLES.N3 = { name: '방사선 다이얼', def: { c: '#45c8ff', bg: '#04121c' },
 STYLES.L1 = { name: '빛줄기', def: { c: '#b89cff', bg: '#04040a' }, vars: [{ c: '#7ad7ff', bg: '#000000' }, { c: '#ffb36b', bg: '#0b0502' }],
   draw(shape, D, { c, bg }) {
     const g = G(shape), dg = uid('g'), f1 = uid('b'), f2 = uid('b'), f3 = uid('b'), lg = uid('g');
+    // 영상 전용(D.vid, 2026-12-11): 검은 원판은 검정 불투명도 60%
+    const dgStops = D.vid ? `<stop offset="0" stop-color="#000" stop-opacity=".6"/><stop offset=".85" stop-color="#000" stop-opacity=".6"/><stop offset="1" stop-color="#000" stop-opacity="0"/>`
+      : `<stop offset="0" stop-color="${mix(bg, '#000', .3)}" stop-opacity=".88"/><stop offset=".85" stop-color="${mix(bg, '#000', .2)}" stop-opacity=".7"/><stop offset="1" stop-color="${bg}" stop-opacity="0"/>`;
     const defs = `<defs>${blur(f1, 8)}${blur(f2, 2.5)}${blur(f3, 1)}
-      <radialGradient id="${dg}" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="${mix(bg, '#000', .3)}" stop-opacity=".88"/><stop offset=".85" stop-color="${mix(bg, '#000', .2)}" stop-opacity=".7"/><stop offset="1" stop-color="${bg}" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${dg}" cx="50%" cy="50%" r="50%">${dgStops}</radialGradient>
       <linearGradient id="${lg}" x1="0" x2="1"><stop offset="0" stop-color="${c}" stop-opacity="0"/><stop offset=".5" stop-color="${mix(c, '#fff', .3)}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>`;
     let s = `<path d="${g.body(132)}" fill="url(#${dg})"/>`;
     s += `<path d="${g.body(122)}" fill="none" stroke="#fff" stroke-opacity=".05" stroke-width="1"/>`;
@@ -628,7 +640,7 @@ STYLES.L2 = { name: '실크 리본', def: { c: '#5b42ff', bg: '#0b0e14' }, vars:
     const g = G(shape), RO = 134, RD = 78, DEP = RO - RD, full = g.c, W = full ? .75 : 1,   // full: 원형은 360° 고리 (2026-12-09)
       head = 135 + 270 * clamp(D.v, 0, 1),                  // 원형: 바늘 각도
       v = full ? .5 : clamp(D.v, .06, .97),                 // 원형: 바늘이 u=.5(12시)인 좌표로 그리고 통째로 돌린다
-      hot = hotOf(c), lav = mix(c, '#ffffff', .72), K = '#010104';
+      hot = hotOf(c), lav = mix(c, '#ffffff', .72), K = '#010104', KF = D.vid ? 'fill="#000" fill-opacity=".6"' : `fill="${K}"`;   // 영상 전용(D.vid): 검정 불투명도 60%
     const sm = x => x * x * (3 - 2 * x), fb = uid('b'), fb2 = uid('b'), gr = uid('g'), gn = uid('g'), gh = uid('g'), gb = uid('g'), fb3 = uid('b'), fb4 = uid('b');
     // 깊이별 트랙(바깥 가장자리 0 → 원판 DEP)을 미리 만들어 보간: 삼각형도 안쪽으로 접히지 않음
     const DK = 2, NT = Math.ceil(DEP / DK) + 1, tr = []; for (let k = 0; k < NT; k++) tr.push(full ? trackC(RO - k * DK, -270, 360) : g.track(RO - k * DK));
@@ -668,16 +680,16 @@ STYLES.L2 = { name: '실크 리본', def: { c: '#5b42ff', bg: '#0b0e14' }, vars:
       const mask = (id, kind) => `<mask id="${id}" maskUnits="userSpaceOnUse" x="-20" y="-20" width="340" height="340">${MODE === 2 ? '' : `<image href="${l2Mask(kind)}" x="-20" y="-20" width="340" height="340"/>`}</mask>`;
       s += `<defs>${mask(m1, 'ring')}${mask(m2, 'base')}</defs>`;
       const ring = MODE === 2 ? '' : `<image href="${l2Ring(c)}" x="6" y="6" width="288" height="288"/>`;
-      LY.base = `<defs>${mask(m2, 'base')}</defs><g mask="url(#${m2})"><circle cx="150" cy="150" r="${RO}" fill="${K}"/><circle cx="150" cy="150" r="${RO - 1}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity=".9"/></g>`;
+      LY.base = `<defs>${mask(m2, 'base')}</defs><g mask="url(#${m2})"><circle cx="150" cy="150" r="${RO}" ${KF}/><circle cx="150" cy="150" r="${RO - 1}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity=".9"/></g>`;
       LY.spin = ring; if (D.layer === 'mask') LY.mask = `<image href="${l2Mask('ring')}" x="-20" y="-20" width="340" height="340"/>`;
-      s += `<g mask="url(#${m2})"><circle cx="150" cy="150" r="${RO}" fill="${K}"/><circle cx="150" cy="150" r="${RO - 1}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity=".9"/></g>`;
+      s += `<g mask="url(#${m2})"><circle cx="150" cy="150" r="${RO}" ${KF}/><circle cx="150" cy="150" r="${RO - 1}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity=".9"/></g>`;
       s += `<g mask="url(#${m1})">${ring && rot(ring)}</g>`;
-      s += `<path d="${g.body(RD)}" fill="${K}"/>`;
+      s += `<path d="${g.body(RD)}" ${KF}/>`;
     } else {
     // 검은 바탕 (윤곽 안쪽 전체)
     let base = ''; for (let i = 0; i < NU; i++) { const p = P(i, notch(U[i])); base += (i ? 'L' : 'M') + F(p[0]) + ' ' + F(p[1]); }
     for (let i = NU - 1; i >= 0; i--) { const p = P(i, DEP); base += 'L' + F(p[0]) + ' ' + F(p[1]); }
-    s += `<path d="${base}Z" fill="${K}"/><path d="${g.body(RD)}" fill="${K}"/>`;
+    s += `<path d="${base}Z" ${KF}/><path d="${g.body(RD)}" ${KF}/>`;
     // 바늘 둘레 달아오름 (띠가 바랜 안쪽까지 원판 가장자리로 번짐)
     s += `<g>`;
     const ga = U.findIndex(u => u >= v - .16 * W), gz = U.findIndex(u => u >= Math.min(1, v + .24 * W)); s += strips(Math.max(0, ga), gz < 0 ? NU - 1 : gz, notch, null, D.lite ? 12 : 30, DEP, 1);
@@ -700,7 +712,7 @@ STYLES.L2 = { name: '실크 리본', def: { c: '#5b42ff', bg: '#0b0e14' }, vars:
     s += `<path d="${blade}" fill="#fff" opacity=".45" filter="url(#${fb})"/><path d="${blade}" fill="url(#${gb})"/>`;
     s += `<circle cx="${F(b0[0] + dir[0] * 6)}" cy="${F(b0[1] + dir[1] * 6)}" r="${g.c ? 16 : 10}" fill="${rgba(mix(hot, '#fff', .3), .55)}" filter="url(#${fb4})"/>`;
     s += `<circle cx="${F(b0[0])}" cy="${F(b0[1])}" r="${g.c ? 7 : 5}" fill="url(#${gh})" filter="url(#${fb2})"/>`;
-    if (full) { LY.mid = `<path d="${g.body(RD)}" fill="${K}"/>` + discRim; LY.head = s.slice(nd); s = s.slice(0, nd) + rot(LY.head); }
+    if (full) { LY.mid = `<path d="${g.body(RD)}" ${KF}/>` + discRim; LY.head = s.slice(nd); s = s.slice(0, nd) + rot(LY.head); }
     // 눈금: 바깥 가장자리 바로 안쪽, 약 20°마다
     let ticks = '';
     for (let i = 0; i < (full ? 16 : 15); i++) { const A = (135 + i * 22.5) * PI / 180, at = d => [150 + (RO - d) * Math.cos(A), 150 + (RO - d) * Math.sin(A)];
@@ -754,6 +766,6 @@ function gaugeTexts(id, shape, kind, D) {
   return t.map(f => NUMRE.test(f) ? f.replace(NUMRE, (m, a, b) => a + main + b) : f);
 }
 /** 돌려 그리는 원형(L1·L2)의 겹 하나. name: base·spin·mask·mid·head·top */
-const gaugeLayer = (id, kind, name, px) => gaugeBody(id, 'c', kind, { v: .5, layer: name }, px);
+const gaugeLayer = (id, kind, name, px, vid) => gaugeBody(id, 'c', kind, { v: .5, layer: name, vid: vid ? 1 : 0 }, px);   // vid: 영상 전용 그림
 window.GT = { layer: gaugeLayer, svg: gaugeSvg, body: gaugeBody, texts: gaugeTexts, VB, META, ORDER, DATA };
 })();

@@ -82,8 +82,11 @@ const fbauth = {
     } catch (e) { return null; }
   },
   async signOut() {
-    try { if (this.native) await this.plug().signOut(); else { const { A, au } = await this.webSdk(); await A.signOut(au); } } catch (e) { /* 무시 */ }
+    // 실패를 돌려준다: 세션이 남으면 다음 실행 때 복원되므로 호출한 쪽이 알아야 한다
+    let ok = true;
+    try { if (this.native) await this.plug().signOut(); else { const { A, au } = await this.webSdk(); await A.signOut(au); } } catch (e) { ok = false; }
     this.user = null;
+    return ok;
   },
 };
 const isCancel = e => !!e && (/cancel|closed|dismiss/i.test(String(e.code || "") + " " + String(e.message || "")));
@@ -108,7 +111,8 @@ const gsync = {
     this.checking = true; this.render();
     fbauth.restore().then(u => {
       this.checking = false;
-      if (u) this.on = true;                                             // 로그인 상태가 남아 있으면 연동 켬
+      if (u && prefs.get("sync.out", "0") === "1") fbauth.signOut();     // 직접 로그아웃했는데 세션이 남아 있으면 연동을 켜지 않고 다시 로그아웃
+      else if (u) this.on = true;                                        // 로그인 상태가 남아 있으면 연동 켬
       this.render(); if (this.live) this.soon(800);
     });
     this.preload();
@@ -134,13 +138,16 @@ const gsync = {
     } finally { clearTimeout(wd); }
     const u = fbauth.user;
     prefs.set("sync.who", u.email || u.name || (kind === "apple" ? "Apple 계정" : "Google 계정"));
+    prefs.set("sync.out", "0");
     this.on = true; this.render(); toast("로그인했어요. 동기화할게요.");
     this.run();
   },
   async disconnect() {
     if (!(await confirmDlg("로그아웃할까요?", "이 기기의 기록은 그대로 남고, 서버의 기록도 지워지지 않아요."))) return;
-    await fbauth.signOut();
-    this.on = false; this.state = ""; this.render(); toast("로그아웃했어요.");
+    prefs.set("sync.out", "1");                                          // signOut이 실패해도 다음 실행 때 자동으로 연동하지 않게
+    const ok = await fbauth.signOut();
+    this.on = false; this.state = ""; this.render();
+    toast(ok ? "로그아웃했어요." : "로그아웃을 끝내지 못했어요. 이 기기에서는 동기화를 껐고, 다음 실행 때 다시 시도할게요.", ok ? undefined : 6000);
   },
   /** '지금 맞추기' */
   async now() {
@@ -291,7 +298,7 @@ const gsync = {
     const row = x => {
       const left = Math.max(1, Math.ceil((this.KEEP - (Date.now() - +x.p.del)) / 864e5));
       const nm = x.p.nm || fmtDate(+x.p.st || 0);
-      return `<div class="trash-row"><div class="t"><b>${esc(nm)}</b><span>${left}일 뒤 완전히 지워져요</span></div><button class="pill-btn" data-fid="${x.id}">되살리기</button></div>`;
+      return `<div class="trash-row"><div class="t"><b>${esc(nm)}</b><span>${left}일 뒤 완전히 지워져요</span></div><button class="pill-btn" data-fid="${esc(x.id)}">되살리기</button></div>`;
     };
     dialog(`<h3>지운 기록</h3><p>지운 기록은 30일 동안 서버에 남아 있어요.</p>
       <div class="trash-list">${list.length ? list.map(row).join("") : `<p class="empty">지운 기록이 없어요.</p>`}</div>
