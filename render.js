@@ -54,13 +54,15 @@ const videoMaker = (() => {
   const full = (type, ver, flags, ...parts) => box(type, u8(ver), Uint8Array.of((flags >> 16) & 255, (flags >> 8) & 255, flags & 255), ...parts);
   const zeros = n => new Uint8Array(n);
   const MATRIX = cat([u32(0x10000), u32(0), u32(0), u32(0), u32(0x10000), u32(0), u32(0), u32(0), u32(0x40000000)]);
-  function mux(samples, avcC, w, h, fps, hevc) {   // hevc: true면 10비트 HEVC(HDR) 트랙 (avcC 자리에 hvcC가 온다)
+  function mux(samples, avcC, w, h, fps, kind) {   // kind: "hevc"(10비트 HEVC, avcC 자리에 hvcC) · "vp9"(10비트 VP9 프로파일 2, 설정 상자는 만들어 넣는다) · 없으면 H.264
     const n = samples.length, durMs = Math.round(n / fps * 1000);
-    const ftyp = box("ftyp", enc.encode("isom"), u32(512), enc.encode(hevc ? "isomiso2hvc1mp41" : "isomiso2avc1mp41"));
+    const ftyp = box("ftyp", enc.encode("isom"), u32(512), enc.encode(kind === "hevc" ? "isomiso2hvc1mp41" : kind === "vp9" ? "isomiso2mp41" : "isomiso2avc1mp41"));
     const mdatHead = cat([u32(8 + samples.reduce((a, s) => a + s.data.length, 0)), enc.encode("mdat")]);
     const keys = []; samples.forEach((s, i) => { if (s.key) keys.push(i + 1); });
-    const avc1 = box(hevc ? "hvc1" : "avc1", zeros(6), u16(1), u16(0), u16(0), zeros(12), u16(w), u16(h), u32(0x480000), u32(0x480000), u32(0), u16(1), zeros(32), u16(0x18), u16(0xffff),
-      hevc ? box("hvcC", avcC) : box("avcC", avcC), ...(hevc ? [box("colr", enc.encode("nclx"), u16(9), u16(16), u16(9), u8(0))] : []));   // colr: BT.2020 · PQ · 제한 범위
+    const hdrCol = box("colr", enc.encode("nclx"), u16(9), u16(16), u16(9), u8(0));   // colr: BT.2020 · PQ · 제한 범위
+    const vpcC = full("vpcC", 1, 0, u8(2), u8(51), u8((10 << 4) | (1 << 1)), u8(9), u8(16), u8(9), u16(0));   // VP9 프로파일 2 · 레벨 5.1 · 10비트 4:2:0 · BT.2020 · PQ
+    const avc1 = box(kind === "hevc" ? "hvc1" : kind === "vp9" ? "vp09" : "avc1", zeros(6), u16(1), u16(0), u16(0), zeros(12), u16(w), u16(h), u32(0x480000), u32(0x480000), u32(0), u16(1), zeros(32), u16(0x18), u16(0xffff),
+      kind === "vp9" ? vpcC : kind === "hevc" ? box("hvcC", avcC) : box("avcC", avcC), ...(kind ? [hdrCol] : []));
     const stbl = box("stbl",
       full("stsd", 0, 0, u32(1), avc1),
       full("stts", 0, 0, u32(1), u32(n), u32(1)),
@@ -443,22 +445,26 @@ void main() {
       try { prefs.set("vdev", next); } catch (e) { /* 무시 */ }
       return `지난 영상 만들기 중에 앱이 종료돼서 '${next === "enc" ? "인코더만 GPU" : "CPU만"}' 방식으로 바꿨어요.`;
     },
-    tag() { return `인코더 ${this.last.hw ? "GPU" : "CPU"} · 합성 ${this.last.comp || "CPU"}${this.last.hdr ? " · HDR" : ""}`; },
+    tag() { return `인코더 ${this.last.hw ? "GPU" : "CPU"} · 합성 ${this.last.comp || "CPU"}${this.last.hdr ? " · HDR " + (this.last.hdr === "vp9" ? "VP9" : "HEVC") : ""}`; },
     /** 저장 알림에 붙이는 말: HDR로 만들었는지, 못 만들어 SDR로 저장했는지 (HDR 테마가 아니면 빈 글) */
-    hdrNote() { return this.last.hdr ? " · HDR" : this.last.hdrWant ? " · HDR 인코더가 없어 SDR로 저장" : ""; },
+    hdrNote() { return this.last.hdr ? (this.last.hdr === "vp9" ? " · HDR(VP9 10비트)" : " · HDR(HEVC 10비트)") : this.last.hdrWant ? " · HDR 인코더가 없어 SDR로 저장" : ""; },
     took(t0) { const s = Math.round((performance.now() - t0) / 1000); return s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`; },
     /** HDR (2026-12-11 사용자 요청): 자운·빛줄기·하늬서리 테마의 영상·시뮬레이션은 색 영상을 10비트 HEVC(BT.2020·PQ)로 만든다.
      *  마스크 영상은 지금처럼 8비트 흑백. 흰색에 가까운 곳(반짝임·밝은 테두리)만 SDR 흰색(203니트) 위로 올려 밝게 하고, 나머지는 SDR 밝기 그대로. 인코더가 없으면 SDR로 되돌린다. */
     HDR: {
       IDS: { G1: 1, L1: 1, L2: 1 },
-      CODECS: ["hvc1.2.4.L150.B0", "hvc1.2.4.L153.B0", "hvc1.2.4.L156.B0"],   // 2560×1190 60프레임은 레벨 5.0 이상
+      CODECS: ["hvc1.2.4.L150.B0", "hvc1.2.4.L153.B0", "hvc1.2.4.L156.B0"],   // 10비트 HEVC: 2560×1190 60프레임은 레벨 5.0 이상 (크롬은 윈도우에서 8비트 HEVC만 되는 경우가 많다)
+      VP9: ["vp09.02.51.10", "vp09.02.41.10", "vp09.02.10.10"],               // 10비트 VP9 프로파일 2: 크롬 소프트웨어 인코더가 어디서나 받아 준다 (2026-12-11)
       GAIN: 1.8, REF: 203, N: 4096, T: null,   // GAIN: 가장 밝은 흰색을 SDR 흰색의 (1+GAIN)배(약 570니트)까지 올린다
       CS: { primaries: "bt2020", transfer: "pq", matrix: "bt2020-ncl", fullRange: false },
       use(id) { return !!this.IDS[id]; },
       /** 10비트 프레임과 HEVC 인코더를 이 기기가 받아 주는지. 안 되면 null */
       async pick(w, h, fps, bitrate, dev) {
         try { if (typeof VideoEncoder === "undefined") return null; new VideoFrame(new Uint16Array(24), { format: "I420P10", codedWidth: 4, codedHeight: 4, timestamp: 0 }).close(); } catch (e) { return null; }
-        return await VG.enc(this.CODECS, { width: w, height: h, bitrate, framerate: fps, hevc: { format: "hevc" }, latencyMode: "quality" }, dev);
+        const h1 = await VG.enc(this.CODECS, { width: w, height: h, bitrate, framerate: fps, hevc: { format: "hevc" }, latencyMode: "quality" }, dev);
+        if (h1) return Object.assign(h1, { kind: "hevc" });
+        const v = await VG.enc(this.VP9, { width: w, height: h, bitrate, framerate: fps, latencyMode: "quality" }, dev);
+        return v ? Object.assign(v, { kind: "vp9" }) : null;
       },
       tabs() {
         if (this.T) return this.T;
@@ -612,7 +618,7 @@ void main() {
     if (stillAt == null && typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") throw new Error("이 브라우저는 영상 만들기를 지원하지 않아요. 크롬 최신 버전에서 해 주세요.");
     const picked = stillAt == null ? await VG.enc(VG.CODECS, { width: OW, height: OH, bitrate: 22e6, framerate: FPS, avc: { format: "avc" }, latencyMode: "quality" }, dev) : null;
     if (!picked && stillAt == null) throw new Error("이 기기에서는 2560×1190 영상을 만들 수 없어요.");
-    const wantH = hdr && stillAt == null && gt.on && VG.HDR.use(gt.id), pickedH = wantH ? await VG.HDR.pick(OW, OH, FPS, 30e6, dev) : null, isHdr = !!pickedH;   // HDR: 색 영상만 10비트 HEVC
+    const wantH = hdr && stillAt == null && gt.on && VG.HDR.use(gt.id), pickedH = wantH ? await VG.HDR.pick(OW, OH, FPS, 30e6, dev) : null, isHdr = !!pickedH, hdrKind = isHdr ? pickedH.kind : false;   // HDR: 색 영상만 10비트 (HEVC 또는 VP9)
     const cfg = picked && picked.cfg, bad = e => { if (e) { if (isHdr) e.hdrRun = true; else if (dev !== "cpu") e.vgFail = true; } return e; };   // bad: GPU 방식에서 난 오류 표시 (HDR는 CPU 합성이라 HDR 오류로 표시)
 
     const A = analysisOf(rec), m = A.m, ev = m.eval, S = A.series, dark = false;   // 앱이 다크 모드여도 게이지 장면은 항상 라이트 디자인(확정 시안) (2026-11-25)
@@ -829,7 +835,7 @@ void main() {
 
     // 모션 블러 (2026-11-25 사용자 요청): 움직이는 구간은 프레임 반 동안(셔터 180°) 4번 그려 평균, 멈춘 구간은 한 번
     const gs = stillAt == null && dev === "auto" && !isHdr ? await VG.split(OW, OH) : null;   // GPU 합성 (안 되면 null → CPU 방식). HDR는 CPU에서 10비트로 바꾼다
-    if (stillAt == null) VG.last = { hw: !!((isHdr ? pickedH : picked) && (isHdr ? pickedH : picked).hw), comp: gs ? gs.kind : null, hdr: isHdr, hdrWant: wantH };
+    if (stillAt == null) VG.last = { hw: !!((isHdr ? pickedH : picked) && (isHdr ? pickedH : picked).hw), comp: gs ? gs.kind : null, hdr: hdrKind, hdrWant: wantH };
     const fcv = document.createElement("canvas"); fcv.width = OW; fcv.height = OH; const fg = fcv.getContext("2d", { willReadFrequently: !gs });   // GPU 합성이면 화면 캔버스를 GPU에 둔다 (CPU로 읽을 때만 willReadFrequently)
     const MOVING = [[.1, 2.4], [T.gOut - .05, T.aiIn + 1.1], [T.zoom - .05, Math.max(T.zoomEnd + .9, T.chartsIn + (charts4.length - 1) * T.chartGap + 1.3)]];
     const renderFrame = t => {
@@ -885,10 +891,10 @@ void main() {
       charts4.forEach(q => q.ch.destroy()); host.remove();
     }
     if (E1.err || E2.err) throw bad(E1.err || E2.err);
-    if (!E1.avcC || !E2.avcC) throw bad(new Error("영상 정보를 만들지 못했어요."));
+    if ((!E1.avcC && hdrKind !== "vp9") || !E2.avcC) throw bad(new Error("영상 정보를 만들지 못했어요."));   // VP9는 설정 상자를 인코더가 주지 않는다
     onProgress && onProgress(1, "영상 합치는 중");
     await new Promise(r => setTimeout(r, 40));   // 안내 글이 먼저 그려지게
-    return { color: mux(E1.samples, E1.avcC, OW, OH, FPS, isHdr), matte: mux(E2.samples, E2.avcC, OW, OH, FPS), hdr: isHdr };
+    return { color: mux(E1.samples, E1.avcC, OW, OH, FPS, hdrKind), matte: mux(E2.samples, E2.avcC, OW, OH, FPS), hdr: hdrKind };
   }
 
   /** 상세 화면의 영상 버튼 */

@@ -153,7 +153,7 @@ const simMaker = (() => {
     if (rec.vert.length / FS > MAX_SEC) throw new Error("시뮬레이션은 5분까지의 기록만 만들 수 있어요.");
     const picked = stillAt == null ? await VG.enc(["avc1.64001F", "avc1.4D401F", "avc1.42001F", "avc1.640028", "avc1.640020"], { width: OW, height: OH, bitrate: 6e6, framerate: FPS, avc: { format: "avc" }, latencyMode: "quality" }, dev) : null;
     if (!picked && stillAt == null) throw new Error("이 기기에서는 1280×720 영상을 만들 수 없어요.");
-    const wantH = hdr && stillAt == null && gt.on && VG.HDR.use(gt.id), pickedH = wantH ? await VG.HDR.pick(OW, OH, FPS, 8e6, dev) : null, isHdr = !!pickedH;   // HDR(자운·빛줄기·하늬서리): 색 영상만 10비트 HEVC
+    const wantH = hdr && stillAt == null && gt.on && VG.HDR.use(gt.id), pickedH = wantH ? await VG.HDR.pick(OW, OH, FPS, 8e6, dev) : null, isHdr = !!pickedH, hdrKind = isHdr ? pickedH.kind : false;   // HDR(자운·빛줄기·하늬서리): 색 영상만 10비트 (HEVC 또는 VP9)
     const cfg = picked && picked.cfg, bad = e => { if (e) { if (isHdr) e.hdrRun = true; else if (dev !== "cpu") e.vgFail = true; } return e; };   // bad: GPU 방식에서 난 오류 표시
     try { await document.fonts.load(F(800, 40)); await document.fonts.load(F(200, 40)); await document.fonts.load(F(400, 20)); } catch (e) { /* 기본 글꼴 */ }
     const P = { key: true, dark: false, ink: "#131A2B", ink2: "#48526A", ink3: "#8691A7", colors: [], glass: await loadImg("assets/glass.webp"),
@@ -165,7 +165,7 @@ const simMaker = (() => {
     const R = replay(rec), fr = plan(R), N = fr.length, tot = R.n / FS;
     if (gt.on) await TG.prep(gt.id, null, { px: 448 });   // 시안 SVG를 448px 비트맵으로 (게이지는 영상에서 약 313px)
     const gs = stillAt == null && dev === "auto" && !isHdr ? await VG.split(OW, OH) : null;   // GPU 합성 (안 되면 null → CPU 방식). HDR는 CPU에서 10비트로 바꾼다
-    if (stillAt == null) VG.last = { hw: !!((isHdr ? pickedH : picked) && (isHdr ? pickedH : picked).hw), comp: gs ? gs.kind : null, hdr: isHdr, hdrWant: wantH };
+    if (stillAt == null) VG.last = { hw: !!((isHdr ? pickedH : picked) && (isHdr ? pickedH : picked).hw), comp: gs ? gs.kind : null, hdr: hdrKind, hdrWant: wantH };
     const cv = document.createElement("canvas"); cv.width = OW; cv.height = OH; const g = cv.getContext("2d", { willReadFrequently: !gs });   // GPU 합성이면 캔버스를 GPU에 둔다
     if (stillAt != null) { const o = fr[clamp(Math.round(stillAt * FPS), 0, N - 1)]; if (P.tg) await TG.settle(() => draw(g, P, Pg, R, o, tot)); else draw(g, P, Pg, R, o, tot); return await new Promise(ok => cv.toBlob(ok, "image/png")); }
     // 한 프레임을 색 영상 · 마스크 영상으로 나눈다 (영상 만들기와 같은 방식: GPU는 VG.split 셰이더, CPU는 VG.cpuSplit)
@@ -203,10 +203,10 @@ const simMaker = (() => {
     } catch (e) { if (!(e && e.message === "취소")) bad(e); throw e;
     } finally { for (const o of [E1, E2]) { try { o.enc.close(); } catch (e) { /* 무시 */ } } gs && gs.close(); }
     if (E1.err || E2.err) throw bad(E1.err || E2.err);
-    if (!E1.avcC || !E2.avcC) throw bad(new Error("영상 정보를 만들지 못했어요."));
+    if ((!E1.avcC && hdrKind !== "vp9") || !E2.avcC) throw bad(new Error("영상 정보를 만들지 못했어요."));   // VP9는 설정 상자를 인코더가 주지 않는다
     onProgress && onProgress(1, "영상 합치는 중");
     await new Promise(r => setTimeout(r, 40));   // 안내 글이 먼저 그려지게
-    return { color: mux(E1.samples, E1.avcC, OW, OH, FPS, isHdr), matte: mux(E2.samples, E2.avcC, OW, OH, FPS), hdr: isHdr };
+    return { color: mux(E1.samples, E1.avcC, OW, OH, FPS, hdrKind), matte: mux(E2.samples, E2.avcC, OW, OH, FPS), hdr: hdrKind };
   }
 
   /** 상세 화면의 시뮬레이션 버튼 */
