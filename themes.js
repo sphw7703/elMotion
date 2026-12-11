@@ -102,7 +102,27 @@ function textW(str, h, kind) {
   return 0;
 }
 // 가운데 정렬 기준 x (anchor: middle/start/end)
-const digits = (...a) => cap(digits0(...a));
+let CURD = null;   // 지금 그리는 게이지의 값 (main2가 있으면 숫자를 두 줄로: 위 = main(가속), 아래 = main2(감속))
+/* 두 줄 숫자 (2026-12-11): 안쪽 도형(원 r · 삼각형 tri)에 최소 여백(MARG)만 두고 두 줄이 들어가는 가장 큰 높이로 키운다.
+   단위 글자가 숫자 아래 가운데에 오는 테마는 그 자리를 뺀 만큼 숫자를 위로 올리고 단위를 숫자 밑으로 내린다(CURD.ub). 단위가 숫자 오른쪽 옆인 테마(anchor end)는 아랫줄 밑에 맞춘다 */
+const MARG = 2, UROW = 14;
+function fitAny(kind, str, x, base, h, o) { return o.r ? fitR(kind, str, x, base, h, o) : o.tri ? fitTri(kind, str, x, base, h, o) : fitH(kind, str, h, o); }
+const digits = (...a) => {
+  const D = CURD;
+  if (D && D.main2 != null && D.main2 !== '' && String(a[1]) === String(D.main)) {
+    const [kind, , x, base, h0, color, o = {}] = a, s1 = String(D.main), s2 = String(D.main2), side = o.anchor === 'end' || o.anchor === 'start', U = side ? 0 : o.tri ? 7 : UROW, gapK = .08;   // 삼각형은 안쪽이 좁아 단위 자리를 덜 잡는다
+    const om = o.r ? Object.assign({}, o, { r: o.r - MARG }) : o.tri ? Object.assign({}, o, { tri: [o.tri[0], o.tri[1] + MARG] }) : o, cy0 = base - h0 / 2;
+    let h2 = h0 * 1.25, Bb, Bt;
+    for (let i = 0; i < 80; i++) {
+      const tot = 2 * h2 + h2 * gapK; Bb = cy0 + (tot - U) / 2; Bt = Bb - tot;
+      if (fitAny(kind, s1, x, Bt + h2, h2, om) >= h2 - 1e-6 && fitAny(kind, s2, x, Bb, h2, om) >= h2 - 1e-6) break;
+      h2 *= .97;
+    }
+    D.ub = Bb; D.side = side;
+    return cap(digits0(kind, a[1], x, Bt + h2, h2, color, o)) + cap(digits0(kind, D.main2, x, Bb, h2, color, o));
+  }
+  return cap(digits0(...a));
+};
 /* 긴 숫자 맞춤 (2026-12-07): 숫자 높이는 시안의 짧은 숫자(87.4 따위) 기준이라 분속 1000 m 이상(1000.0)이면 게이지 밖으로 나갔다.
    o.ref자(기본 5자, '888.8')를 넘는 숫자는 폭이 그 자리에 들어가도록 높이를 줄인다. 글자꼴 숫자 폭은 NanumSquareNeo 실측(em 단위) */
 const NUMW = [.71, .46, .67, .69, .72, .67, .69, .63, .72, .69];
@@ -194,7 +214,11 @@ function digits0(kind, str, x, base, h, color, o = {}) {
 }
 let MODE = 0, COL = [];
 const cap = r => { if (MODE === 1) return ''; if (MODE === 2) { COL.push(r); return ''; } return r; };
-const T = (...a) => cap(T0(...a));
+const T = (...a) => {
+  const D = CURD;   // 두 줄 숫자일 때 단위 글자 자리 (위 digits 주석)
+  if (D && D.ub != null && typeof a[2] === 'string' && a[2].toUpperCase() === String(D.unit).toUpperCase()) a[1] = D.side ? D.ub : Math.max(a[1], D.ub + 3 + a[3] * .8);
+  return cap(T0(...a));
+};
 const T0 = (x, y, str, fs, wt, fill, o = {}) => `<text x="${F(x)}" y="${F(y)}" font-size="${fs}" font-weight="${wt}" fill="${fill}" text-anchor="${o.a || 'middle'}" letter-spacing="${o.ls || 0}">${str}</text>`;
 
 /* ---------- 측정값 ---------- */
@@ -236,19 +260,19 @@ STYLES.G1 = { name: '프로스트 아치', def: { c: '#a98cff', bg: '#eef2f8' },
     const R = 124, W = g.w(30), tk = g.track(R), f1 = uid('b'), f2 = uid('b'), gid = uid('g'), cg = uid('g');
     let s = `<defs>${blur(f1, 7)}${blur(f2, 2.2)}
       <radialGradient id="${cg}" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="#fff" stop-opacity="${dark ? .16 : .62}"/><stop offset=".7" stop-color="${dark ? '#3a4150' : '#fff'}" stop-opacity="${dark ? .5 : .26}"/><stop offset="1" stop-color="${dark ? '#1a1d24' : '#dfe6f0'}" stop-opacity="${dark ? .62 : .38}"/></radialGradient>
-      <radialGradient id="${cg}m" cx="50%" cy="46%" r="70%"><stop offset="0" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity=".1"/></radialGradient>
+      <radialGradient id="${cg}m" cx="50%" cy="46%" r="70%"><stop offset="0" stop-color="#fff" stop-opacity="${VG}"/><stop offset="1" stop-color="#fff" stop-opacity="${VG}"/></radialGradient>
       <filter id="${cg}n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="1" seed="7" result="t"/><feColorMatrix in="t" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 -.5"/></filter>
       <clipPath id="${cg}c"><path d="${g.body(88)}"/></clipPath></defs>`;
     // 바깥 번짐
     s += `<path d="${tk.d(0, D.vid ? D.v : 1)}" stroke="#fff" stroke-opacity="${dark ? .14 : .55}" stroke-width="${W + 10}" fill="none" stroke-linecap="round" filter="url(#${f1})"/>`;
     s += `<path d="${tk.d(0, D.v)}" stroke="${c}" stroke-opacity=".55" stroke-width="${W}" fill="none" stroke-linecap="round" filter="url(#${f1})"/>`;
     // 남은 구간: 서리 유리
-    s += `<path d="${tk.d(D.v - .02, 1)}" stroke="#fff" stroke-opacity="${D.vid ? .1 : dark ? .16 : .5}" stroke-width="${W}" fill="none" stroke-linecap="round"/>`;
+    s += `<path d="${tk.d(D.v - .02, 1)}" stroke="#fff" stroke-opacity="${D.vid ? VG : dark ? .16 : .5}" stroke-width="${W}" fill="none" stroke-linecap="round"/>`;
     // 채워진 구간: 반투명 파스텔 그라데이션
     s += `<g opacity="${dark ? .9 : .82}">${gradStroke(tk, 0, D.v, W, [mix(c, '#ffffff', .78), mix(c, '#ffffff', .4), c, mix(c, '#ffffff', .15)])}</g>`;
     // 유리 가장자리 빛
     const tO = g.track(R + W / 2 - 1.5), tI = g.track(R - W / 2 + 1.5);
-    if (D.vid) {   // 영상 전용: 채워진 구간은 그대로, 남은 구간(10% 유리)은 가장자리 빛을 약하게
+    if (D.vid) {   // 영상 전용: 채워진 구간은 그대로, 남은 구간(유리)은 가장자리 빛을 약하게
       s += `<path d="${tO.d(0, D.v)}" stroke="#fff" stroke-opacity=".85" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="${tO.d(D.v, 1)}" stroke="#fff" stroke-opacity=".3" stroke-width="1.2" fill="none" stroke-linecap="round"/>`;
       s += `<path d="${tI.d(0, D.v)}" stroke="#fff" stroke-opacity=".45" stroke-width="1" fill="none" stroke-linecap="round"/><path d="${tI.d(D.v, 1)}" stroke="#fff" stroke-opacity=".16" stroke-width="1" fill="none" stroke-linecap="round"/>`;
     } else {
@@ -425,8 +449,8 @@ STYLES.N3 = { name: '방사선 다이얼', def: { c: '#45c8ff', bg: '#04121c' },
 STYLES.L1 = { name: '빛줄기', def: { c: '#b89cff', bg: '#04040a' }, vars: [{ c: '#7ad7ff', bg: '#000000' }, { c: '#ffb36b', bg: '#0b0502' }],
   draw(shape, D, { c, bg }) {
     const g = G(shape), dg = uid('g'), f1 = uid('b'), f2 = uid('b'), f3 = uid('b'), lg = uid('g');
-    // 영상 전용(D.vid, 2026-12-11): 검은 원판은 검정 불투명도 60%
-    const dgStops = D.vid ? `<stop offset="0" stop-color="#000" stop-opacity=".6"/><stop offset=".85" stop-color="#000" stop-opacity=".6"/><stop offset="1" stop-color="#000" stop-opacity="0"/>`
+    // 영상 전용(D.vid, 2026-12-11): 검은 원판은 검정 불투명도 55%
+    const dgStops = D.vid ? `<stop offset="0" stop-color="#000" stop-opacity="${VK}"/><stop offset=".85" stop-color="#000" stop-opacity="${VK}"/><stop offset="1" stop-color="#000" stop-opacity="0"/>`
       : `<stop offset="0" stop-color="${mix(bg, '#000', .3)}" stop-opacity=".88"/><stop offset=".85" stop-color="${mix(bg, '#000', .2)}" stop-opacity=".7"/><stop offset="1" stop-color="${bg}" stop-opacity="0"/>`;
     const defs = `<defs>${blur(f1, 8)}${blur(f2, 2.5)}${blur(f3, 1)}
       <radialGradient id="${dg}" cx="50%" cy="50%" r="50%">${dgStops}</radialGradient>
@@ -581,9 +605,11 @@ function hsl(c) { const [r, g, b] = hx(c).map(v => v / 255), mx = Math.max(r, g,
 function fromHsl(h, s, l) { h = ((h % 360) + 360) % 360; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return toHex([f(0) * 255, f(8) * 255, f(4) * 255]); }
 const hotOf = c => { const [h, s, l] = hsl(c), cool = h > 160 && h < 300; return fromHsl(h + (cool ? 58 : -34), Math.max(.7, s), Math.max(.68, l + .16)); };
 /* L2 원형 고리: 조각(사각형)으로 칠하면 바늘 둘레가 뚝뚝 끊겨 보여서, 화소마다 색을 계산해 바늘이 12시인 그림 한 장을 만들고 돌려 쓴다 (2026-12-09) */
+const VK = .55;   // 영상 전용 검정 불투명도 (자운·새벽별, 2026-12-11: 60→55%)
+const VG = .28;   // 영상 전용 서리 유리 불투명도 (하늬서리, 2026-12-11: 10→28%)
 const L2RING = new Map();
-function l2Ring(c) {
-  let url = L2RING.get(c); if (url) return url;
+function l2Ring(c, vid) {
+  const ck = vid ? c + '|v' : c; let url = L2RING.get(ck); if (url) return url;   // vid: 영상 전용 — 검은 바탕은 검정 60%, 빛나는 리본은 그대로 (2026-12-11)
   const N = 800, RO = 134, RD = 78, DEP = RO - RD, W = .75, VB = 288, px = N / VB;
   const hot = hotOf(c), lav = mix(c, '#ffffff', .72);
   const K = hx('#010104'), WH = [255, 255, 255], C0 = hx(c), HC = hx(mix(hot, lav, .2));
@@ -617,9 +643,11 @@ function l2Ring(c) {
       col = band(col, Math.max(lip(x, n, 7, .04), n + 3), C2, 26, .2, tail * near);
       col = band(col, Math.max(lip(x, n, 14, .058), n + 7), C3, 32, .14, tail);
     }
-    const o = (py * N + qx) * 4; D[o] = col[0]; D[o + 1] = col[1]; D[o + 2] = col[2]; D[o + 3] = 255 * cov * clamp(d * px + .5, 0, 1);
+    const o = (py * N + qx) * 4; D[o] = col[0]; D[o + 1] = col[1]; D[o + 2] = col[2]; let al = 255;
+    if (vid) { const m = clamp(Math.max(col[0], col[1], col[2]) / 190, 0, 1); al = 255 * (VK + (1 - VK) * m); }   // 어두울수록 검정 60%, 밝을수록 불투명
+    D[o + 3] = al * cov * clamp(d * px + .5, 0, 1);
   }
-  cx.putImageData(im, 0, 0); url = cv.toDataURL('image/png'); L2RING.set(c, url); return url;
+  cx.putImageData(im, 0, 0); url = cv.toDataURL('image/png'); L2RING.set(ck, url); return url;
 }
 /* 아랫부분 'B 어둠에 잠김' (2026-12-09 사용자 선택): 두께는 두고 6시로 갈수록 빛만 줄인다. 직선 경계가 없다.
    화면에 고정한 가리개 그림(흰색 + 불투명도). phi = 6시에서 잰 각도(도). ring: 도는 고리용, base: 그 밑의 검은 바탕·가는 선용 */
@@ -627,7 +655,9 @@ const L2MASK = {};
 function l2Mask(kind) {
   if (L2MASK[kind]) return L2MASK[kind];
   const sm = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
-  const fn = kind === 'ring' ? phi => .04 + .96 * Math.pow(sm(phi / 90), 1.5) : phi => 1 - sm((phi - 88) / 14);
+  const rm = phi => .04 + .96 * Math.pow(sm(phi / 90), 1.5);
+  // basev(영상): 고리와 겹쳐도 검정이 VK 하나로 보이게 — 고리 쪽이 이미 깔아 둔 만큼 바탕을 덜 깐다 (1-(1-b)(1-VK·고리) = VK)
+  const fn = kind === 'ring' ? rm : kind === 'basev' ? phi => Math.max(0, (1 - (1 - VK) / (1 - VK * rm(phi))) / VK) : phi => 1 - sm((phi - 88) / 14);
   const N = 600, cv = document.createElement('canvas'); cv.width = cv.height = N; const cx = cv.getContext('2d'), im = cx.createImageData(N, N), D = im.data;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const X = (x + .5) * 340 / N - 170, Y = (y + .5) * 340 / N - 170, o = (y * N + x) * 4;
@@ -640,7 +670,7 @@ STYLES.L2 = { name: '실크 리본', def: { c: '#5b42ff', bg: '#0b0e14' }, vars:
     const g = G(shape), RO = 134, RD = 78, DEP = RO - RD, full = g.c, W = full ? .75 : 1,   // full: 원형은 360° 고리 (2026-12-09)
       head = 135 + 270 * clamp(D.v, 0, 1),                  // 원형: 바늘 각도
       v = full ? .5 : clamp(D.v, .06, .97),                 // 원형: 바늘이 u=.5(12시)인 좌표로 그리고 통째로 돌린다
-      hot = hotOf(c), lav = mix(c, '#ffffff', .72), K = '#010104', KF = D.vid ? 'fill="#000" fill-opacity=".6"' : `fill="${K}"`;   // 영상 전용(D.vid): 검정 불투명도 60%
+      hot = hotOf(c), lav = mix(c, '#ffffff', .72), K = '#010104', KF = D.vid ? `fill="#000" fill-opacity="${VK}"` : `fill="${K}"`;   // 영상 전용(D.vid): 검정 불투명도 55%
     const sm = x => x * x * (3 - 2 * x), fb = uid('b'), fb2 = uid('b'), gr = uid('g'), gn = uid('g'), gh = uid('g'), gb = uid('g'), fb3 = uid('b'), fb4 = uid('b');
     // 깊이별 트랙(바깥 가장자리 0 → 원판 DEP)을 미리 만들어 보간: 삼각형도 안쪽으로 접히지 않음
     const DK = 2, NT = Math.ceil(DEP / DK) + 1, tr = []; for (let k = 0; k < NT; k++) tr.push(full ? trackC(RO - k * DK, -270, 360) : g.track(RO - k * DK));
@@ -678,11 +708,13 @@ STYLES.L2 = { name: '실크 리본', def: { c: '#5b42ff', bg: '#0b0e14' }, vars:
       // 아랫부분: 가리개는 화면에 고정, 고리 그림만 돈다
       const m1 = uid('m'), m2 = uid('m');
       const mask = (id, kind) => `<mask id="${id}" maskUnits="userSpaceOnUse" x="-20" y="-20" width="340" height="340">${MODE === 2 ? '' : `<image href="${l2Mask(kind)}" x="-20" y="-20" width="340" height="340"/>`}</mask>`;
-      s += `<defs>${mask(m1, 'ring')}${mask(m2, 'base')}</defs>`;
-      const ring = MODE === 2 ? '' : `<image href="${l2Ring(c)}" x="6" y="6" width="288" height="288"/>`;
-      LY.base = `<defs>${mask(m2, 'base')}</defs><g mask="url(#${m2})"><circle cx="150" cy="150" r="${RO}" ${KF}/><circle cx="150" cy="150" r="${RO - 1}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity=".9"/></g>`;
+      const bk = D.vid ? 'basev' : 'base';
+      s += `<defs>${mask(m1, 'ring')}${mask(m2, bk)}</defs>`;
+      const ring = MODE === 2 ? '' : `<image href="${l2Ring(c, D.vid)}" x="6" y="6" width="288" height="288"/>`;
+      const baseK = D.vid ? `<path d="${g.body(RO)} ${g.body(RD)}" fill-rule="evenodd" ${KF}/>` : `<circle cx="150" cy="150" r="${RO}" ${KF}/>`;   // 영상: 원판(mid)과 겹쳐 .84가 되지 않게 고리 부분만
+      LY.base = `<defs>${mask(m2, bk)}</defs><g mask="url(#${m2})">${baseK}<circle cx="150" cy="150" r="${RO - 1}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity=".9"/></g>`;
       LY.spin = ring; if (D.layer === 'mask') LY.mask = `<image href="${l2Mask('ring')}" x="-20" y="-20" width="340" height="340"/>`;
-      s += `<g mask="url(#${m2})"><circle cx="150" cy="150" r="${RO}" ${KF}/><circle cx="150" cy="150" r="${RO - 1}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity=".9"/></g>`;
+      s += `<g mask="url(#${m2})">${baseK}<circle cx="150" cy="150" r="${RO - 1}" fill="none" stroke="${c}" stroke-width="1.6" stroke-opacity=".9"/></g>`;
       s += `<g mask="url(#${m1})">${ring && rot(ring)}</g>`;
       s += `<path d="${g.body(RD)}" ${KF}/>`;
     } else {
@@ -742,12 +774,13 @@ function gaugeSvg(id, shape, kind, D) {
   const base = DATA[shape][kind], d = Object.assign({}, base, { a: ['', ''], b: ['', ''], sub: '', cap: '', up: '', left: null, bot: null, lite: true }, D);
   // 원형은 viewBox 전체, 경사형은 삼각형(80~292, 18~246) 둘레만 잘라 앱의 정사각 칸에 꽉 차게
   const vb = shape === 'c' ? '6 6 288 288' : '62 8 248 248';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" style="overflow:visible" aria-hidden="true">${S.draw(shape, d, col)}</svg>`;
+  CURD = d; let body; try { body = S.draw(shape, d, col); } finally { CURD = null; }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" style="overflow:visible" aria-hidden="true">${body}</svg>`;
 }
 /** 영상용: 글자·숫자를 뺀 게이지 몸통(PNG로 바꿀 SVG)과, 글자·숫자 조각들(SVG 조각 문자열) */
 function drawIn(id, shape, kind, D, mode) {
   const S = STYLES[id], M = META[id], base = DATA[shape][kind], d = Object.assign({}, base, { a: ['', ''], b: ['', ''], sub: '', cap: '', up: '', left: null, bot: null, lite: true }, D);
-  MODE = mode; COL = []; let s; try { s = S.draw(shape, d, M.col[kind]); } finally { MODE = 0; } const out = COL; COL = [];
+  MODE = mode; COL = []; CURD = d; let s; try { s = S.draw(shape, d, M.col[kind]); } finally { MODE = 0; CURD = null; } const out = COL; COL = [];
   return mode === 1 ? s : out;
 }
 const VB = { c: [6, 6, 288], t: [62, 8, 248] };
@@ -761,9 +794,10 @@ function gaugeBody(id, shape, kind, D, px) {
 const TEXTY = { G1: 1, N1: 1, N2: 1, N3: 1, L1: 1, L2: 1 }, TT = new Map(), NUMRE = /(font-feature-settings:'tnum' 0,'ss01' 0">)[^<]*(<\/text>)/;
 function gaugeTexts(id, shape, kind, D) {
   if (!TEXTY[id]) return drawIn(id, shape, kind, D, 2);
-  const main = String(D.main == null ? '' : D.main), pat = main.replace(/[0-9]/g, '8'), key = `${id}|${shape}|${kind}|${D.unit}|${pat}`;
-  let t = TT.get(key); if (!t) { t = drawIn(id, shape, kind, Object.assign({}, D, { main: pat }), 2); if (TT.size > 300) TT.clear(); TT.set(key, t); }
-  return t.map(f => NUMRE.test(f) ? f.replace(NUMRE, (m, a, b) => a + main + b) : f);
+  const main = String(D.main == null ? '' : D.main), pat = main.replace(/[0-9]/g, '8'), m2 = D.main2 == null || D.main2 === '' ? null : String(D.main2), pat2 = m2 == null ? '' : m2.replace(/[0-9]/g, '8'), key = `${id}|${shape}|${kind}|${D.unit}|${pat}|${pat2}`;
+  let t = TT.get(key); if (!t) { t = drawIn(id, shape, kind, Object.assign({}, D, { main: pat, main2: m2 == null ? null : pat2 }), 2); if (TT.size > 300) TT.clear(); TT.set(key, t); }
+  let n = 0;   // 두 줄이면 숫자 조각이 위·아래 순서로 번갈아 나온다
+  return t.map(f => NUMRE.test(f) ? f.replace(NUMRE, (m, a, b) => a + (m2 != null && n++ % 2 ? m2 : main) + b) : f);
 }
 /** 돌려 그리는 원형(L1·L2)의 겹 하나. name: base·spin·mask·mid·head·top */
 const gaugeLayer = (id, kind, name, px, vid) => gaugeBody(id, 'c', kind, { v: .5, layer: name, vid: vid ? 1 : 0 }, px);   // vid: 영상 전용 그림

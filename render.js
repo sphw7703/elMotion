@@ -145,7 +145,7 @@ const videoMaker = (() => {
         else { const pts = (at.points || "").trim().split(/\s+/).map(q => q.split(",").map(Number)); g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1])))); g.closePath(); g.fill(); }
       }
     },
-    draw(g, P, sh, kind, x, y, d, level, main, unit) {
+    draw(g, P, sh, kind, x, y, d, level, main, unit, main2) {
       const id = P.tg, VG = this.VG, spin = ROT.has(id, sh), pos = Math.max(0, Math.min(1, level)) * VG, i0 = Math.floor(pos), f = pos - i0;
       const A = spin ? null : this.get(id, sh, kind, i0), B = !spin && f > .002 && i0 < VG ? this.get(id, sh, kind, i0 + 1) : null;
       if (spin) {   // 원형 L1·L2: 칸을 섞지 않고 값 그대로 돌려 그린다
@@ -158,8 +158,8 @@ const videoMaker = (() => {
         q.globalCompositeOperation = "lighter"; q.globalAlpha = f; q.drawImage(B, 0, 0); q.globalAlpha = 1; q.globalCompositeOperation = "source-over";
         g.imageSmoothingQuality = "high"; g.drawImage(t, x, y, d, d);
       } else if (A) { g.imageSmoothingQuality = "high"; g.drawImage(A, x, y, d, d); }
-      main = String(main == null ? "" : main).replace(/[—–−]/g, "-"); const key = `${id}|${sh}|${kind}|${main}|${unit}`;
-      let t = this.texts.get(key); if (t == null) { t = GT.texts(id, sh, kind, { v: .5, main, unit }).join(""); if (this.texts.size > 3000) this.texts.clear(); this.texts.set(key, t); }
+      main = String(main == null ? "" : main).replace(/[—–−]/g, "-"); main2 = main2 == null || main2 === "" ? null : String(main2).replace(/[—–−]/g, "-"); const key = `${id}|${sh}|${kind}|${main}|${main2}|${unit}`;
+      let t = this.texts.get(key); if (t == null) { t = GT.texts(id, sh, kind, { v: .5, main, main2, unit }).join(""); if (this.texts.size > 3000) this.texts.clear(); this.texts.set(key, t); }
       g.save(); g.shadowColor = "transparent"; this.frag(g, P, t, GT.VB[sh], x, y, d); g.restore();
     },
   };
@@ -207,7 +207,7 @@ const videoMaker = (() => {
   }
   /** 유리 구슬 게이지 */
   function sphere(g, P, cx, cy, d, kind, level, main, sub, unit, t, fin) {
-    if (P.tg) { if (sub != null && Math.abs(parseFloat(sub)) > Math.abs(parseFloat(main))) main = sub; return TG.draw(g, P, "c", kind, cx - d / 2, cy - d / 2, d, level, main, unit); }
+    if (P.tg) return TG.draw(g, P, "c", kind, cx - d / 2, cy - d / 2, d, level, main, unit, sub);   // 가속·감속은 두 줄로 같이 (2026-12-11)
     const x = cx - d / 2, y = cy - d / 2, a0 = g.globalAlpha;   // 바깥에서 준 투명도(등장·퇴장)를 모든 층이 따르게 (2026-11-25)
     if (P.glass) g.drawImage(P.glass, x, y, d, d);
     g.save(); g.beginPath(); g.ellipse(cx, cy - d * .002, d * .4775, d * .46, 0, 0, Math.PI * 2); g.clip();
@@ -651,7 +651,7 @@ void main() {
     ];
     // 게이지 아래 글 (간단히 화면과 같은 내용): 위 라벨은 앱의 3배, 아래 글은 2배 (1920 폭 기준 76 · 64 · 44px)
     const sent = x => (/[.!?요]$/.test(x) ? (/[요]$/.test(x) ? x + "." : x) : x + ".");
-    const accB = /^가속은 .+ 감속은 /.test(ev.acc.t) ? ev.acc.t.replace(/ 감속은 /, ",\n감속은 ").split("\n").map((l, i) => (i ? sent(l) : l)) : [sent(ev.acc.t)];
+    const accB = /^가속은 .+ 감속은 /.test(ev.acc.t) ? ev.acc.t.replace(/,? 감속은 /, ",\n감속은 ").split("\n").map((l, i) => (i ? sent(l) : l)) : [sent(ev.acc.t)];
     gauges[0].b = accB; gauges[0].bl = -1; gauges[0].p = "";                                     // '가속 최대 ~' 줄은 뺌 (사용자 확정)
     if (vibMax(m) > 0) { const w = worstVib(ev); gauges[1].b = [w.t]; gauges[1].bl = w.lv; gauges[1].bScale = 1.3; /* '좋음' 같은 등급 글자는 130% */ gauges[1].p = ev.vibL ? ev.vibL.line.replace(/ · 약 [\d.]+ Hz$/, "") : ""; /* '약 7.5 Hz'는 뺌 */ }
     else { gauges[1].b = ["기록이 없어요."]; gauges[1].bl = -1; gauges[1].p = ""; }
@@ -664,6 +664,11 @@ void main() {
       gauges[1].lbl = "종합 흔들림"; gauges[1].lv = (vibMean(m) || 0) / LEGEND_INC.vib; gauges[1].a = vibTxt(m);   // 종합 흔들림 (2026-12-07)
       { const w = worstVib(ev); gauges[1].b = [w.t]; gauges[1].bl = w.lv === "n" ? -1 : w.lv; } gauges[1].bScale = 1.3;
       gauges[1].p = ev.brief.vib.join("\n");   // 앞뒤 · 좌우 줄을 나눠서 (간결한 글, 2026-11-27)
+      // 가감속도: 한 줄로, 2초마다 가속도 ↔ 감속도 (글자·수치·게이지 높이 같이, 2026-12-11)
+      gauges[0].alt = [
+        { lbl: "가속도", lv: m.accMax / sn / LEGEND_INC.acc, a: m.accMax.toFixed(2), bv: I.accMax.toFixed(2) },
+        { lbl: "감속도", lv: m.decMax / sn / LEGEND_INC.acc, a: m.decMax.toFixed(2), bv: I.decMax.toFixed(2) },
+      ];
       gauges[2].lv = along / LEGEND_INC.spd; gauges[2].a = m.speedMax.toFixed(1); gauges[2].bv = I.speedMax.toFixed(1);
       gauges[2].al = along.toFixed(1); gauges[2].b = [ev.brief.spd]; gauges[2].bl = -1;
       gauges[0].b = [ev.brief.acc]; gauges[0].p = "";
@@ -745,7 +750,8 @@ void main() {
     // 시간표 (초)
     // 2026-11-25: 게이지·AI 평가는 움직임이 멎은 뒤 1초만 보여 주고, 그래프는 카드와 함께 한 화면에 차례로 등장
     //  게이지는 약 1.8초, AI 평가 상자는 등장 후 약 0.6초에 멎는다
-    const T = { gIn: 0, gOut: 2.8, aiIn: 3.1, zoom: 4.7, zoomEnd: 5.9, cardsIn: 5.3, cardGap: .07, chartGap: .1 };
+    const SEQ = TRI ? 1.4 : 0;   // 경사형: 가속도 → 감속도 전환(2초 뒤)이 다 보이도록 게이지 장면만 그만큼 늘린다. 게이지 등장 타이밍은 그대로 (2026-12-11)
+    const T = { gIn: 0, gOut: 2.8 + SEQ, aiIn: 3.1 + SEQ, zoom: 4.7 + SEQ, zoomEnd: 5.9 + SEQ, cardsIn: 5.3 + SEQ, cardGap: .07, chartGap: .1 };
     T.chartsIn = T.cardsIn + allCards.length * T.cardGap;                // 카드 9개에 이어 그래프 4개가 차례로 (한 물결)
     let tNum = 0;   // 숫자 올라가기는 모션 블러 4장에 걸쳐 같은 값으로 (숫자끼리 겹쳐 번지지 않게)
     const drawFrame = t => {
@@ -756,7 +762,12 @@ void main() {
       if (kOut < 1) {
         g.save(); g.globalAlpha = 1 - kOut; g.translate(W / 2, H / 2); g.scale(1 + kOut * .06, 1 + kOut * .06); g.translate(-W / 2, -H / 2 - kOut * 40);
         const d = G1.d, gap = G1.gap, kN = out(seg(tNum, .5, 2.0));   // 모든 숫자가 같이 올라간다
-        gauges.forEach((q, i) => {
+        gauges.forEach((q0, i) => {
+          let q = q0;
+          if (q0.alt) {   // 경사형 가감속도: 보이는 동안 2초마다 가속도 ↔ 감속도
+            const n = clamp(Math.floor((t - .15) / 2), 0, 1), fr = t - .15 - 2 * n, cur = q0.alt[n % 2], prv = q0.alt[(n + 1) % 2];
+            q = Object.assign({}, q0, cur, { lv: n === 0 ? cur.lv : prv.lv + (cur.lv - prv.lv) * ease(seg(fr, 0, .6)) });
+          }
           const t0 = .15 + i * .12, kIn = spring(seg(t, t0, t0 + .9)), kA = out(seg(t, t0, t0 + .35)), x = W / 2 + (i - 1) * gap;
           const yL = G1top + G1.lbl, y = G1top + G1.lbl + G1.sp + d / 2;
           g.save(); g.globalAlpha *= kA; g.translate(x, y); g.scale(.7 + .3 * kIn, .7 + .3 * kIn); g.translate(-x, -y);
@@ -837,7 +848,7 @@ void main() {
     const gs = stillAt == null && dev === "auto" && !isHdr ? await VG.split(OW, OH) : null;   // GPU 합성 (안 되면 null → CPU 방식). HDR는 CPU에서 10비트로 바꾼다
     if (stillAt == null) VG.last = { hw: !!((isHdr ? pickedH : picked) && (isHdr ? pickedH : picked).hw), comp: gs ? gs.kind : null, hdr: hdrKind, hdrWant: wantH };
     const fcv = document.createElement("canvas"); fcv.width = OW; fcv.height = OH; const fg = fcv.getContext("2d", { willReadFrequently: !gs });   // GPU 합성이면 화면 캔버스를 GPU에 둔다 (CPU로 읽을 때만 willReadFrequently)
-    const MOVING = [[.1, 2.4], [T.gOut - .05, T.aiIn + 1.1], [T.zoom - .05, Math.max(T.zoomEnd + .9, T.chartsIn + (charts4.length - 1) * T.chartGap + 1.3)]];
+    const MOVING = [[.1, 2.4], ...(TRI ? [[2.1, 2.8]] : []), [T.gOut - .05, T.aiIn + 1.1], [T.zoom - .05, Math.max(T.zoomEnd + .9, T.chartsIn + (charts4.length - 1) * T.chartGap + 1.3)]];
     const renderFrame = t => {
       tNum = t;
       const K = MOVING.some(([a, b]) => t >= a && t <= b) ? 4 : 1;
@@ -864,7 +875,7 @@ void main() {
       o.enc.configure(cfg); return o;
     };
     const E1 = mkEnc(isHdr ? pickedH.cfg : cfg), E2 = mkEnc(cfg), QMAX = gs ? 2 : 4;   // GPU 방식은 프레임이 GPU 메모리를 차지해 대기열을 짧게
-    const N = Math.round(DUR * FPS);
+    const N = Math.round((DUR + SEQ) * FPS);
     try {
       for (let i = 0; i < N; i++) {
         if (E1.err || E2.err) throw E1.err || E2.err;

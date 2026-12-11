@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.17";
+const APP_VERSION = "0.18.18";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -39,6 +39,26 @@ const uiMode = () => {
 };
 const isWide = () => uiMode() === "wide";
 const isFlip = () => uiMode() === "flip";
+/** 가로·플립 화면의 게이지 제목을 한 줄로: 칸 너비를 넘으면 글자 크기를 줄여 맞춘다 (2026-12-11) */
+function fitLbls(root) {
+  const all = (root || document).querySelectorAll(".incl .item .lbl, .triple .lbl");
+  all.forEach(e => { e.style.fontSize = ""; });
+  if (!(isWide() || isFlip())) return;
+  const groups = new Map();
+  all.forEach(e => {
+    if (e.closest(".incl") && !e.closest(".incl.row")) return;
+    const lim = e.closest(".triple") ? (e.parentElement.querySelector(".sphere,.tg") || e.parentElement).getBoundingClientRect().width * 1.15 : e.clientWidth;
+    if (!lim) return;
+    let fs = parseFloat(getComputedStyle(e).fontSize), f0 = fs;
+    for (let i = 0; i < 4 && e.scrollWidth > lim + 0.5; i++) { fs = Math.max(10, fs * lim / e.scrollWidth * 0.98); e.style.fontSize = fs + "px"; }
+    const g = e.closest(".tris, .triple"); if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push([e, fs, f0]);
+  });
+  groups.forEach(a => {   // 세 제목은 같은 크기로 (가장 작은 쪽에 맞춘다)
+    const m = Math.min(...a.map(x => x[1]));
+    a.forEach(([e, , f0]) => { e.style.fontSize = m < f0 ? m + "px" : ""; });
+  });
+}
 const isFold = () => uiMode() === "fold";
 /** 화면 종류를 :root 클래스에 반영. 바뀌었으면 true */
 function applyMode() {
@@ -412,9 +432,9 @@ const GTS = {
   },
   trim() { for (const [k, c] of this.cache) { if (this.bytes <= this.MAX) break; this.cache.delete(k); this.bytes -= c.width * c.height * 4; } },
   /** 글자·숫자 조각 (게이지 칸 좌표). 그라데이션 글자는 단색으로 */
-  text(id, sh, k, main, unit) {
-    const key = `${id}|${sh}|${k}|${main}|${unit}`; let t = this.txt.get(key);
-    if (t == null) { t = GT.texts(id, sh, k, { v: .5, main, unit }).join("").replace(/url\(#[^)]*\)/g, "#f2f1fb"); if (this.txt.size > 800) this.txt.clear(); this.txt.set(key, t); }
+  text(id, sh, k, main, unit, main2) {
+    const key = `${id}|${sh}|${k}|${main}|${main2}|${unit}`; let t = this.txt.get(key);
+    if (t == null) { t = GT.texts(id, sh, k, { v: .5, main, main2, unit }).join("").replace(/url\(#[^)]*\)/g, "#f2f1fb"); if (this.txt.size > 800) this.txt.clear(); this.txt.set(key, t); }
     return t;
   },
   svg(sh) { const s = document.createElementNS(SVGNS, "svg"); s.setAttribute("viewBox", GT.VB[sh].join(" ") + " " + GT.VB[sh][2]); s.setAttribute("aria-hidden", "true"); return s; },
@@ -536,13 +556,21 @@ class ThemeGauge {
     if (a && b) { g.globalAlpha = 1 - f; g.drawImage(a, 0, 0); g.globalCompositeOperation = "lighter"; g.globalAlpha = f; g.drawImage(b, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; }
     else if (a) g.drawImage(a, 0, 0); else { g.globalAlpha = f; g.drawImage(b, 0, 0); g.globalAlpha = 1; }
   }
-  drawText() { this.ov.innerHTML = GTS.text(this.id, this.shape, this.kind, this.shown != null ? this.shown : this.main, this.unit); }
-  /** 숫자 올라가기 연출 중 보여 줄 글자 (null이면 원래 값) */
-  show(s) { if (s !== this.shown) { this.shown = s; this.drawText(); } }
+  drawText() { this.ov.innerHTML = GTS.text(this.id, this.shape, this.kind, this.shown != null ? this.shown : this.main, this.unit, this.shown != null && this.main2 != null ? this.shown2 : this.main2); }
+  /** 숫자 올라가기 연출 중 보여 줄 글자 (null이면 원래 값). 두 줄이면 아래 줄도 같은 비율로 */
+  show(s) {
+    if (s !== this.shown) {
+      this.shown = s; this.shown2 = null;
+      if (s != null && this.main2 != null) { const a = parseFloat(this.main), b = parseFloat(this.main2), x = parseFloat(s), dec = (String(this.main2).split(".")[1] || "").length; this.shown2 = Number.isFinite(a) && a !== 0 && Number.isFinite(b) && Number.isFinite(x) ? (b * x / a).toFixed(dec) : this.main2; }
+      this.drawText();
+    }
+  }
   text(main, sub, unit) {
-    if (sub != null) { const a = parseFloat(main), b = parseFloat(sub); if (Number.isFinite(a) && Number.isFinite(b) && Math.abs(b) > Math.abs(a)) main = sub; }   // 가속·감속 두 숫자는 큰 쪽
+    // 가속·감속 두 숫자: 원형·경사형 모두 두 줄(위 가속, 아래 감속)로 같이 (2026-12-11)
+    let main2 = null;
+    if (sub != null) main2 = gtText(sub);
     const u0 = this.unit; if (unit) this.unit = unit; main = gtText(main);
-    if (main !== this.main || this.unit !== u0) { this.main = main; this.drawText(); } return this;
+    if (main !== this.main || main2 !== this.main2 || this.unit !== u0) { this.main = main; this.main2 = main2; this.drawText(); } return this;
   }
   /** 경사형: 수직 · 앞뒤 · (속력) 경사 방향. 그림 안에는 속력은 경사 방향, 나머지는 앞뒤 숫자 하나만 */
   vals(vert, fore, along) {
@@ -980,12 +1008,18 @@ const ctl = {
     if (this.state === "measure") { toast("측정 중에는 시뮬레이션을 볼 수 없어요."); return; }
     this.stopDemo(); this.state = "idle"; this.progress = 0;
     nav.closeRecord();
-    setTimeout(() => { nav.go(1); setTimeout(() => this.startReplay(rec), 380); }, 280);
+    // 기록 상세를 닫는 뒤로가기(history.go)가 끝난 뒤에 홈으로 간다 (느린 PC·iframe에서 겹치면 기록 관리 화면에 남던 오류)
+    const t0 = performance.now(), go = () => {
+      if ((nav.top === "record" || nav.top === "recordfull") && performance.now() - t0 < 1500) return setTimeout(go, 50);
+      nav.go(1); setTimeout(() => this.startReplay(rec), 380);
+    };
+    setTimeout(go, 280);
   },
   startReplay(rec) {
     if (this.state === "measure" || this.replay) return;
     const n = rec.vert.length, hasLat = !!rec.lat && rec.lat.length === n;
     let hasLon = false; if (hasLat && rec.lon && rec.lon.length === n) { let z = 0; for (let i = 0; i < n; i++) if (Math.abs(rec.lon[i]) <= 1e-6) z++; hasLon = z < 0.5 * n; }
+    if (nav.page !== 1) { nav.go(1); nav.showPage(1); }                    // 늦게 도착한 뒤로가기가 화면을 되돌렸을 때를 대비해 홈 화면을 확실히 보인다
     this.res.reset(); this.stab.reset(); this.needDisturb = false;
     this.replay = { rec, n, hasLat, hasLon, tri: hasLat && hasLon, cuts: new Set((rec.segs || []).filter(s => s > 0)), i: 0, t0: 0, paused: false, pa: 0, ended: false, tm: 0 };
     home.detail = false;
@@ -1235,6 +1269,7 @@ const home = {
       for (const k of ["acc", "lat", "spd"]) { const g = mkTri(k, size, U[k]); $(`#tg-${k}`).appendChild(g.el); k === "lat" ? g.vals(null, "0.0").level(0) : g.vals("0.00", "0.00").level(0); this.tris[k] = g; }
       this.tris.spd.vals("0.0", "0.0", "0.0");
       this.inclMsg();
+      fitLbls(body); document.fonts && document.fonts.ready.then(() => fitLbls(body));
     } else if (kind === "live-simple") {
       const avail = innerHeight - 60 - 70 - 110 - 3 * 44;
       // 가로 화면: 세 게이지를 옆으로 나란히, 화면 높이에 맞춰 크게 / 플립 커버: 작은 정사각 화면에 나란히 / 폴더블 커버: 세로로 길어 더 크게
@@ -1245,6 +1280,7 @@ const home = {
         `<div class="item fade-in" style="animation-delay:${i * 0.1}s"><div class="lbl">${t}</div><div id="tr-${k}"></div></div>`).join("")}</div>`;
       this.trip = {}; this.liveAt = {};
       for (const k of ["acc", "lat", "spd"]) { const s = mkSphere(k, size); $(`#tr-${k}`).appendChild(s.el); s.level(0); if (k === "lat") s.text("0.0", null, "gal"); this.trip[k] = s; }
+      fitLbls(body);
     } else {
       const stats = `<div class="stat-row fade-in">
           <div class="stat glass"><div class="l">저크</div><div class="v" id="lvJ">0.00<small>m/s³</small></div></div>
@@ -1824,8 +1860,14 @@ const detail = {
     const m = A.m, ev = m.eval, I = m.incl, body = $("#dBody"), sn = Math.sin(I.theta * Math.PI / 180);
     const along = I.speedAlong != null ? I.speedAlong : m.speedMax / sn;
     const br = ev.brief;
+    // 가감속도: 한 줄로, 2초마다 가속도 ↔ 감속도 (글자·수치·게이지 높이가 같이 바뀐다, 2026-12-11)
+    const altS = [
+      { lbl: "가속도", v: m.accMax.toFixed(2), f: I.accMax.toFixed(2), lv: m.accMax / sn / LEGEND_INC.acc },
+      { lbl: "감속도", v: m.decMax.toFixed(2), f: I.decMax.toFixed(2), lv: m.decMax / sn / LEGEND_INC.acc },
+    ];
+    if (this.altT) { clearInterval(this.altT); this.altT = 0; }
     const rows = [
-      { k: "acc", lbl: "가감속도", u: "m/s²", v: Math.max(m.accMax, m.decMax).toFixed(2), f: Math.max(I.accMax, I.decMax).toFixed(2), lv: m.accPeak / sn / LEGEND_INC.acc,
+      { k: "acc", lbl: altS[0].lbl, u: "m/s²", v: altS[0].v, f: altS[0].f, lv: altS[0].lv,
         b: { lv: "n", t: br.acc }, p: "" },   // 경사형 UI (2026-11-27 사용자 피드백): 앞뒤 가감속 기준 한 줄, '가속 최대 ~' 줄 뺌
       { k: "lat", lbl: "종합 흔들림", u: "gal", v: "", f: vibTxt(m), lv: (vibMean(m) || 0) / LEGEND_INC.vib, b: worstVib(ev), p: "" },   // 종합 흔들림: 상하·앞뒤·좌우 평균 (2026-12-07)
       { k: "spd", lbl: "속력", u: "m/min", v: m.speedMax.toFixed(1), f: I.speedMax.toFixed(1), lv: along / LEGEND_INC.spd,
@@ -1833,12 +1875,20 @@ const detail = {
     ];
     const size = isFlip() ? Math.round(clamp((innerWidth - 36) / 3.5, 66, 100)) : isWide() ? Math.round(clamp(Math.min(innerHeight * 0.36, innerWidth / 5.6), 140, 250)) : Math.round(clamp(innerWidth * 0.33, 110, 140));
     body.innerHTML = this.inclHead(I, true) + `<div class="d-rows incl-rows">${rows.map((r, i) => `<div class="d-row fade-in" style="animation-delay:${0.1 + i * 0.1}s">
-        <div><div class="lbl">${r.lbl}</div><div class="g" id="ds-${r.k}"></div></div>
+        <div><div class="lbl" id="dl-${r.k}">${r.lbl}</div><div class="g" id="ds-${r.k}"></div></div>
         <div class="ev"><b class="lv${r.b.lv}">${esc(brk(r.b.t))}</b></div></div>`).join("")}</div>`;
     const nf = [], gs = [];   // 숫자 연출 대상 (2026-11-30) · 게이지 목록(한 화면 맞춤)
     rows.forEach((r, i) => {
       const g = mkTri(r.k, size, r.u); $(`#ds-${r.k}`).appendChild(g.el); gs.push({ el: g.el, size });
       g.vals(r.k === "lat" ? null : r.v, r.f, r.k === "spd" ? along.toFixed(1) : null).level(0);
+      if (r.k === "acc") {   // 2초마다 가속도 ↔ 감속도
+        let n = 0; const lb = $("#dl-acc");
+        this.altT = setInterval(() => {
+          if (!g.el.isConnected) { clearInterval(this.altT); this.altT = 0; return; }
+          const c = altS[++n % 2]; if (lb) lb.textContent = c.lbl;
+          if (g.tgfx) g.show(null); g.vals(c.v, c.f).level(Math.max(c.lv, 0.03));
+        }, 2000);
+      }
       if (g.tgfx) nf.push({ tg: g }); else { if (g.vb) nf.push({ el: g.vb, right: true }); nf.push({ el: g.hb }); if (g.sb) nf.push({ el: g.sb }); }
       setTimeout(() => g.level(Math.max(r.lv, (r.k === "lat" ? r.f : r.v) === "—" ? 0 : 0.03)), 250 + i * 150);
     });
@@ -2542,6 +2592,7 @@ const installer = {
   $("#recQClear").onclick = () => { $("#recQ").value = ""; records.onQuery(""); $("#recQ").focus(); };
   $("#recQClose").onclick = () => nav.back();
   addEventListener("resize", () => nav.moveOrb());
+  addEventListener("resize", () => { clearTimeout(window._fl); window._fl = setTimeout(() => fitLbls(), 120); });
   requestAnimationFrame(() => { $("#navOrb").classList.add("ready"); nav.moveOrb(); });
   $("#fileIn").onchange = e => { const f = [...e.target.files]; e.target.value = ""; records.importFiles(f); };
   $("#btnExport").onclick = () => (records.selecting ? nav.back() : records.startSelect("export"));

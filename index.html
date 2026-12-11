@@ -674,6 +674,7 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.wide .incl .tris { flex-direction: row; justify-content: center; align-items: flex-start; gap: 4vw; }
 :root.wide .incl .item .lbl { font-size: 57px; margin-bottom: 12px; }   /* 2026-11-26: 150% */
 :root.wide .incl .item .lbl small { font-size: 26px; }
+:root.wide .incl .item .lbl, :root.ui-flip .incl .item .lbl, :root.wide .triple .lbl { white-space: nowrap; }   /* 한 줄 고정, 넘치면 fitLbls가 글자 크기를 줄인다 (2026-12-11) */
 :root.wide .incl .tris { gap: 0; }
 :root.wide .incl .item { width: calc(var(--d) * 1.25); align-items: flex-start; }
 :root.wide .incl .item .lbl { align-self: flex-start; margin-left: calc(var(--d) * .24); width: var(--d); text-align: center; }
