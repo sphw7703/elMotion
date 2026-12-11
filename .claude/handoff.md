@@ -8,9 +8,9 @@
 - Cloudflare Workers(elmotion.madebyloen.workers.dev) 병행 중(정리는 사용자 결정).
 
 ## 배포본
-- 푸시된 것 0.18.17 (커밋 7aed2d9, CACHE v147). 작업 중(아직 푸시 안 함) 0.18.18, CACHE v150, EVAL_VER 40. 아티팩트 테스트본은 0.18.18.
+- 푸시된 것 0.18.19 (CACHE v152, EVAL_VER 40). 아티팩트 테스트본도 0.18.19.
 - L1·L2 원형은 겹 그림을 실제로 회전(app.js `ROT`, `GT.layer`), 경사형만 모음 사진. L2 모양: 360° 고리 + 아래 '어둠에 잠김' (`.claude/handoff-L2.md`).
-- 영상 전용(`D.vid`): 게이지 검정 55%(`themes.js` VK), 하늬서리 남은 부분 흰 유리 28%(VG). 패널·글자색은 사용자가 툴에서 따로 고침(앱은 게이지만), HDR(HEVC 10비트 → 안 되면 VP9 프로파일 2, BT.2020·PQ).
+- 영상 게이지는 앱과 같은 원안(2026-12-11: `D.vid` 훅 해제, render.js `ROT.load(..,false)`·`GT.body` vid 없음. themes.js의 VK/VG/`D.vid` 가지는 안 쓰는 코드로 남김). 패널·글자색은 사용자가 툴에서 따로 고침. HDR은 기본 테마(영상은 항상 라이트 디자인)만(`VG.HDR.use(gt.on)`), 게이지 테마를 켠 영상은 SDR. HDR 경로: HEVC 10비트 → 안 되면 VP9 프로파일 2, BT.2020·PQ.
 
 ## 항상 지킬 규칙
 - 한국어로 짧게. 코드를 고치면 바뀐 코드를 답에 보여 주고 아티팩트 테스트본을 자동으로 제시.

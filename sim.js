@@ -153,7 +153,7 @@ const simMaker = (() => {
     if (rec.vert.length / FS > MAX_SEC) throw new Error("시뮬레이션은 5분까지의 기록만 만들 수 있어요.");
     const picked = stillAt == null ? await VG.enc(["avc1.64001F", "avc1.4D401F", "avc1.42001F", "avc1.640028", "avc1.640020"], { width: OW, height: OH, bitrate: 6e6, framerate: FPS, avc: { format: "avc" }, latencyMode: "quality" }, dev) : null;
     if (!picked && stillAt == null) throw new Error("이 기기에서는 1280×720 영상을 만들 수 없어요.");
-    const wantH = hdr && stillAt == null && gt.on && VG.HDR.use(gt.id), pickedH = wantH ? await VG.HDR.pick(OW, OH, FPS, 8e6, dev) : null, isHdr = !!pickedH, hdrKind = isHdr ? pickedH.kind : false;   // HDR(자운·빛줄기·하늬서리): 색 영상만 10비트 (HEVC 또는 VP9)
+    const wantH = hdr && stillAt == null && VG.HDR.use(gt.on), pickedH = wantH ? await VG.HDR.pick(OW, OH, FPS, 8e6, dev) : null, isHdr = !!pickedH, hdrKind = isHdr ? pickedH.kind : false;   // HDR(자운·빛줄기·하늬서리): 색 영상만 10비트 (HEVC 또는 VP9)
     const cfg = picked && picked.cfg, bad = e => { if (e) { if (isHdr) e.hdrRun = true; else if (dev !== "cpu") e.vgFail = true; } return e; };   // bad: GPU 방식에서 난 오류 표시
     try { await document.fonts.load(F(800, 40)); await document.fonts.load(F(200, 40)); await document.fonts.load(F(400, 20)); } catch (e) { /* 기본 글꼴 */ }
     const P = { key: true, dark: false, ink: "#131A2B", ink2: "#48526A", ink3: "#8691A7", colors: [], glass: await loadImg("assets/glass.webp"),

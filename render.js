@@ -116,8 +116,8 @@ const videoMaker = (() => {
       const jobs = [...this.need.values()]; this.need.clear(); const px = this.px;
       for (let n = 0; n < jobs.length; n += 3) {
         await Promise.all(jobs.slice(n, n + 3).map(async ([key, id, sh, k, i]) => {
-          if (i < 0) { await ROT.load(id, k, px, true); return; }   // 돌려 그리는 원형의 겹
-          const c = await GTS.raster(GT.body(id, sh, k, { v: i / this.VG, lite: false, vid: 1 }, px), px);
+          if (i < 0) { await ROT.load(id, k, px, false); return; }   // 돌려 그리는 원형의 겹 (2026-12-11: 영상 전용 그림을 없애고 앱 게이지 원안 그대로)
+          const c = await GTS.raster(GT.body(id, sh, k, { v: i / this.VG, lite: false }, px), px);
           if (c) { this.cache.set(key, c); this.bytes += px * px * 4; }
         }));
         await new Promise(r => setTimeout(r, 0));
@@ -149,7 +149,7 @@ const videoMaker = (() => {
       const id = P.tg, VG = this.VG, spin = ROT.has(id, sh), pos = Math.max(0, Math.min(1, level)) * VG, i0 = Math.floor(pos), f = pos - i0;
       const A = spin ? null : this.get(id, sh, kind, i0), B = !spin && f > .002 && i0 < VG ? this.get(id, sh, kind, i0 + 1) : null;
       if (spin) {   // 원형 L1·L2: 칸을 섞지 않고 값 그대로 돌려 그린다
-        const px = this.px, L = ROT.peek(id, kind, px, true);
+        const px = this.px, L = ROT.peek(id, kind, px, false);
         if (!L) this.need.set(`rot|${id}|${kind}`, ["", id, sh, kind, -1]);
         else { const c = this.rc && this.rc.width === px ? this.rc : (this.rc = Object.assign(document.createElement("canvas"), { width: px, height: px })); ROT.paint(c, id, L, level); g.imageSmoothingQuality = "high"; g.drawImage(c, x, y, d, d); }
       } else if (A && B) {   // 이웃 두 칸 섞기: (1-f)·A + f·B 를 따로 합쳐 두고 한 번에 얹는다 (아래 장면과 더해지지 않게)
@@ -449,15 +449,14 @@ void main() {
     /** 저장 알림에 붙이는 말: HDR로 만들었는지, 못 만들어 SDR로 저장했는지 (HDR 테마가 아니면 빈 글) */
     hdrNote() { return this.last.hdr ? (this.last.hdr === "vp9" ? " · HDR(VP9 10비트)" : " · HDR(HEVC 10비트)") : this.last.hdrWant ? " · HDR 인코더가 없어 SDR로 저장" : ""; },
     took(t0) { const s = Math.round((performance.now() - t0) / 1000); return s >= 60 ? `${Math.floor(s / 60)}분 ${s % 60}초` : `${s}초`; },
-    /** HDR (2026-12-11 사용자 요청): 자운·빛줄기·하늬서리 테마의 영상·시뮬레이션은 색 영상을 10비트 HEVC(BT.2020·PQ)로 만든다.
+    /** HDR (2026-12-11 사용자 요청): 기본 테마(라이트)의 영상·시뮬레이션은 (게이지 테마를 켜면 SDR) 색 영상을 10비트 HEVC(BT.2020·PQ)로 만든다.
      *  마스크 영상은 지금처럼 8비트 흑백. 흰색에 가까운 곳(반짝임·밝은 테두리)만 SDR 흰색(203니트) 위로 올려 밝게 하고, 나머지는 SDR 밝기 그대로. 인코더가 없으면 SDR로 되돌린다. */
     HDR: {
-      IDS: { G1: 1, L1: 1, L2: 1 },
       CODECS: ["hvc1.2.4.L150.B0", "hvc1.2.4.L153.B0", "hvc1.2.4.L156.B0"],   // 10비트 HEVC: 2560×1190 60프레임은 레벨 5.0 이상 (크롬은 윈도우에서 8비트 HEVC만 되는 경우가 많다)
       VP9: ["vp09.02.51.10", "vp09.02.41.10", "vp09.02.10.10"],               // 10비트 VP9 프로파일 2: 크롬 소프트웨어 인코더가 어디서나 받아 준다 (2026-12-11)
       GAIN: 1.8, REF: 203, N: 4096, T: null,   // GAIN: 가장 밝은 흰색을 SDR 흰색의 (1+GAIN)배(약 570니트)까지 올린다
       CS: { primaries: "bt2020", transfer: "pq", matrix: "bt2020-ncl", fullRange: false },
-      use(id) { return !!this.IDS[id]; },
+      use(themeOn) { return !themeOn; },   // 기본 테마(영상은 항상 라이트 디자인)만 HDR, 게이지 테마를 켠 영상은 SDR (2026-12-11)
       /** 10비트 프레임과 HEVC 인코더를 이 기기가 받아 주는지. 안 되면 null */
       async pick(w, h, fps, bitrate, dev) {
         try { if (typeof VideoEncoder === "undefined") return null; new VideoFrame(new Uint16Array(24), { format: "I420P10", codedWidth: 4, codedHeight: 4, timestamp: 0 }).close(); } catch (e) { return null; }
@@ -618,7 +617,7 @@ void main() {
     if (stillAt == null && typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") throw new Error("이 브라우저는 영상 만들기를 지원하지 않아요. 크롬 최신 버전에서 해 주세요.");
     const picked = stillAt == null ? await VG.enc(VG.CODECS, { width: OW, height: OH, bitrate: 22e6, framerate: FPS, avc: { format: "avc" }, latencyMode: "quality" }, dev) : null;
     if (!picked && stillAt == null) throw new Error("이 기기에서는 2560×1190 영상을 만들 수 없어요.");
-    const wantH = hdr && stillAt == null && gt.on && VG.HDR.use(gt.id), pickedH = wantH ? await VG.HDR.pick(OW, OH, FPS, 30e6, dev) : null, isHdr = !!pickedH, hdrKind = isHdr ? pickedH.kind : false;   // HDR: 색 영상만 10비트 (HEVC 또는 VP9)
+    const wantH = hdr && stillAt == null && VG.HDR.use(gt.on), pickedH = wantH ? await VG.HDR.pick(OW, OH, FPS, 30e6, dev) : null, isHdr = !!pickedH, hdrKind = isHdr ? pickedH.kind : false;   // HDR: 색 영상만 10비트 (HEVC 또는 VP9)
     const cfg = picked && picked.cfg, bad = e => { if (e) { if (isHdr) e.hdrRun = true; else if (dev !== "cpu") e.vgFail = true; } return e; };   // bad: GPU 방식에서 난 오류 표시 (HDR는 CPU 합성이라 HDR 오류로 표시)
 
     const A = analysisOf(rec), m = A.m, ev = m.eval, S = A.series, dark = false;   // 앱이 다크 모드여도 게이지 장면은 항상 라이트 디자인(확정 시안) (2026-11-25)

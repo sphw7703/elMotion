@@ -105,12 +105,12 @@ function textW(str, h, kind) {
 let CURD = null;   // 지금 그리는 게이지의 값 (main2가 있으면 숫자를 두 줄로: 위 = main(가속), 아래 = main2(감속))
 /* 두 줄 숫자 (2026-12-11): 안쪽 도형(원 r · 삼각형 tri)에 최소 여백(MARG)만 두고 두 줄이 들어가는 가장 큰 높이로 키운다.
    단위 글자가 숫자 아래 가운데에 오는 테마는 그 자리를 뺀 만큼 숫자를 위로 올리고 단위를 숫자 밑으로 내린다(CURD.ub). 단위가 숫자 오른쪽 옆인 테마(anchor end)는 아랫줄 밑에 맞춘다 */
-const MARG = 2, UROW = 14;
+const MARG = 2, UROW = 19;
 function fitAny(kind, str, x, base, h, o) { return o.r ? fitR(kind, str, x, base, h, o) : o.tri ? fitTri(kind, str, x, base, h, o) : fitH(kind, str, h, o); }
 const digits = (...a) => {
   const D = CURD;
   if (D && D.main2 != null && D.main2 !== '' && String(a[1]) === String(D.main)) {
-    const [kind, , x, base, h0, color, o = {}] = a, s1 = String(D.main), s2 = String(D.main2), side = o.anchor === 'end' || o.anchor === 'start', U = side ? 0 : o.tri ? 7 : UROW, gapK = .08;   // 삼각형은 안쪽이 좁아 단위 자리를 덜 잡는다
+    const [kind, , x, base, h0, color, o = {}] = a, s1 = String(D.main), s2 = String(D.main2), side = o.anchor === 'end' || o.anchor === 'start', U = side ? 0 : o.tri ? 10 : UROW, gapK = .26;   // 삼각형은 안쪽이 좁아 단위 자리를 덜 잡는다
     const om = o.r ? Object.assign({}, o, { r: o.r - MARG }) : o.tri ? Object.assign({}, o, { tri: [o.tri[0], o.tri[1] + MARG] }) : o, cy0 = base - h0 / 2;
     let h2 = h0 * 1.25, Bb, Bt;
     for (let i = 0; i < 80; i++) {
@@ -216,7 +216,7 @@ let MODE = 0, COL = [];
 const cap = r => { if (MODE === 1) return ''; if (MODE === 2) { COL.push(r); return ''; } return r; };
 const T = (...a) => {
   const D = CURD;   // 두 줄 숫자일 때 단위 글자 자리 (위 digits 주석)
-  if (D && D.ub != null && typeof a[2] === 'string' && a[2].toUpperCase() === String(D.unit).toUpperCase()) a[1] = D.side ? D.ub : Math.max(a[1], D.ub + 3 + a[3] * .8);
+  if (D && D.ub != null && typeof a[2] === 'string' && a[2].toUpperCase() === String(D.unit).toUpperCase()) a[1] = D.side ? D.ub : Math.max(a[1], D.ub + 8 + a[3] * .8);
   return cap(T0(...a));
 };
 const T0 = (x, y, str, fs, wt, fill, o = {}) => `<text x="${F(x)}" y="${F(y)}" font-size="${fs}" font-weight="${wt}" fill="${fill}" text-anchor="${o.a || 'middle'}" letter-spacing="${o.ls || 0}">${str}</text>`;
