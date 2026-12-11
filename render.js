@@ -678,7 +678,7 @@ void main() {
     const sent = x => (/[.!?요]$/.test(x) ? (/[요]$/.test(x) ? x + "." : x) : x + ".");
     const accB = /^가속은 .+ 감속은 /.test(ev.acc.t) ? ev.acc.t.replace(/,? 감속은 /, ",\n감속은 ").split("\n").map((l, i) => (i ? sent(l) : l)) : [sent(ev.acc.t)];
     gauges[0].b = accB; gauges[0].bl = -1; gauges[0].p = "";                                     // '가속 최대 ~' 줄은 뺌 (사용자 확정)
-    if (vibMax(m) > 0) { const w = worstVib(ev); gauges[1].b = [w.t]; gauges[1].bl = w.lv; gauges[1].bScale = 1.3; /* '좋음' 같은 등급 글자는 130% */ gauges[1].p = ev.vibL ? ev.vibL.line.replace(/ · 약 [\d.]+ Hz$/, "") : ""; /* '약 7.5 Hz'는 뺌 */ }
+    if (vibMax(m) > 0) { const w = worstVib(ev); gauges[1].b = [w.t]; gauges[1].bl = w.lv; gauges[1].bScale = 1.3; /* '좋음' 같은 등급 글자는 130% */ gauges[1].p = ""; /* 흔들림 성격 문구('좌우로 잘게 들썩여요')는 영상에서 뺌 (2026-12-11 사용자 요청) */ }
     else { gauges[1].b = ["기록이 없어요."]; gauges[1].bl = -1; gauges[1].p = ""; }
     gauges[2].b = [ev.speed.t.replace(/요$/, "요.")]; gauges[2].bl = 0; gauges[2].p = "";
     // 경사형 (2026-11-26 사용자 확정): 앱의 간단히와 같은 직각삼각형 게이지 (왼쪽 변 수직, 아래 변 앞뒤)
@@ -688,7 +688,7 @@ void main() {
       gauges[0].lbl = "가감속도"; gauges[0].lv = m.accPeak / sn / LEGEND_INC.acc; gauges[0].a = Math.max(m.accMax, m.decMax).toFixed(2); gauges[0].bv = Math.max(I.accMax, I.decMax).toFixed(2);
       gauges[1].lbl = "종합 흔들림"; gauges[1].lv = (vibMean(m) || 0) / LEGEND_INC.vib; gauges[1].a = vibTxt(m);   // 종합 흔들림 (2026-12-07)
       { const w = worstVib(ev); gauges[1].b = [w.t]; gauges[1].bl = w.lv === "n" ? -1 : w.lv; } gauges[1].bScale = 1.3;
-      gauges[1].p = ev.brief.vib.join("\n");   // 앞뒤 · 좌우 줄을 나눠서 (간결한 글, 2026-11-27)
+      gauges[1].p = "";   // 흔들림 성격 문구는 영상에서 뺌 (2026-12-11 사용자 요청)
       // 가감속도: 한 줄로, 2초마다 가속도 ↔ 감속도 (글자·수치·게이지 높이 같이, 2026-12-11)
       gauges[0].alt = [
         { lbl: "가속도", lv: m.accMax / sn / LEGEND_INC.acc, a: m.accMax.toFixed(2), bv: I.accMax.toFixed(2) },
