@@ -85,6 +85,9 @@ const videoMaker = (() => {
   /** 글자 흰 외곽선 (2026-12-11): 영상·시뮬레이션을 만드는 동안(OUTL.on)만, 게이지 안 글자(OUTL.n > 0)는 빼고 모든 글자 바깥에 흰 테두리.
    *  두께 = 글자 획 두께(NanumSquareNeo 세로획: 200→.06em, 400→.085em, 800→.145em)의 30%. 테두리는 글자 위치에서 안팎 반씩 번지므로 선 굵기는 2배로 긋고 글자를 그 위에 덮는다 */
   const OUTL = { k: .3, on: false, n: 0 };
+  /** 영상·시뮬레이션의 글자 외곽선·카드 흰색 +30%p를 켜고 끈다. 하늬서리(G1) 테마는 이 둘을 적용하지 않는다 (2026-12-11 사용자 요청) */
+  const lookOn = on => { OUTL.on = on; GLASS.up = on ? .3 : 0; };
+  const lookFor = () => !(gt.on && gt.id === "G1");
   (() => {
     const ft = CanvasRenderingContext2D.prototype.fillText; if (ft.__outl) return;
     const stem = w => (w <= 200 ? .06 : w <= 400 ? .06 + (w - 200) / 200 * .025 : w <= 800 ? .085 + (w - 400) / 400 * .06 : .145);
@@ -197,13 +200,13 @@ const videoMaker = (() => {
   }
   /** 글래스모피즘 판 (2026-11-25 사용자 요청): 반투명 서리 유리 + 빛 받는 테두리 + 윗면 광택 + 부드러운 그림자
    *  영상은 배경 없이(투명) 뽑으므로 판도 반투명으로 남아, 프리미어에서 아래 배경이 비친다 */
-  const GLASS_UP = .3;   // 2026-12-11: 카드 흰색 농도 +30%p (뒤 배경의 줄무늬가 덜 비치게; 20%p에서 10%p 더). 왼쪽 위 .62→.92, 오른쪽 아래 .34→.64
+  const GLASS = { up: 0 };   // 2026-12-11: 영상·시뮬레이션을 만드는 동안 카드 흰색 농도 +30%p (뒤 배경 줄무늬가 덜 비치게). 왼쪽 위 .62→.92, 오른쪽 아래 .34→.64. 하늬서리(G1)는 제외 (lookOn)
   function glassPanel(g, x, y, w, h, r) {
     const M = g.getTransform(), sc = Math.hypot(M.a, M.b);
     g.save(); rr(g, x, y, w, h, r);
     g.shadowColor = "rgba(27,42,99,.14)"; g.shadowBlur = 34 * sc; g.shadowOffsetY = 12 * sc;
     const fg = g.createLinearGradient(x, y, x + w * .6, y + h);       // 왼쪽 위가 더 하얗고 오른쪽 아래로 옅어짐
-    fg.addColorStop(0, "rgba(255,255,255," + (.62 + GLASS_UP) + ")"); fg.addColorStop(1, "rgba(255,255,255," + (.34 + GLASS_UP) + ")");
+    fg.addColorStop(0, "rgba(255,255,255," + (.62 + GLASS.up) + ")"); fg.addColorStop(1, "rgba(255,255,255," + (.34 + GLASS.up) + ")");
     g.fillStyle = fg; g.fill(); g.shadowColor = "transparent";
     g.clip();
     const hl = g.createLinearGradient(0, y, 0, y + Math.min(h, 120));  // 윗면 광택
@@ -333,7 +336,7 @@ const videoMaker = (() => {
     const GL = L && P.glassCard;   // 글래스모피즘 (2026-11-25): 판이 반투명으로 남아 아래 배경이 비친다
     g.save(); rr(g, x, y, w, h, r);
     if (L) { g.shadowColor = GL ? "rgba(27,42,99,.14)" : "rgba(27,42,99,.16)"; g.shadowBlur = (GL ? 34 : 40) * sc; g.shadowOffsetY = (GL ? 12 : 16) * sc; }
-    if (GL) { const fg = g.createLinearGradient(x, y, x + w * .6, y + h); fg.addColorStop(0, "rgba(255,255,255," + (.62 + GLASS_UP) + ")"); fg.addColorStop(1, "rgba(255,255,255," + (.34 + GLASS_UP) + ")"); g.fillStyle = fg; }
+    if (GL) { const fg = g.createLinearGradient(x, y, x + w * .6, y + h); fg.addColorStop(0, "rgba(255,255,255," + (.62 + GLASS.up) + ")"); fg.addColorStop(1, "rgba(255,255,255," + (.34 + GLASS.up) + ")"); g.fillStyle = fg; }
     else g.fillStyle = L ? "#E9EDF5" : "#0F131B";
     g.fill(); g.restore();
     // 2) 번지는 빛 (.ai-glow): 무지개 띠를 흐려 테두리 안쪽으로 은은하게 — 상자 밖으로는 내보내지 않는다
@@ -612,7 +615,7 @@ void main() {
   /** 기록 하나 → 영상 */
   /** 영상 = 색 영상 + 흑백 마스크 영상 두 개 (2026-11-25 사용자 확정: 프리미어 '트랙 매트 키' · '매트 루마') */
   async function make(rec, onProgress, isCancelled, stillAt) {
-    OUTL.on = true; try { return await make0(rec, onProgress, isCancelled, stillAt); } finally { OUTL.on = false; }
+    lookOn(lookFor()); try { return await make0(rec, onProgress, isCancelled, stillAt); } finally { lookOn(false); }
   }
   async function make0(rec, onProgress, isCancelled, stillAt) {
     const dev = VG.dev();
@@ -958,5 +961,5 @@ void main() {
       setTimeout(() => { window.__vidBusy = false; }, 10000);   // 저장이 끝날 틈을 두고 나서야 새 버전으로 바꿀 수 있게
     }
   }
-  return { make, run, mux, kit: { F, rr, panel, sphere, triGauge, loadImg, ease, out, seg, lerp, TG, VG, OUTL } };   // kit: 시뮬레이션(sim.js)이 같은 그리기 도구를 쓴다
+  return { make, run, mux, kit: { F, rr, panel, sphere, triGauge, loadImg, ease, out, seg, lerp, TG, VG, lookOn, lookFor } };   // kit: 시뮬레이션(sim.js)이 같은 그리기 도구를 쓴다
 })();

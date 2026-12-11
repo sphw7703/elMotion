@@ -6,7 +6,7 @@
    그리기 도구는 render.js(videoMaker.kit)의 것을 그대로 쓴다. */
 "use strict";
 const simMaker = (() => {
-  const { F, rr, panel, sphere, triGauge, loadImg, TG, VG, OUTL } = videoMaker.kit, mux = videoMaker.mux;
+  const { F, rr, panel, sphere, triGauge, loadImg, TG, VG, lookOn, lookFor } = videoMaker.kit, mux = videoMaker.mux;
   const OW = 1280, OH = 720, FPS = 30, TAIL = .6, MAX_SEC = 300;
   const LW = 1920, LH = 1080, SC = OW / LW;          // 화면 배치는 1920×1080 좌표로 짜 두고, 그릴 때 1280×720으로 줄인다
   // 게이지 물이 따라가는 빠르기(초): 앱 CSS 전환(구슬 1.2초 · 삼각형 0.5초, 값이 바뀔 때마다 다시 출발)을 같은 움직임의 1차 지연으로 옮긴 값
@@ -127,7 +127,7 @@ const simMaker = (() => {
 
   /** 기록 하나 → 시뮬레이션 영상 (stillAt: 초 — 주면 그 장면만 PNG로) */
   async function make(rec, onProgress, isCancelled, stillAt) {
-    OUTL.on = true; try { return await make0(rec, onProgress, isCancelled, stillAt); } finally { OUTL.on = false; }   // 글자 흰 외곽선 (render.js OUTL)
+    lookOn(lookFor()); try { return await make0(rec, onProgress, isCancelled, stillAt); } finally { lookOn(false); }   // 글자 흰 외곽선·카드 흰색 +30%p (하늬서리는 제외, render.js lookOn)
   }
   async function make0(rec, onProgress, isCancelled, stillAt) {
     const dev = VG.dev();

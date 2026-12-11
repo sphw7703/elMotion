@@ -8,7 +8,7 @@
 - Cloudflare Workers(elmotion.madebyloen.workers.dev) 병행 중(정리는 사용자 결정).
 
 ## 배포본
-- 푸시된 것 0.18.20 (CACHE v154, EVAL_VER 40). 영상·시뮬레이션: 카드 흰색 +30%p(render.js GLASS_UP .3), 게이지 안 글자를 뺀 모든 글자에 흰 외곽선 30%(OUTL: 획 두께 기준, make()가 켜고 sphere·triGauge·TG.draw 안은 제외), 기본 구슬 두 줄 숫자 간격·단위. 아티팩트 테스트본도 0.18.20.
+- 푸시된 것 0.18.21 (CACHE v155, EVAL_VER 40). 영상·시뮬레이션: 카드 흰색 +30%p(render.js GLASS_UP .3), 게이지 안 글자를 뺀 모든 글자에 흰 외곽선 30%(OUTL: 획 두께 기준, make()가 켜고 sphere·triGauge·TG.draw 안은 제외), 기본 구슬 두 줄 숫자 간격·단위. 하늬서리(G1)는 카드 흰색·외곽선 둘 다 제외(render.js lookFor). 아티팩트 테스트본도 0.18.21.
 - L1·L2 원형은 겹 그림을 실제로 회전(app.js `ROT`, `GT.layer`), 경사형만 모음 사진. L2 모양: 360° 고리 + 아래 '어둠에 잠김' (`.claude/handoff-L2.md`).
 - 영상 게이지는 앱과 같은 원안(2026-12-11: `D.vid` 훅 해제, render.js `ROT.load(..,false)`·`GT.body` vid 없음. themes.js의 VK/VG/`D.vid` 가지는 안 쓰는 코드로 남김). 패널·글자색은 사용자가 툴에서 따로 고침. HDR은 기본 테마(영상은 항상 라이트 디자인)만(`VG.HDR.use(gt.on)`), 게이지 테마를 켠 영상은 SDR. HDR 경로: HEVC 10비트 → 안 되면 VP9 프로파일 2, BT.2020·PQ.
 
