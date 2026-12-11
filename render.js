@@ -82,6 +82,22 @@ const videoMaker = (() => {
   const KIND = { acc: ["#6E80D4", "#2C46BE", "#17289A"], lat: ["#BBA3B8", "#94657F", "#8A3A5A"], spd: ["#A6A3C8", "#65518E", "#452F74"] };
   const LV = { light: ["#1E8C5C", "#2E8B3E", "#A87800", "#C9580E", "#C53030"], dark: ["#5FD3A2", "#8CD99A", "#F2C94C", "#F5A15A", "#F08484"] };
   const F = (w, px) => `${w} ${px}px NanumSquareNeo, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+  /** 글자 흰 외곽선 (2026-12-11): 영상·시뮬레이션을 만드는 동안(OUTL.on)만, 게이지 안 글자(OUTL.n > 0)는 빼고 모든 글자 바깥에 흰 테두리.
+   *  두께 = 글자 획 두께(NanumSquareNeo 세로획: 200→.06em, 400→.085em, 800→.145em)의 30%. 테두리는 글자 위치에서 안팎 반씩 번지므로 선 굵기는 2배로 긋고 글자를 그 위에 덮는다 */
+  const OUTL = { k: .3, on: false, n: 0 };
+  (() => {
+    const ft = CanvasRenderingContext2D.prototype.fillText; if (ft.__outl) return;
+    const stem = w => (w <= 200 ? .06 : w <= 400 ? .06 + (w - 200) / 200 * .025 : w <= 800 ? .085 + (w - 400) / 400 * .06 : .145);
+    const nf = function (t, x, y, mw) {
+      if (OUTL.on && !OUTL.n && OUTL.k > 0 && t !== "") {
+        const m = /(?:^|\s)(\d{3})\s+([\d.]+)px/.exec(this.font), wt = m ? +m[1] : 400, sz = m ? +m[2] : 20;
+        this.save(); this.shadowColor = "transparent"; this.strokeStyle = "#fff"; this.lineJoin = "round"; this.miterLimit = 2; this.lineWidth = 2 * OUTL.k * stem(wt) * sz;
+        mw == null ? this.strokeText(t, x, y) : this.strokeText(t, x, y, mw); this.restore();
+      }
+      return mw == null ? ft.call(this, t, x, y) : ft.call(this, t, x, y, mw);
+    };
+    nf.__outl = true; CanvasRenderingContext2D.prototype.fillText = nf;
+  })();
   function rrPath(g, x, y, w, h, r) { g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
   function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
   function wrap(g, text, maxW) {
@@ -145,7 +161,8 @@ const videoMaker = (() => {
         else { const pts = (at.points || "").trim().split(/\s+/).map(q => q.split(",").map(Number)); g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo(X(q[0]), Y(q[1])) : g.moveTo(X(q[0]), Y(q[1])))); g.closePath(); g.fill(); }
       }
     },
-    draw(g, P, sh, kind, x, y, d, level, main, unit, main2) {
+    draw(...a) { OUTL.n++; try { return this.draw0(...a); } finally { OUTL.n--; } },
+    draw0(g, P, sh, kind, x, y, d, level, main, unit, main2) {
       const id = P.tg, VG = this.VG, spin = ROT.has(id, sh), pos = Math.max(0, Math.min(1, level)) * VG, i0 = Math.floor(pos), f = pos - i0;
       const A = spin ? null : this.get(id, sh, kind, i0), B = !spin && f > .002 && i0 < VG ? this.get(id, sh, kind, i0 + 1) : null;
       if (spin) {   // 원형 L1·L2: 칸을 섞지 않고 값 그대로 돌려 그린다
@@ -180,12 +197,13 @@ const videoMaker = (() => {
   }
   /** 글래스모피즘 판 (2026-11-25 사용자 요청): 반투명 서리 유리 + 빛 받는 테두리 + 윗면 광택 + 부드러운 그림자
    *  영상은 배경 없이(투명) 뽑으므로 판도 반투명으로 남아, 프리미어에서 아래 배경이 비친다 */
+  const GLASS_UP = .3;   // 2026-12-11: 카드 흰색 농도 +30%p (뒤 배경의 줄무늬가 덜 비치게; 20%p에서 10%p 더). 왼쪽 위 .62→.92, 오른쪽 아래 .34→.64
   function glassPanel(g, x, y, w, h, r) {
     const M = g.getTransform(), sc = Math.hypot(M.a, M.b);
     g.save(); rr(g, x, y, w, h, r);
     g.shadowColor = "rgba(27,42,99,.14)"; g.shadowBlur = 34 * sc; g.shadowOffsetY = 12 * sc;
     const fg = g.createLinearGradient(x, y, x + w * .6, y + h);       // 왼쪽 위가 더 하얗고 오른쪽 아래로 옅어짐
-    fg.addColorStop(0, "rgba(255,255,255,.62)"); fg.addColorStop(1, "rgba(255,255,255,.34)");
+    fg.addColorStop(0, "rgba(255,255,255," + (.62 + GLASS_UP) + ")"); fg.addColorStop(1, "rgba(255,255,255," + (.34 + GLASS_UP) + ")");
     g.fillStyle = fg; g.fill(); g.shadowColor = "transparent";
     g.clip();
     const hl = g.createLinearGradient(0, y, 0, y + Math.min(h, 120));  // 윗면 광택
@@ -206,7 +224,8 @@ const videoMaker = (() => {
     g.strokeStyle = P.dark ? "rgba(255,255,255,.10)" : "rgba(255,255,255,.95)"; g.lineWidth = 1.5; g.stroke(); g.restore();
   }
   /** 유리 구슬 게이지 */
-  function sphere(g, P, cx, cy, d, kind, level, main, sub, unit, t, fin) {
+  function sphere(...a) { OUTL.n++; try { return sphere0(...a); } finally { OUTL.n--; } }
+  function sphere0(g, P, cx, cy, d, kind, level, main, sub, unit, t, fin) {
     if (P.tg) return TG.draw(g, P, "c", kind, cx - d / 2, cy - d / 2, d, level, main, unit, sub);   // 가속·감속은 두 줄로 같이 (2026-12-11)
     const x = cx - d / 2, y = cy - d / 2, a0 = g.globalAlpha;   // 바깥에서 준 투명도(등장·퇴장)를 모든 층이 따르게 (2026-11-25)
     if (P.glass) g.drawImage(P.glass, x, y, d, d);
@@ -225,20 +244,21 @@ const videoMaker = (() => {
     g.fillStyle = vg; g.fillRect(x, y, d, d); g.restore();
     if (P.glass) { g.save(); g.globalCompositeOperation = "screen"; g.globalAlpha = a0 * (P.dark ? .75 : .38); g.drawImage(P.glass, x, y, d, d); g.restore(); }
     // 숫자: 오른쪽 정렬 묶음, 단위는 아래
-    const two = sub != null, ns = d * (two ? .2 : .25), us = d * .15;
+    const two = sub != null, ns = d * (two ? .185 : .25), us = d * .15;   // 두 줄은 글자를 조금 줄이고 줄 간격·단위 간격을 넓혀 서로 겹치지 않게 (2026-12-11)
     g.save(); g.fillStyle = "#fff"; g.textBaseline = "alphabetic"; g.shadowColor = "rgba(14,20,62,.38)"; g.shadowBlur = d * .03; g.shadowOffsetX = d * .008; g.shadowOffsetY = d * .012;
     g.font = F(800, ns); const fm = fin ? fin[0] : main, fs = fin ? fin[1] : sub; const wMain = Math.max(g.measureText(fm).width, two ? g.measureText(fs).width : 0);   // 자리는 끝 값 기준 (숫자가 올라가는 동안 흔들리지 않게)
     g.font = F(200, us); const wU = g.measureText(unit).width;
-    const right = cx + Math.max(wMain, wU) / 2, lh = ns * (two ? .98 : .92), hTot = lh * (two ? 2 : 1) + us;
+    const right = cx + Math.max(wMain, wU) / 2, lh = ns * (two ? 1.14 : .92), hTot = lh * (two ? 2 : 1) + us;
     let yy = cy - hTot / 2 + d * .05 + lh * .85;
     g.textAlign = "right"; g.font = F(800, ns);
     g.fillText(main, right - (two ? d * .05 : 0), yy); if (two) { yy += lh; g.fillText(sub, right - d * .05, yy); }
-    g.font = F(200, us); g.fillStyle = "rgba(255,255,255,.88)"; g.fillText(unit, right + (two ? d * .05 : 0), yy + us * .95);
+    g.font = F(200, us); g.fillStyle = "rgba(255,255,255,.88)"; g.fillText(unit, right + (two ? d * .05 : 0), yy + us * (two ? 1.2 : .95) + (two ? d * .012 : 0));
     g.restore();
   }
   /** 경사형 직각삼각형 유리 게이지 (앱의 TriGauge와 같은 모양·색, 라이트). x, y: 왼쪽 위, d: 한 변 (2026-11-26)
       왼쪽 변 = 수직, 아래 변 = 앞뒤, along이 있으면 빗변 = 경사 방향. 단위는 오른쪽 아래 */
-  function triGauge(g, P, x, y, d, kind, level, vText, fText, t, unit, along, labV = "수직", labF = "앞뒤", fFin) {
+  function triGauge(...a) { OUTL.n++; try { return triGauge0(...a); } finally { OUTL.n--; } }
+  function triGauge0(g, P, x, y, d, kind, level, vText, fText, t, unit, along, labV = "수직", labF = "앞뒤", fFin) {
     if (P.tg) return TG.draw(g, P, "t", kind, x, y, d, level, along != null ? along : fText, unit);
     const a0 = g.globalAlpha;
     g.save(); g.translate(x, y); g.scale(d / 200, d / 200);
@@ -313,7 +333,7 @@ const videoMaker = (() => {
     const GL = L && P.glassCard;   // 글래스모피즘 (2026-11-25): 판이 반투명으로 남아 아래 배경이 비친다
     g.save(); rr(g, x, y, w, h, r);
     if (L) { g.shadowColor = GL ? "rgba(27,42,99,.14)" : "rgba(27,42,99,.16)"; g.shadowBlur = (GL ? 34 : 40) * sc; g.shadowOffsetY = (GL ? 12 : 16) * sc; }
-    if (GL) { const fg = g.createLinearGradient(x, y, x + w * .6, y + h); fg.addColorStop(0, "rgba(255,255,255,.62)"); fg.addColorStop(1, "rgba(255,255,255,.34)"); g.fillStyle = fg; }
+    if (GL) { const fg = g.createLinearGradient(x, y, x + w * .6, y + h); fg.addColorStop(0, "rgba(255,255,255," + (.62 + GLASS_UP) + ")"); fg.addColorStop(1, "rgba(255,255,255," + (.34 + GLASS_UP) + ")"); g.fillStyle = fg; }
     else g.fillStyle = L ? "#E9EDF5" : "#0F131B";
     g.fill(); g.restore();
     // 2) 번지는 빛 (.ai-glow): 무지개 띠를 흐려 테두리 안쪽으로 은은하게 — 상자 밖으로는 내보내지 않는다
@@ -592,6 +612,9 @@ void main() {
   /** 기록 하나 → 영상 */
   /** 영상 = 색 영상 + 흑백 마스크 영상 두 개 (2026-11-25 사용자 확정: 프리미어 '트랙 매트 키' · '매트 루마') */
   async function make(rec, onProgress, isCancelled, stillAt) {
+    OUTL.on = true; try { return await make0(rec, onProgress, isCancelled, stillAt); } finally { OUTL.on = false; }
+  }
+  async function make0(rec, onProgress, isCancelled, stillAt) {
     const dev = VG.dev();
     if (stillAt == null) VG.arm(dev);
     try { return await makeOnce(rec, onProgress, isCancelled, stillAt, dev); }
@@ -935,5 +958,5 @@ void main() {
       setTimeout(() => { window.__vidBusy = false; }, 10000);   // 저장이 끝날 틈을 두고 나서야 새 버전으로 바꿀 수 있게
     }
   }
-  return { make, run, mux, kit: { F, rr, panel, sphere, triGauge, loadImg, ease, out, seg, lerp, TG, VG } };   // kit: 시뮬레이션(sim.js)이 같은 그리기 도구를 쓴다
+  return { make, run, mux, kit: { F, rr, panel, sphere, triGauge, loadImg, ease, out, seg, lerp, TG, VG, OUTL } };   // kit: 시뮬레이션(sim.js)이 같은 그리기 도구를 쓴다
 })();
