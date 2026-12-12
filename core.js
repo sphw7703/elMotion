@@ -1462,7 +1462,7 @@
       vibL: m.vibL ? { ...g("vibL"), line: vibLine(m.vibL, false, seed) } : null,
       vibF: F ? { ...g("vibF"), line: vibLine(F, false, seed).replace("좌우로", "앞뒤로") } : null,
       // 정격 속력에 닿기 전에 감속한 짧은 운행 / 기록이 잘려 일부 구간으로만 잰 값 (2026-11-25 사용자 확정)
-      speed: m.speedShort ? { lv: 0, t: sg.t, s: sg.s, card: "정격 속력 미도달" }   // 2026-12-11: '정격 속력에 닿기 전에 멈췄어요' 문구 삭제, 등급 글(저속·중속…)만 (카드 이름은 그대로)
+      speed: m.speedShort ? { lv: 0, t: sg.t, s: sg.s }   // 2026-12-12: '정격 속력에 닿기 전에 멈췄어요' 문구와 카드 이름 '정격 속력 미도달' 삭제, 등급 글(저속·중속…)만
         : m.speedRef ? { lv: 0, t: sg.t, s: sg.s, card: m.speedMax <= 500 ? sg.s + " 승강기" : sg.s }   // 2026-12-11: '(참고값)' 문구 삭제
         : { lv: 0, t: sg.t, s: sg.s },
     };
@@ -1490,7 +1490,7 @@
     const along = I.speedAlong != null ? I.speedAlong : m.speedMax / sn, gs = along <= 35 ? "저속" : "중속";
     r.speed = Object.assign({}, r.speed, { s: gs, t: `${gs} 승강기예요` });
     r.brief.spd = r.speed.t.replace(/ \(참고값\)$/, "").replace(/예요$/, "");
-    if (r.speed.card && r.speed.card !== "정격 속력 미도달") r.speed.card = `${gs} 승강기`;
+    if (r.speed.card) r.speed.card = `${gs} 승강기`;
     return r;
   }
 
