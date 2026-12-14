@@ -106,7 +106,7 @@ const lowSpec = {
   water() { return this.n() >= 3; },   // 물 높이가 부드럽게 오르내림: 보통·높음·극한 (최소·낮음은 찬 상태로 바로)
   mid() { return this.n() >= 4; },
   full() { return this.n() === 5; },
-  apply() { const c = document.documentElement.classList, n = this.n(); for (let i = 1; i <= 5; i++) c.toggle("perf" + i, i === n); c.toggle("flat", n === 1); c.toggle("glass-lite", n === 3 || n === 4); c.toggle("glass-bare", n === 3); c.toggle("lowspec", n < 4); c.toggle("lowspec-none", n === 2); },
+  apply() { const c = document.documentElement.classList, n = this.n(); for (let i = 1; i <= 5; i++) c.toggle("perf" + i, i === n); c.toggle("flat", n === 1); c.toggle("glass-lite", n === 3 || n === 4); c.toggle("glass-bare", n === 3); c.toggle("lowspec", n < 4); c.toggle("lowspec-none", n === 2); if (typeof bgFx !== "undefined") bgFx.apply(); },
 };
 lowSpec.apply();
 
@@ -191,6 +191,7 @@ const theme = {
     const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = gt.on ? GT.META[gt.id].base : r === "dark" ? "#0A0E1B" : "#E9EDF5";
     document.querySelectorAll("#themeOpts .theme-opt").forEach(b => b.classList.toggle("on", b.dataset.theme === this.pref));
     charts.redrawAll();
+    if (typeof bgFx !== "undefined") bgFx.apply();
   },
   set(p) { prefs.set("theme", p); this.apply(); },
 };
@@ -351,6 +352,60 @@ const gt = {
     if (!this.on) return null;
     const C = GT.META[this.id].col, k = { acc: "acc", fa: "acc", jerk: "acc", vibV: "lat", vibF: "lat", vibL: "lat", speed: "spd", speedF: "spd" }[key] || "acc", c = C[k].c;
     return c === "#ffffff" ? "#9db7ff" : c;
+  },
+};
+/* 테마 배경 이미지(높음·극한): 무작위 3×3 분할 크롭 + 스와이프 이동 + 첫 1프레임 8px 단순 가우시안 블러 후 동결 */
+var bgFx = {
+  FILES: { G1: "G1.jpg", G3: "G3.jpg", N1: "N1.jpg", N2: "N2.jpg", N3: "N3.jpg", L1: "L1.jpg", L2: "L2.jpg", D2: "D2.jpg", D3: "D3.jpg" },
+  _raf: 0,
+  file() {
+    if (!gt.on) return theme.resolved() === "dark" ? "base-dark.jpg" : "base-light.jpg";
+    return this.FILES[gt.id] || null;
+  },
+  on() { return lowSpec.mid() && !!this.file(); },
+  coordPage(p) {
+    if (p === 0) return [1, 1];                                   // 기록보기
+    if (p === 2) return [1, 0];                                   // 설정
+    return (typeof home !== "undefined" && home.detail) ? [2, 2] : [2, 1];   // 측정화면 (자세히 / 간단히)
+  },
+  coord() {
+    if (typeof nav !== "undefined" && nav.overlay === "record") {
+      return (typeof detail !== "undefined" && detail.detail) ? [0, 0] : [2, 0];   // 기록화면 (자세히 / 간단히)
+    }
+    return this.coordPage(typeof nav !== "undefined" ? nav.page : 1);
+  },
+  apply() {
+    const root = document.documentElement, f = this.file(), active = lowSpec.mid() && !!f;
+    root.classList.toggle("has-theme-bg", active);
+    if (active) root.style.setProperty("--theme-bg-img", `url("assets/themes/bg/${f}")`);
+    else { root.style.removeProperty("--theme-bg-img"); root.classList.remove("blur-f1"); }
+    this.sync();
+    if (active) this.pulseBlur();
+  },
+  sync() {
+    const el = $("#bg"); if (!el) return;
+    el.classList.remove("dragging");
+    const [c, r] = this.coord();
+    el.style.transform = `translate3d(${-c * 100}vw, ${-r * 100}vh, 0)`;
+  },
+  drag(dx, W) {
+    const el = $("#bg"); if (!el || !this.on() || !W) return;
+    const p = nav.page, edge = (p === 0 && dx > 0) || (p === 2 && dx < 0);
+    const t = clamp(Math.abs(dx) / W, 0, 1) * (edge ? 0.3 : 1);
+    const dir = dx < 0 ? 1 : -1, np = clamp(p + dir, 0, 2);
+    const [c0, r0] = this.coordPage(p), [c1, r1] = this.coordPage(np);
+    const c = c0 + (c1 - c0) * t, r = r0 + (r1 - r0) * t;
+    el.classList.add("dragging");
+    el.style.transform = `translate3d(${-c * 100}vw, ${-r * 100}vh, 0)`;
+  },
+  pulseBlur() {
+    if (!this.on()) return;
+    const root = document.documentElement;
+    if (this._raf) cancelAnimationFrame(this._raf);
+    root.classList.add("blur-f1");
+    this._raf = requestAnimationFrame(() => {
+      this._raf = requestAnimationFrame(() => { root.classList.remove("blur-f1"); this._raf = 0; });
+    });
   },
 };
 const serCol = s => gt.chart(s.key) || s.color;
@@ -1243,6 +1298,7 @@ const home = {
   },
   build(kind) {
     const body = $("#homeBody"); charts.clear(body); body.innerHTML = "";
+    bgFx.sync(); bgFx.pulseBlur();
     this.big = this.trip = this.lift = this.tris = null; this.liftOpen = false; clearTimeout(this.msgT); this.liveCharts = []; this.liveAt = {};
     if (kind === "single") {
       // 측정 대기·안정화: 원형 게이지 없이 글자만 화면 한가운데에 (2026-11-25 사용자 요청)
@@ -1802,6 +1858,7 @@ const detail = {
   setDetail(on) {
     if (on === this.detail) return;
     this.detail = on; relay(); this.render(); unstick($("#detailIn"));
+    bgFx.sync(); bgFx.pulseBlur();
   },
   render() {
     const r = this.rec, A = analysisOf(r), ev = A.m.eval, box = $("#detailIn");
@@ -1988,7 +2045,7 @@ const gtPick = {
   init() {
     const grid = $("#gtGrid"); if (!grid || !window.GT) return;
     grid.innerHTML = ["base", ...GT.ORDER].map(id => `<button class="gt-card" data-gt="${id}" aria-label="${id === "base" ? "기본" : GT.META[id].name} 테마"
-      style="${id === "base" ? "" : `background:${GT.META[id].page};color:${GT.META[id].ink}`}"><div class="gt-prev"></div><span>${id === "base" ? "기본" : GT.META[id].name}</span></button>`).join("");
+      style="${id === "base" ? "" : `background:${GT.META[id].page};color:${GT.META[id].ink}`}"><div class="gt-prev"></div></button>`).join("");
     grid.onclick = e => {
       const b = e.target.closest(".gt-card"); if (!b) return; const id = b.dataset.gt;
       if (id === gt.id) return;
@@ -2330,7 +2387,7 @@ const nav = {
   init() {
     const pager = $("#pager");
     swipe(pager, dir => this.go(clamp(this.page + dir, 0, 2)),
-      dx => { const W = pager.parentElement.clientWidth; const edge = (this.page === 0 && dx > 0) || (this.page === 2 && dx < 0); pager.style.transform = `translateX(${-this.page * W + (edge ? dx * 0.3 : dx)}px)`; },
+      dx => { const W = pager.parentElement.clientWidth; const edge = (this.page === 0 && dx > 0) || (this.page === 2 && dx < 0); pager.style.transform = `translateX(${-this.page * W + (edge ? dx * 0.3 : dx)}px)`; bgFx.drag(dx, W); },
       () => this.go(this.page),
       e => !isFlip() && !this.overlay && !records.selecting && !records.searching && !e.target.closest("input, .seg, .switch"));
     // 플립 커버: 위아래로 쓸어 기록 관리 · 측정 · 설정 사이를 이동 (쪽 안의 스크롤이 끝에 닿았을 때)
@@ -2366,6 +2423,7 @@ const nav = {
     }
     window.addEventListener("resize", () => this.place());
     this.showPage(1);
+    bgFx.apply();
   },
   get top() { return this.stack[this.stack.length - 1]; },
   push(h) { this.stack.push(h); location.hash = h; },
@@ -2423,8 +2481,10 @@ const nav = {
     ["#navRecords", "#navHome", "#navSettings"].forEach((s, k) => $(s).classList.toggle("on", k === i));
     ["#pRecords", "#pHome", "#pSettings"].forEach((s, k) => { const el = $(s); if (el) el.classList.toggle("cur", k === i); });
     this.moveOrb();
+    bgFx.sync();
     if (changed) {
       stagger($(["#pRecords", "#pHome", "#pSettings"][i]));
+      bgFx.pulseBlur();
       if (i === 0) records.render();
       if (i === 2) { settings.renderMode(); settings.vdevCard(); settings.vdevNote(); }
       if (i === 1) ctl.needDisturb = false;
@@ -2439,6 +2499,7 @@ const nav = {
     el.classList.add("open"); el.setAttribute("aria-hidden", "false");
     document.body.classList.add("sheet-open");
     relay();
+    bgFx.sync(); bgFx.pulseBlur();
   },
   hideSheet() {
     const kind = this.overlay; if (!kind) return;
@@ -2449,6 +2510,7 @@ const nav = {
     if (kind === "record" && detail.from === "home") ctl.needDisturb = false;
     if (kind === "help") help.seen();                            // 튜토리얼을 한 번 닫으면 처음 켤 때 다시 뜨지 않는다 (2026-12-02)
     relay();
+    bgFx.sync(); bgFx.pulseBlur();
   },
 };
 
