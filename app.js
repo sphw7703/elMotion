@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.24";
+const APP_VERSION = "0.18.25";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -318,8 +318,8 @@ class TriGauge {
   }
 }
 
-/** 종합 흔들림 (2026-12-14 사용자 확정): 상하·앞뒤·좌우 3축 벡터 합성(√(V²+F²+L²)). 축이 없는 기록·순간은 있는 축만 합성 */
-const vibAvg = (...a) => { const x = a.filter(v => v != null && Number.isFinite(v)); return x.length ? Math.hypot(...x) : NaN; };
+/** 종합 흔들림 (2026-12-14 사용자 확정): 상하·앞뒤·좌우 중 최댓값. 축이 없는 기록·순간은 있는 축 중 최댓값 */
+const vibAvg = (...a) => { const x = a.filter(v => v != null && Number.isFinite(v)); return x.length ? Math.max(...x) : NaN; };
 const vibMean = m => vibAvg(...[m.vibV, m.incl ? m.incl.vibF : m.vibF, m.vibL].map(t => (t && t.n ? t.pp95 : NaN)));
 const vibTxt = m => { const v = vibMean(m); return Number.isNaN(v) ? "—" : v.toFixed(1); };
 /** 숫자 글자·물 높이용: 값이 없으면(NaN) "—"와 0 */
@@ -862,12 +862,12 @@ function firstSentence(t) {
   return m ? m[0].trim() : String(t || "");
 }
 function metaOf(rec) {
-  const m = analysisOf(rec).m;
+  const m = analysisOf(rec).m, vm = vibMean(m), vib = Number.isNaN(vm) ? null : vm;
   return {
     id: rec.id, name: rec.name || "", startedAt: rec.startedAt, duration: m.duration, demo: !!rec.demo, imported: !!rec.imported, hasLat: !!rec.lat,
-    accPeak: m.accPeak, accMax: m.accMax, decMax: m.decMax, latP98: m.vibL ? m.vibL.p98 : null, speedMax: m.speedMax, overall: m.eval.overall, updatedAt: rec.updatedAt || Date.now(), evalVer: Core.EVAL_VER, srcKey: rec.srcKey || null,
-    // 경사형: 목록의 삼각형 게이지용 앞뒤 방향 값 (2026-11-26)
-    incl: m.incl ? { accMax: m.incl.accMax, decMax: m.incl.decMax, lat: m.incl.vibF && m.incl.vibF.n ? m.incl.vibF.p98 : null, speedMax: m.incl.speedMax } : null,
+    accPeak: m.accPeak, accMax: m.accMax, decMax: m.decMax, latP98: vib, speedMax: m.speedMax, overall: m.eval.overall, updatedAt: rec.updatedAt || Date.now(), evalVer: Core.EVAL_VER, srcKey: rec.srcKey || null,
+    // 경사형: 목록의 삼각형 게이지용 값 (흔들림은 3축 중 최댓값) (2026-12-14)
+    incl: m.incl ? { accMax: m.incl.accMax, decMax: m.incl.decMax, lat: vib, speedMax: m.incl.speedMax } : null,
   };
 }
 const store = {
@@ -1502,15 +1502,15 @@ const records = {
           <button class="ic-btn${lowSpec.mid() ? " pop" : ""}" data-act="edit" aria-label="이름 변경">${ICON.edit}</button></div>
         <div class="rc-body"><div class="minis">${gt.on ? (m.incl ? (() => {
           const I = m.incl, fl = I.lat;
-          return tgMini("t", "acc", Math.max(I.accMax, I.decMax) / LEGEND_INC.acc, Math.max(I.accMax, I.decMax).toFixed(2), "m/s²") + tgMini("t", "lat", fl == null ? 0 : fl / LEGEND_INC.lat, fl == null ? "—" : fl.toFixed(1), "gal") + tgMini("t", "spd", I.speedMax / LEGEND_INC.spd, I.speedMax.toFixed(1), "m/min");
-        })() : tgMini("c", "acc", lv(m.accPeak, "acc") / 100, Math.max(m.accMax ?? m.accPeak, m.decMax ?? m.accPeak).toFixed(2), "m/s²") + tgMini("c", "lat", m.latP98 == null ? 0 : lv(m.latP98, "latA") / 100, lat, "gal") + tgMini("c", "spd", lv(m.speedMax, "spd") / 100, m.speedMax.toFixed(1), "m/min")) : m.incl ? (() => {
+          return tgMini("t", "acc", Math.max(I.accMax, I.decMax) / LEGEND_INC.acc, Math.max(I.accMax, I.decMax).toFixed(2), "m/s²") + tgMini("t", "lat", fl == null ? 0 : fl / LEGEND_INC.vib, fl == null ? "—" : fl.toFixed(1), "gal") + tgMini("t", "spd", I.speedMax / LEGEND_INC.spd, I.speedMax.toFixed(1), "m/min");
+        })() : tgMini("c", "acc", lv(m.accPeak, "acc") / 100, Math.max(m.accMax ?? m.accPeak, m.decMax ?? m.accPeak).toFixed(2), "m/s²") + tgMini("c", "lat", m.latP98 == null ? 0 : lv(m.latP98, "vib") / 100, lat, "gal") + tgMini("c", "spd", lv(m.speedMax, "spd") / 100, m.speedMax.toFixed(1), "m/min")) : m.incl ? (() => {
           const I = m.incl, fl = I.lat, ft = fl == null ? "—" : fl.toFixed(1), st = I.speedMax.toFixed(1);
           return triMini("acc", Math.max(I.accMax, I.decMax) / LEGEND_INC.acc, `<span class="ms two"><b>${I.accMax.toFixed(2)}</b><b>${I.decMax.toFixed(2)}</b><i>m/s²</i></span>`)
-            + triMini("lat", fl == null ? 0 : fl / LEGEND_INC.lat, `<span class="ms"><b${fitMini(ft)}>${ft}</b><i>${fl == null ? "" : "gal"}</i></span>`)
+            + triMini("lat", fl == null ? 0 : fl / LEGEND_INC.vib, `<span class="ms"><b${fitMini(ft)}>${ft}</b><i>${fl == null ? "" : "gal"}</i></span>`)
             + triMini("spd", I.speedMax / LEGEND_INC.spd, `<span class="ms"><b${fitMini(st)}>${st}</b><i>m/min</i></span>`);
         })() : `
           <div class="mini k-acc" style="--lv:${lv(m.accPeak, "acc")}%"><span class="ms two"><b>${(m.accMax ?? m.accPeak).toFixed(2)}</b><b>${(m.decMax ?? m.accPeak).toFixed(2)}</b><i>m/s²</i></span></div>
-          <div class="mini k-lat" style="--lv:${m.latP98 == null ? 0 : lv(m.latP98, "latA")}%"><span class="ms"><b${fitMini(lat)}>${lat}</b><i>${m.latP98 == null ? "" : "gal"}</i></span></div>
+          <div class="mini k-lat" style="--lv:${m.latP98 == null ? 0 : lv(m.latP98, "vib")}%"><span class="ms"><b${fitMini(lat)}>${lat}</b><i>${m.latP98 == null ? "" : "gal"}</i></span></div>
           <div class="mini k-spd" style="--lv:${lv(m.speedMax, "spd")}%"><span class="ms"><b${fitMini(m.speedMax.toFixed(1))}>${m.speedMax.toFixed(1)}</b><i>m/min</i></span></div>`}</div>
           <div class="rc-line">${esc(firstSentence(m.overall))}</div></div></article>`;
     }).join("");
