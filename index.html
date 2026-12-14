@@ -111,8 +111,8 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 .live-pill[hidden] { display: none; }
 .live-pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); animation: blink 1.2s infinite; }
 /* 2026-11-25: 알약을 키움 — '?' 버튼과 같은 높이, 점·글자가 도형 안쪽에 들어오게 */
-.live-pill.glass { height: 38px; padding: 0 14px 0 12px; gap: 8px; font-size: 15px; border-radius: 999px; }
-.live-pill.glass i { width: 9px; height: 9px; flex: none; }
+.live-pill.glass { height: 34px; padding: 0 12px 0 10px; gap: 7px; font-size: 13.5px; border-radius: 999px; }
+.live-pill.glass i { width: 8px; height: 8px; flex: none; }
 @keyframes blink { 50% { opacity: .25; } }
 .home-body { flex: 1; display: flex; flex-direction: column; align-items: center; }
 .single { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; min-height: 380px; }
@@ -136,7 +136,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 :root.wide .lift { --lw: 210px; }
 .triple { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 0 8px; }
 .triple .item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.triple .lbl { font-size: 26px; font-weight: 800; color: var(--ink-2); letter-spacing: -.02em; }   /* 2026-11-26: 2배 */
+.triple .lbl { font-size: 39px; font-weight: 800; color: var(--ink-2); letter-spacing: -.02em; line-height: 1.12; }   /* 150% 확대 */
 /* ───── 경사형: 직각삼각형 유리 게이지 (2026-11-26, 처음 시안의 유리 디자인) ───── */
 .tri { position: relative; width: var(--d); height: var(--d); flex: none; }
 .tri-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -361,7 +361,7 @@ canvas.chart { display: block; width: 100%; height: 150px; touch-action: pan-y; 
 :root:not(.wide):not(.ui-flip) .d-row > div:first-child { display: contents; }
 /* 2026-12-01: 간단히 세 줄이 한 화면에 들어오게 — 게이지는 왼쪽, 제목은 오른쪽 글 위 (게이지 크기는 app.js fitOne이 화면 높이에 맞춤) */
 :root:not(.wide):not(.ui-flip) .d-row { padding: 10px 0; }
-:root:not(.wide):not(.ui-flip) .d-row .lbl { grid-column: 2; grid-row: 1; align-self: end; text-align: left; font-size: 22px; margin: 0 0 2px; }
+:root:not(.wide):not(.ui-flip) .d-row .lbl { grid-column: 2; grid-row: 1; align-self: end; text-align: left; font-size: 33px; line-height: 1.1; margin: 0 0 2px; }
 :root:not(.wide):not(.ui-flip) .d-row > div:first-child > div:not(.lbl) { grid-column: 1; grid-row: 1 / span 2; }
 :root:not(.wide):not(.ui-flip) .d-row .ev { grid-column: 2; grid-row: 2; align-self: start; }
 .d-row .ev b { display: block; white-space: pre-line; font-size: 17px; font-weight: 800; margin-bottom: 4px; letter-spacing: -.3px; }
@@ -854,16 +854,22 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.has-theme-bg body, :root.has-theme-bg .sheet .bgfill { background: transparent !important; }
 :root.has-theme-bg body.sheet-open .app { opacity: 0; pointer-events: none; transition: opacity .22s ease; }
 :root.has-theme-bg #bg {
-  display: block; position: fixed; top: 0; left: 0; width: 300vw; height: 300vh;
+  display: block; position: fixed; top: -18px; left: -18px; width: calc(150vw + 36px); height: calc(150vh + 36px);
   background-image: var(--theme-bg-img); background-size: 100% 100%; background-repeat: no-repeat;
+  filter: blur(5px);
   z-index: 0; pointer-events: none; will-change: transform;
   transition: transform .45s cubic-bezier(.22,.8,.24,1);
 }
 :root.has-theme-bg #bg.dragging { transition: none; }
-:root.has-theme-bg.blur-f1 .glass, :root.has-theme-bg.blur-f1 .round-btn, :root.has-theme-bg.blur-f1 .dlg, :root.has-theme-bg.blur-f1 .select-bar {
+:root.has-theme-bg .nav-orb {
+  background: transparent !important;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+:root.has-theme-bg.blur-f1 .glass, :root.has-theme-bg.blur-f1 .round-btn, :root.has-theme-bg.blur-f1 .dlg, :root.has-theme-bg.blur-f1 .select-bar, :root.has-theme-bg.blur-f1 .nav-orb {
   -webkit-backdrop-filter: blur(8px) !important; backdrop-filter: blur(8px) !important;
 }
-:root.has-theme-bg:not(.blur-f1) .glass, :root.has-theme-bg:not(.blur-f1) .round-btn, :root.has-theme-bg:not(.blur-f1) .dlg, :root.has-theme-bg:not(.blur-f1) .select-bar {
+:root.has-theme-bg:not(.blur-f1) .glass, :root.has-theme-bg:not(.blur-f1) .round-btn, :root.has-theme-bg:not(.blur-f1) .dlg, :root.has-theme-bg:not(.blur-f1) .select-bar, :root.has-theme-bg:not(.blur-f1) .nav-orb {
   -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
 }
 /* ───── 시뮬레이션: 정지는 네모 버튼, 하단 바 자리는 타임라인 (2026-12-09) ───── */

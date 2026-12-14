@@ -386,7 +386,7 @@ var bgFx = {
     const el = $("#bg"); if (!el) return;
     el.classList.remove("dragging");
     const [c, r] = this.coord();
-    el.style.transform = `translate3d(${-c * 100}vw, ${-r * 100}vh, 0)`;
+    el.style.transform = `translate3d(${-c * 20}vw, ${-r * 20}vh, 0)`;
   },
   drag(dx, W) {
     const el = $("#bg"); if (!el || !this.on() || !W) return;
@@ -396,7 +396,7 @@ var bgFx = {
     const [c0, r0] = this.coordPage(p), [c1, r1] = this.coordPage(np);
     const c = c0 + (c1 - c0) * t, r = r0 + (r1 - r0) * t;
     el.classList.add("dragging");
-    el.style.transform = `translate3d(${-c * 100}vw, ${-r * 100}vh, 0)`;
+    el.style.transform = `translate3d(${-c * 20}vw, ${-r * 20}vh, 0)`;
   },
   pulseBlur() {
     if (!this.on()) return;
@@ -1852,7 +1852,7 @@ const detail = {
     const h = $("#dHead"); if (!h || !this.rec) return;
     const r = this.rec, A = analysisOf(r);
     h.querySelector("h2").textContent = r.name || "측정 기록";
-    h.querySelector(".tt div").textContent = `${fmtDate(r.startedAt)} · ${fmtDur(A.m.duration)}`;
+    h.querySelector(".tt div").textContent = fmtDate(r.startedAt);
   },
   /** 간단히 ↔ 자세히: 자세히는 뒤로 가기 한 단계로 쌓아서, 뒤로 가면 간단히로 돌아온다 */
   setDetail(on) {
@@ -1963,7 +1963,7 @@ const detail = {
     const size = isFlip() ? Math.round(clamp((innerWidth - 36) / 3.4, 66, 104)) : isWide() ? Math.round(clamp(Math.min(innerHeight * 0.4, innerWidth / 5.2), 160, 280)) : Math.round(clamp(innerWidth * 0.36, 120, 160));
     body.innerHTML = `<div class="d-rows">${rows.map((r, i) => `<div class="d-row fade-in" style="animation-delay:${0.1 + i * 0.1}s">
         <div><div class="lbl">${r.lbl}</div><div id="ds-${r.k}"></div></div>
-        <div class="ev"><b class="lv${r.b.lv}">${esc(brk(r.b.t))}</b></div></div>`).join("")}</div>`;
+        <div class="ev"><b class="lv${r.b.lv}">${esc(brk(r.b.t).replace(/,\s*(?=감속)/g, ",\n"))}</b></div></div>`).join("")}</div>`;
     const nf = [], gs = [];   // 숫자 연출 대상 (2026-11-30) · 게이지 목록(한 화면 맞춤)
     rows.forEach((r, i) => {
       const s = mkSphere(r.k, size); $(`#ds-${r.k}`).appendChild(s.el); gs.push({ el: s.el, size });

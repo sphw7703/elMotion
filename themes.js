@@ -588,7 +588,7 @@ STYLES.D3 = { name: '도트 숫자 + 유리', def: { c: '#a77bff', bg: '#3a1c8c'
     if (g.c) s += `<ellipse cx="150" cy="70" rx="86" ry="44" fill="url(#${sg})"/>`;
     const off = 'rgba(255,255,255,.07)';
     if (g.c) {
-      s += digits('dot', D.main, 150, 168, 46, '#fff', { off, dr: .4, r: 76 }) + T(150, 194, D.unit, 14, 800, 'rgba(255,255,255,.9)');
+      s += digits('dot', D.main, 150, 188, 66, '#fff', { off, dr: .4, r: 88 }) + T(150, 218, D.unit, 20, 800, 'rgba(255,255,255,.9)');
     } else {
       s += T(...TX.cap, D.cap, 9.5, 800, 'rgba(255,255,255,.85)') + digits('dot', D.main, ...TX.main, TX.h, '#fff', { off, dr: .4, tri: [34, 2] }) + T(...TX.unit, D.unit, 9.5, 800, 'rgba(255,255,255,.9)');
       s += triOut(D, '#fff', mix(c, '#fff', .45));
