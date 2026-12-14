@@ -734,6 +734,7 @@ void main() {
       { l: "속력", v: m.speedMax.toFixed(1), u: "m/min", e: ev.speed.card || (m.speedMax <= 500 ? `${ev.speed.s} 승강기` : ev.speed.s), lv: -1 },
       { l: "운행 거리", v: m.distance.toFixed(1), u: "m", e: Math.ceil(m.distance / 2.55 - 1e-9) >= 1 ? `건물 약 ${Math.ceil(m.distance / 2.55 - 1e-9)}층 높이` : "거의 움직이지 않았어요", lv: -1 },
       { l: "상하 흔들림", ...(m.vibV && m.vibV.n ? { v: m.vibV.pp95.toFixed(1), u: "gal", e: ev.vibV.s, lv: ev.vibV.lv } : { v: "—", u: "", e: NO, lv: -1 }) },
+      ...(!I ? [{ l: "앞뒤 흔들림", ...(m.vibF && m.vibF.n && ev.vibF ? { v: m.vibF.pp95.toFixed(1), u: "gal", e: ev.vibF.s, lv: ev.vibF.lv } : { v: "—", u: "", e: NO, lv: -1 }) }] : []),
       { l: "좌우 흔들림", ...(m.vibL && m.vibL.n ? { v: m.vibL.pp95.toFixed(1), u: "gal", e: ev.vibL.s, lv: ev.vibL.lv } : { v: "—", u: "", e: NO, lv: -1 }) },
       { l: "출발 거칠기", ...gal(m.start, ev.start) }, { l: "가감속 울렁임", ...gal(m.wave, ev.wave) }, { l: "도착 거칠기", ...gal(m.arrive, ev.arrive) },
     ];
@@ -754,7 +755,7 @@ void main() {
       heads = [["경사형 엘리베이터", `${ang} · 수직 ${I.distV.toFixed(1)} m · 앞뒤 ${I.distF.toFixed(1)} m`], ["기본 지표", "수직 방향"]];
     }
     const CK = I ? .72 : 1, HH = 46;                       // 경사형: 카드 두 줄이라 72%로 줄여 그린다
-    const CG = 14, cw = (CW - CG * 8) / 9, ch = 214 * CK, hy1 = ai.y + ai.h + 26, iy0 = hy1 + HH, hy2 = iy0 + ch + 18;
+    const CG = 14, cw = (CW - CG * (cards.length - 1)) / cards.length, ch = 214 * CK, hy1 = ai.y + ai.h + 26, iy0 = hy1 + HH, hy2 = iy0 + ch + 18;
     const cy0 = I ? hy2 + HH : ai.y + ai.h + 34;
     const allCards = inclCards.map((c, i) => ({ c, x: MX + i * (cw + CG), y: iy0 })).concat(cards.map((c, i) => ({ c, x: MX + i * (cw + CG), y: cy0 })));
     // 그래프 4개 (속력 제외, 사용자 확정): 그래프 그리기는 앱의 Chart를 그대로 쓴다 (화면 밖 캔버스)

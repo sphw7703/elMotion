@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.23";
+const APP_VERSION = "0.18.24";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -318,8 +318,8 @@ class TriGauge {
   }
 }
 
-/** 종합 흔들림 (2026-12-07 사용자 요청): 상하·앞뒤·좌우를 더해 3으로 나눈 값. 축이 없는 기록·순간은 있는 축만 평균 */
-const vibAvg = (...a) => { const x = a.filter(v => v != null && Number.isFinite(v)); return x.length ? x.reduce((s, v) => s + v, 0) / x.length : NaN; };
+/** 종합 흔들림 (2026-12-14 사용자 확정): 상하·앞뒤·좌우 3축 벡터 합성(√(V²+F²+L²)). 축이 없는 기록·순간은 있는 축만 합성 */
+const vibAvg = (...a) => { const x = a.filter(v => v != null && Number.isFinite(v)); return x.length ? Math.hypot(...x) : NaN; };
 const vibMean = m => vibAvg(...[m.vibV, m.incl ? m.incl.vibF : m.vibF, m.vibL].map(t => (t && t.n ? t.pp95 : NaN)));
 const vibTxt = m => { const v = vibMean(m); return Number.isNaN(v) ? "—" : v.toFixed(1); };
 /** 숫자 글자·물 높이용: 값이 없으면(NaN) "—"와 0 */
@@ -1929,7 +1929,7 @@ const detail = {
       { l: "속력", v: m.speedMax.toFixed(1), u: "m/min", e: ev.speed.card || (m.speedMax <= 500 ? `${ev.speed.s} 승강기` : ev.speed.s), lv: -1 },
       { l: "운행 거리", v: m.distance.toFixed(1), u: "m", e: floors >= 1 ? `건물 약 ${floors}층 높이` : "거의 움직이지 않았어요", lv: -1 },
       { l: "상하 흔들림", ...(m.vibV && m.vibV.n ? { v: m.vibV.pp95.toFixed(1), u: "gal", e: ev.vibV.s, lv: ev.vibV.lv } : { v: "—", u: "", e: NO, lv: -1 }) },
-      ...(!I0 && m.vibF ? [{ l: "앞뒤 흔들림", ...(m.vibF.n && ev.vibF ? { v: m.vibF.pp95.toFixed(1), u: "gal", e: ev.vibF.s, lv: ev.vibF.lv } : { v: "—", u: "", e: NO, lv: -1 }) }] : []),
+      ...(!I0 ? [{ l: "앞뒤 흔들림", ...(m.vibF && m.vibF.n && ev.vibF ? { v: m.vibF.pp95.toFixed(1), u: "gal", e: ev.vibF.s, lv: ev.vibF.lv } : { v: "—", u: "", e: NO, lv: -1 }) }] : []),
       { l: "좌우 흔들림", ...(m.vibL && m.vibL.n ? { v: m.vibL.pp95.toFixed(1), u: "gal", e: ev.vibL.s, lv: ev.vibL.lv } : { v: "—", u: "", e: NO, lv: -1 }) },
       { l: "출발 거칠기", ...gal(m.start, ev.start) },
       { l: "가감속 울렁임", ...gal(m.wave, ev.wave) },
