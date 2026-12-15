@@ -726,8 +726,8 @@ class Chart {
     if (this.lazy) return;
     const c = this.c, W = c.clientWidth, H = c.clientHeight; if (!W || !H) return;
     // 화면 그래프는 2배 해상도까지만 (3배면 그리는 데 두 배 가까이 걸린다). 영상용(hiRes)은 기기 해상도 그대로
-    const dpr = this.o.hiRes ? (window.devicePixelRatio || 1) : Math.min(2, window.devicePixelRatio || 1);
-    if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+    const dpr = this.o.hiRes ? (window.devicePixelRatio || 1) : Math.min(lowSpec.flat() ? 1.5 : 2, window.devicePixelRatio || 1);   // 최소 모드: 1.5배 (Lite 방식, 2026-12-15)
+    if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); this._grad = null; }
     const g = this.g; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     const o = this.o, v = o.values || [], n = v.length, rate = o.rate || FS;
     const L = 44, R = W - 12, T = 12, B = H - 22, pw = R - L, ph = B - T;
@@ -784,7 +784,8 @@ class Chart {
     }
     // 면 채우기
     const area = new Path2D(path); area.lineTo(lastX, y(0)); area.lineTo(Math.max(L, x(from)), y(0)); area.closePath();
-    const grad = g.createLinearGradient(0, T, 0, B); grad.addColorStop(0, hexA(o.color, .28)); grad.addColorStop(.5, hexA(o.color, .04)); grad.addColorStop(1, hexA(o.color, .28));
+    let grad = this._grad;   // 최소 모드: 그라데이션을 한 번만 만들어 다시 쓴다 (Lite 방식)
+    if (!lowSpec.flat() || !grad || this._gradK !== `${o.color}|${T}|${B}`) { grad = g.createLinearGradient(0, T, 0, B); grad.addColorStop(0, hexA(o.color, .28)); grad.addColorStop(.5, hexA(o.color, .04)); grad.addColorStop(1, hexA(o.color, .28)); this._grad = grad; this._gradK = `${o.color}|${T}|${B}`; }
     g.fillStyle = grad; g.fill(area);
     g.strokeStyle = o.color; g.lineWidth = 1.8; g.lineJoin = "round"; g.stroke(path);
     g.restore();
@@ -1461,7 +1462,7 @@ const home = {
     if (ctl.phase === "calib") { const b = $("#bResume"); if (b) b.style.setProperty("--p", clamp(ctl.recalP || 0, 0, 1)); }
     if (!o) return;
     // 실시간 숫자 표시 주기 (2026-11-25 사용자 확정): 가감속 1초에 15번, 속력 1초에 30번, 흔들림(큐브) 1초에 8번 (2026-11-30)
-    const now = performance.now(), due = k => { const lt = this.liveAt || (this.liveAt = {}); if (lt[k] != null && now - lt[k] < LIVE_MS[k]) return false; lt[k] = now; return true; };
+    const now = performance.now(), due = k => { const lt = this.liveAt || (this.liveAt = {}); if (lt[k] != null && now - lt[k] < (k === "chart" && lowSpec.flat() ? 50 : LIVE_MS[k])) return false; lt[k] = now; return true; };
     if (this.tris) {
       // 경사형: 왼쪽 변 = 수직, 아래 변 = 앞뒤 (흔들림만: 왼쪽 = 앞뒤, 아래 = 좌우). 물 높이 = 경사 방향(합친) 값 / 범례 (가감속 0.6 m/s², 흔들림 20 gal, 속력 90 m/min)
       const I = ctl.incl, rad = I.theta * Math.PI / 180, cot = 1 / Math.tan(rad), sn = Math.sin(rad), f = ctl.of, T = this.tris;
