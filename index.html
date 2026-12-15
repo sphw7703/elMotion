@@ -104,6 +104,59 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 .sphere.k-lat { --wl: #BBA3B8; --wm: #94657F; --wd: #8A3A5A; }
 .sphere.k-spd { --wl: #A6A3C8; --wm: #65518E; --wd: #452F74; }
 
+/* 원형 선 계기판 게이지: 가는 호 + 눈금, 끝점은 GPU transform */
+.lsphere { position: relative; width: var(--d); height: var(--d); flex: none; --ac: #8FB4FF; }
+.lsphere svg.dial-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.lsphere .trk { stroke: rgba(255, 255, 255, .10); }
+.lsphere .val { stroke: var(--ac); transition: stroke-dashoffset .35s cubic-bezier(.25,.8,.25,1); }
+.lsphere .dot { transform-origin: 100px 100px; transition: transform .35s cubic-bezier(.25,.8,.25,1); will-change: transform; }
+.lsphere.quick .val { transition: stroke-dashoffset .15s linear; }
+.lsphere.quick .dot { transition: transform .15s linear; }
+.lsphere .nums { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.lsphere .stack { display: flex; flex-direction: column; align-items: center; }
+.lsphere .n { font-family: var(--font-num); font-weight: 200; font-size: calc(var(--d) * .30 * var(--k, 1)); line-height: 1.02; letter-spacing: -.04em; color: #fff; font-variant-numeric: tabular-nums; }
+.lsphere.sm .n { font-size: calc(var(--d) * .22 * var(--k, 1)); }
+.lsphere .stack.two .n { font-size: calc(var(--d) * .2 * var(--k, 1)); line-height: 1.05; }
+.lsphere .u { font-family: var(--font-num); font-weight: 300; font-size: max(11px, calc(var(--d) * .075)); line-height: 1; margin-top: 2px; color: var(--ink-2); }
+.lsphere.k-acc { --ac: #8FB4FF; } .lsphere.k-lat { --ac: #E3A2C4; } .lsphere.k-spd { --ac: #A89CFF; }
+.rdial { display: block; flex: none; }
+
+/* 기록 목록: 카드 대신 가는 구분선 */
+.rec-card.glass { padding: 14px 4px; border-radius: 0; border: 0; border-bottom: 1px solid var(--line); background: transparent; }
+.rec-card .rc-body { margin-top: 4px; padding-top: 0; border-top: 0; }
+
+.ltri { --ac: #8FB4FF; }
+.ltri.k-acc { --ac: #8FB4FF; } .ltri.k-lat { --ac: #E3A2C4; } .ltri.k-spd { --ac: #A89CFF; }
+.ltri .tri-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; display: block; }
+.ltri .water { transition: transform .38s cubic-bezier(.3,.7,.3,1); will-change: transform; }
+.ltri .tri-v b, .ltri .tri-h b, .ltri .tri-s b { font-weight: 300; }
+/* 최소 모드: 남색 바탕 + 가는 흰 선 (Lite 디자인) */
+:root.flat[data-ui="dark"] { --bg: #050A1A; --surface: #0A1330; --surface-2: #101C40; --sheet: #050A1A; --ink: #F3F5FC; --ink-2: #9FAED3; --ink-3: #5F6F9C; --line: rgba(255,255,255,.09); --accent: #fff; --on-accent: #050A1A; }
+:root.flat .triple { flex: 1; justify-content: center; gap: 20px; }
+:root.flat .triple .pair { display: flex; justify-content: center; gap: 14px; }
+:root.flat .triple .lbl { font-size: 13px; font-weight: 500; color: var(--ink-2); letter-spacing: .2px; }
+:root.flat .triple .hero .lbl { font-size: 14px; }
+:root.flat .rec-card.glass { padding: 14px 4px; border-radius: 0; border: 0; border-bottom: 1px solid var(--line); background: transparent; box-shadow: none; }
+:root.flat .rec-card .rc-body { margin-top: 4px; padding-top: 0; border-top: 0; }
+:root.flat .top h2 { font-weight: 300; }
+:root.flat[data-ui] .pill-btn, :root.flat[data-ui] .ai-chip, :root.flat[data-ui] .round-btn:not(.del) { background: var(--surface-2) !important; color: var(--ink) !important; border: 1px solid var(--line-hi) !important; }
+:root.flat[data-ui] .pill-btn.primary { background: var(--accent) !important; color: var(--on-accent) !important; border-color: var(--accent) !important; }
+:root.flat[data-ui] .pill-btn.danger { background: var(--danger) !important; color: #fff !important; border-color: rgba(255,255,255,.28) !important; }
+:root.flat .d-row .lbl, :root.flat .incl .item .lbl { font-size: 15px; font-weight: 500; color: var(--ink-2); letter-spacing: .2px; }
+:root.flat .d-row .ev b { font-size: 16px; font-weight: 600; }
+:root.flat .incl .item:nth-child(2) .lbl { font-size: 15px; }
+:root.flat .glass { border-radius: 14px; }
+:root.flat #themeCard, :root.flat #gtCard { display: none; }
+/* 하단 바: 글자 없이 선 아이콘, 현재 탭 위에 짧은 선 */
+:root.flat .nav.glass { margin: 0; height: calc(58px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--bg); box-shadow: none; justify-content: space-around; }
+:root.flat .nav button { width: auto; flex: 1; height: 58px; display: grid; place-items: center; color: var(--ink-3); position: relative; }
+:root.flat .nav button img, :root.flat .nav-orb { display: none; }
+:root.flat .nav button svg.ln { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+:root.flat .nav button.on { color: var(--ink); }
+:root.flat .nav button::after { display: block; opacity: 1; top: -1px; bottom: auto; width: 26px; height: 2px; border-radius: 0; background: transparent; }
+:root.flat .nav button.on::after { background: var(--ink); }
+.nav button svg.ln { display: none; }
+
 /* 홈 */
 #pHome { display: flex; flex-direction: column; }
 .home-top { justify-content: flex-end; }
@@ -347,6 +400,7 @@ canvas.chart { display: block; width: 100%; height: 150px; touch-action: pan-y; 
 /* 전체 화면 시트 */
 .sheet { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; transform: translateX(100%); transition: transform .42s cubic-bezier(.22,.8,.24,1); visibility: hidden; }
 .sheet.open { transform: none; visibility: visible; }
+.sheet:not(.open) * { animation-play-state: paused !important; }   /* 닫힌 시트(도움말 그림 등)는 계속 움직이지 않게 (2026-12-15) */
 .sheet .bgfill { position: absolute; inset: 0; z-index: -1; background: var(--bg); }
 .sheet-in { flex: 1; overflow-y: auto; overscroll-behavior-y: none; max-width: 520px; width: 100%; margin: 0 auto; padding: env(safe-area-inset-top) 20px calc(30px + env(safe-area-inset-bottom)); }
 .sheet .top h2 { font-size: 19px; }
@@ -922,7 +976,7 @@ body.selecting #recList { padding-bottom: 150px; }
       <!-- 설정 -->
       <section class="page" id="pSettings" aria-label="설정">
         <div class="top"><h2>설정</h2></div>
-        <div class="set-card glass">
+        <div class="set-card glass" id="themeCard">
           <h3>테마 선택</h3>
           <div class="theme-opts" id="themeOpts">
             <button class="theme-opt" data-theme="light" aria-label="라이트 테마">
@@ -986,9 +1040,9 @@ body.selecting #recList { padding-bottom: 150px; }
 
   <nav class="nav glass" aria-label="화면 이동">
     <span class="nav-orb" id="navOrb" aria-hidden="true"></span>
-    <button id="navRecords" class="pop" aria-label="기록 관리"><img src="assets/ic-records.png" alt=""></button>
-    <button id="navHome" class="mid pop" aria-label="측정"><img src="assets/ic-measure.png" alt=""></button>
-    <button id="navSettings" class="pop" aria-label="설정"><img src="assets/ic-settings.png" alt=""></button>
+    <button id="navRecords" class="pop" aria-label="기록 관리"><img src="assets/ic-records.png" alt=""><svg class="ln" viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg></button>
+    <button id="navHome" class="mid pop" aria-label="측정"><img src="assets/ic-measure.png" alt=""><svg class="ln" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 12l4-4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></button>
+    <button id="navSettings" class="pop" aria-label="설정"><img src="assets/ic-settings.png" alt=""><svg class="ln" viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg></button>
   </nav>
   <div class="sim-bar glass" id="simBar">
     <span id="simCur">0:00</span><input type="range" id="simSeek" min="0" value="0" step="1" aria-label="시뮬레이션 타임라인"><span id="simEnd">0:00</span>

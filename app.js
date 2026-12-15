@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.28";
+const APP_VERSION = "0.18.29";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -20,6 +20,26 @@ const p2 = n => String(n).padStart(2, "0");
 const fmtDate = ms => { const d = new Date(ms); return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${"일월화수목금토"[d.getDay()]}) ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 const fmtDur = s => s >= 60 ? `${Math.floor(s / 60)}분 ${p2(Math.floor(s % 60))}초` : `${s.toFixed(1)}초`;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const prefs = {
+  get(k, d) { try { const v = localStorage.getItem("elmotion." + k); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("elmotion." + k, v); } catch (e) { /* 저장 불가 환경 */ } },
+};
+
+/** 성능 모드 (2026-12-01): 다섯 단계. 고르는 값 prefs perf = "1" 최소 · "2" 낮음 · "3" 보통 · "4" 높음 · "5" 극한
+    최소 = 평면 디자인(유리·반투명·흐림 없음) + 영향 작은 애니메이션만 · 낮음 = 모든 애니메이션 끔 · 보통 = 영향 작은 것만(버튼·화면 전환 등. 물 높이 변화는 바로 바뀜: 2026-12-01 실기기에서 높음과 차이가 작아 더 낮춤)
+    높음 = + 영향 중간(카드 등장·숫자 올라가기·유리 흐림) · 극한 = 전부(그래프 그리기·AI 테두리·물결·큐브 찰랑임). 영상 만들기는 어느 단계에도 영향받지 않는다.
+    보통·높음은 유리 게이지의 곱하기·화면 합성(mix-blend-mode)을 일반 합성으로 바꾼 '가벼운 유리'(glass-lite, 보통은 한 걸음 더: 물 마스크도 없앤 glass-bare): 합성이 움직일 때 GPU를 많이 써서 (2026-12-01 실기기 확인)
+    옛 값 lowspec "1"(저사양) → 낮음, "2"(중사양) → 보통, 그 밖에는 높음 */
+const lowSpec = {
+  n() { const v = prefs.get("perf", ""); if (v === "1" || v === "2" || v === "3" || v === "4" || v === "5") return +v; const o = prefs.get("lowspec", "0"); return o === "1" ? 2 : o === "2" ? 3 : 4; },
+  flat() { return this.n() === 1; },
+  none() { return this.n() === 2; },
+  water() { return this.n() >= 3; },   // 물 높이가 부드럽게 오르내림: 보통·높음·극한 (최소·낮음은 찬 상태로 바로)
+  mid() { return this.n() >= 4; },
+  full() { return this.n() === 5; },
+  apply() { const c = document.documentElement.classList, n = this.n(); for (let i = 1; i <= 5; i++) c.toggle("perf" + i, i === n); c.toggle("flat", n === 1); c.toggle("glass-lite", n === 3 || n === 4); c.toggle("glass-bare", n === 3); c.toggle("lowspec", n < 4); c.toggle("lowspec-none", n === 2); if (typeof bgFx !== "undefined") bgFx.apply(); },
+};
+lowSpec.apply();
 /* 가로 화면 (태블릿 등): 가로가 세로보다 길고 충분히 넓으면 가로 전용 배치 */
 const WIDE_MQ = window.matchMedia ? matchMedia("(orientation: landscape) and (min-width: 820px) and (min-height: 400px)") : null;
 /** 4:3비율 폴더블 (2026-11-30): 가로 화면이면서 가로세로비가 4:3 언저리(1.5 이하)인 큰 화면 — 폴드 펼침 등.
@@ -31,6 +51,7 @@ const isF43 = () => {
 };
 /** 화면 종류 (해상도·비율·가로세로 회전으로 판단): flip 플립 커버(거의 정사각) · fold 폴더블 커버(세로로 아주 긴 화면(가로세로비 2.25 이상, 폴드 7·8 커버 포함)) · wide 태블릿 가로 · phone 일반 */
 const uiMode = () => {
+  if (lowSpec.flat()) return "phone";   // 최소 모드: 세로 화면 하나 (Lite 방식, 2026-12-15)
   const w = innerWidth, h = innerHeight, lo = Math.min(w, h), hi = Math.max(w, h);
   if (lo > 0 && hi / lo <= 1.3 && hi <= 640) return "flip";
   if (w < h && h / w >= 2.25 && w <= 480) return "fold";
@@ -85,30 +106,10 @@ const ICON = {
   // AI 평가 칩의 별: 별 모양에 꼭 맞춘 틀 (틀의 가운데 = 별의 가운데 → 옆 글자 가운데와 맞춘다)
   aiStar: '<svg class="ai-star" viewBox="4.5 2.5 15 15.1" fill="currentColor"><path d="M12 2.5c.6 4.6 2.9 6.9 7.5 7.5v.1c-4.6.6-6.9 2.9-7.5 7.5h-.1c-.6-4.6-2.9-6.9-7.5-7.5V10c4.6-.6 6.9-2.9 7.5-7.5z"/></svg>',
   play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 001.5.9l10.4-6.5a1 1 0 000-1.8L9.5 4.6A1 1 0 008 5.5z"/></svg>',
-  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.4"/><rect x="13.5" y="5" width="4" height="14" rx="1.4"/></svg>',
+  get pause() { return lowSpec.flat() ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M9.5 6v12M14.5 6v12"/></svg>' : '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.4"/><rect x="13.5" y="5" width="4" height="14" rx="1.4"/></svg>'; },
   reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 11-2.34-5.66"/><path d="M20 4v5h-5"/></svg>',
 };
 
-const prefs = {
-  get(k, d) { try { const v = localStorage.getItem("elmotion." + k); return v == null ? d : v; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem("elmotion." + k, v); } catch (e) { /* 저장 불가 환경 */ } },
-};
-
-/** 성능 모드 (2026-12-01): 다섯 단계. 고르는 값 prefs perf = "1" 최소 · "2" 낮음 · "3" 보통 · "4" 높음 · "5" 극한
-    최소 = 평면 디자인(유리·반투명·흐림 없음) + 영향 작은 애니메이션만 · 낮음 = 모든 애니메이션 끔 · 보통 = 영향 작은 것만(버튼·화면 전환 등. 물 높이 변화는 바로 바뀜: 2026-12-01 실기기에서 높음과 차이가 작아 더 낮춤)
-    높음 = + 영향 중간(카드 등장·숫자 올라가기·유리 흐림) · 극한 = 전부(그래프 그리기·AI 테두리·물결·큐브 찰랑임). 영상 만들기는 어느 단계에도 영향받지 않는다.
-    보통·높음은 유리 게이지의 곱하기·화면 합성(mix-blend-mode)을 일반 합성으로 바꾼 '가벼운 유리'(glass-lite, 보통은 한 걸음 더: 물 마스크도 없앤 glass-bare): 합성이 움직일 때 GPU를 많이 써서 (2026-12-01 실기기 확인)
-    옛 값 lowspec "1"(저사양) → 낮음, "2"(중사양) → 보통, 그 밖에는 높음 */
-const lowSpec = {
-  n() { const v = prefs.get("perf", ""); if (v === "1" || v === "2" || v === "3" || v === "4" || v === "5") return +v; const o = prefs.get("lowspec", "0"); return o === "1" ? 2 : o === "2" ? 3 : 4; },
-  flat() { return this.n() === 1; },
-  none() { return this.n() === 2; },
-  water() { return this.n() >= 3; },   // 물 높이가 부드럽게 오르내림: 보통·높음·극한 (최소·낮음은 찬 상태로 바로)
-  mid() { return this.n() >= 4; },
-  full() { return this.n() === 5; },
-  apply() { const c = document.documentElement.classList, n = this.n(); for (let i = 1; i <= 5; i++) c.toggle("perf" + i, i === n); c.toggle("flat", n === 1); c.toggle("glass-lite", n === 3 || n === 4); c.toggle("glass-bare", n === 3); c.toggle("lowspec", n < 4); c.toggle("lowspec-none", n === 2); if (typeof bgFx !== "undefined") bgFx.apply(); },
-};
-lowSpec.apply();
 
 /** 숫자 연출 (2026-11-30 사용자 요청): 기록 열람의 숫자들이 한꺼번에 움직인다.
     높음·극한 = 0에서 쭈르륵 올라감(0.25초 뒤 시작, 1.2초) · 보통·낮음 = 없음
@@ -184,7 +185,7 @@ function stagger(root, max = 14) {
 const theme = {
   mq: window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null,
   get pref() { return prefs.get("theme", "system"); },
-  resolved() { if (typeof gt !== "undefined" && gt.on) return GT.META[gt.id].dark ? "dark" : "light"; const p = this.pref; return p === "system" ? (this.mq && this.mq.matches ? "dark" : "light") : p; },
+  resolved() { if (lowSpec.flat()) return "dark"; if (typeof gt !== "undefined" && gt.on) return GT.META[gt.id].dark ? "dark" : "light"; const p = this.pref; return p === "system" ? (this.mq && this.mq.matches ? "dark" : "light") : p; },
   apply() {
     const r = this.resolved();
     document.documentElement.dataset.ui = r; cssVarC.clear();   // 바로 아래 다시 그리기가 새 색을 읽도록
@@ -344,7 +345,7 @@ function triMini(kind, v, inner) {
 const gt = {
   _id: null,   // 읽기는 자주 불리므로 저장소를 매번 읽지 않고 기억해 둔다 (2026-12-07)
   get id() { if (this._id == null) { const v = prefs.get("gtheme", "base"); this._id = window.GT && GT.META[v] ? v : "base"; } return this._id; },
-  get on() { return this.id !== "base"; },
+  get on() { return this.id !== "base" && !lowSpec.flat(); },
   apply() { const root = document.documentElement; if (this.on) root.dataset.gt = this.id; else delete root.dataset.gt; theme.apply(); if (this.on && typeof GTS !== "undefined") setTimeout(() => GTS.warm(this.id), 300); },
   set(id) { prefs.set("gtheme", id); this._id = null; this.apply(); },
   /** 그래프 색: 게이지 색을 따른다 (흰색 게이지는 연한 파랑) */
@@ -634,8 +635,95 @@ class ThemeGauge {
   }
   quick() { this.cur = this.tgt; this.paint(); return this; }
 }
-const mkSphere = (k, size) => gt.on ? new ThemeGauge("c", k, size) : new Sphere(k, size);
-const mkTri = (k, size, unit) => gt.on ? new ThemeGauge("t", k, size, unit) : new TriGauge(k, size, unit);
+/* ───────── 원형 선 계기판 게이지: 가는 호 + 눈금, 끝점은 GPU transform ───────── */
+const DIAL_ARC = "M40.6 159.4A84 84 0 1 1 159.4 159.4";
+const DIAL_TICKS = (() => { let t = ""; for (let i = 0; i <= 54; i++) { const a = (135 + 270 * i / 54) * Math.PI / 180, mj = i % 9 === 0, r0 = mj ? 93 : 95.5; t += `<line x1="${(100 + r0 * Math.cos(a)).toFixed(1)}" y1="${(100 + r0 * Math.sin(a)).toFixed(1)}" x2="${(100 + 99 * Math.cos(a)).toFixed(1)}" y2="${(100 + 99 * Math.sin(a)).toFixed(1)}" stroke="rgba(255,255,255,${mj ? .42 : .16})" stroke-width="${mj ? 1.2 : .8}"/>`; } return t; })();
+/** 기록 목록용 속력 링 (정적 SVG) */
+const recDial = m => {
+  const sp = m.incl ? m.incl.speedMax : m.speedMax, v = clamp(sp / (m.incl ? LEGEND_INC.spd : LEGEND.spd), 0, 1), arc = "M9.98 34.02A17 17 0 1 1 34.02 34.02";
+  return `<svg class="rdial k-spd" viewBox="0 0 44 44" width="56" height="56" aria-hidden="true"><path d="${arc}" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="2" stroke-linecap="round"/><path d="${arc}" pathLength="100" fill="none" stroke="#A89CFF" stroke-width="2" stroke-linecap="round" stroke-dasharray="${(v * 100).toFixed(1)} 200"${v < 0.004 ? ' opacity="0"' : ""}/><text x="22" y="25.5" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="300">${sp.toFixed(1)}</text></svg>`;
+};
+class LineSphere {
+  constructor(kind, size, small) {
+    this.el = document.createElement("div");
+    this.el.className = `lsphere k-${kind}${small ? " sm" : ""}`;
+    this.el.style.cssText = `--d:${size}px`;
+    this.el.innerHTML = `<svg class="dial-svg" viewBox="0 0 200 200" aria-hidden="true">${DIAL_TICKS}<path class="trk" d="${DIAL_ARC}" fill="none" stroke-width="2.4" stroke-linecap="round"/><path class="val" d="${DIAL_ARC}" pathLength="100" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="100 200" stroke-dashoffset="100" style="opacity:0"/><g class="dot"><circle cx="40.6" cy="159.4" r="4.2" fill="#fff"/></g></svg><div class="nums"></div>`;
+    this.val = this.el.querySelector(".val");
+    this.dot = this.el.querySelector(".dot");
+    this.nums = this.el.querySelector(".nums");
+    this.lv = -1;
+  }
+  level(v) {
+    v = clamp(v, 0, 1); if (Math.abs(v - this.lv) < 0.003) return this;
+    this.lv = v;
+    this.val.style.strokeDashoffset = (100 - v * 100).toFixed(1);
+    this.val.style.opacity = v < 0.004 ? 0 : 1;
+    this.dot.style.transform = `rotate(${(270 * v).toFixed(1)}deg)`;
+    return this;
+  }
+  text(main, sub, unit) {
+    const key = `${main}|${sub}|${unit}`; if (key === this.key) return this; this.key = key;
+    const len = Math.max(String(main).length, sub != null ? String(sub).length : 0);
+    this.nums.style.setProperty("--k", len > 5 ? (5 / len).toFixed(3) : 1);
+    this.nums.innerHTML = main === "" ? "" : `<div class="stack${sub != null ? " two" : ""}"><span class="n">${esc(main)}</span>${sub != null ? `<span class="n">${esc(sub)}</span>` : ""}<span class="u">${esc(unit)}</span></div>`;
+    return this;
+  }
+  quick(on) { this.el.classList.toggle("quick", on); return this; }
+}
+
+
+let LTRI = 0;
+class LineTri {
+  static path(r = 24) {
+    const P = [[14, 14], [14, 186], [186, 186]];
+    const pt = (a, b, d) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); return [a[0] + dx / L * d, a[1] + dy / L * d]; };
+    let d = "";
+    for (let i = 0; i < 3; i++) {
+      const p = P[i], R = r * (i === 1 ? 1 : 1.35), a = pt(p, P[(i + 2) % 3], R), b = pt(p, P[(i + 1) % 3], R);
+      d += `${i ? "L" : "M"}${a[0].toFixed(1)} ${a[1].toFixed(1)}Q${p[0]} ${p[1]} ${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+    }
+    return d + "Z";
+  }
+  static svg(id, d) {
+    return `<svg viewBox="0 0 200 200" class="tri-svg" aria-hidden="true"><defs><clipPath id="fc${id}"><path d="${d}"/></clipPath></defs>
+      <g clip-path="url(#fc${id})">
+        <g class="water" style="transform:translateY(190px)">
+          <rect x="0" y="0" width="200" height="200" fill="var(--ac)" fill-opacity=".20"/>
+          <line x1="0" y1=".5" x2="200" y2=".5" stroke="var(--ac)" stroke-width="1.6"/>
+        </g>
+      </g>
+      <path d="${d}" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+  }
+  constructor(kind, size, unit) {
+    const id = "lt" + ++LTRI, d = TriGauge.path();
+    this.el = document.createElement("div"); this.el.className = `tri ltri k-${kind}`; this.el.style.cssText = `--d:${size}px`;
+    this.el.innerHTML = TriGauge.svg(id, d) + `
+      ${kind === "lat" ? "" : `<div class="tri-v"><b></b><i>수직</i></div>`}<div class="tri-h"><b></b>${kind === "lat" ? "" : "<i>앞뒤</i>"}</div>${kind === "spd" ? `<div class="tri-s"><b></b><i>경사 방향</i></div>` : ""}<div class="tri-u">${unit || ""}</div>`;
+    this.water = this.el.querySelector(".water");
+    this.vb = this.el.querySelector(".tri-v b");
+    this.hb = this.el.querySelector(".tri-h b");
+    this.sb = this.el.querySelector(".tri-s b");
+    this.lv = -1;
+  }
+  level(v) {
+    v = clamp(v, 0, 1); if (Math.abs(v - this.lv) < 0.003) return this;
+    this.lv = v;
+    const shown = v <= 0 ? -0.02 : Math.max(v, 0.045);
+    this.water.style.transform = `translateY(${(186 - shown * 172).toFixed(1)}px)`;
+    return this;
+  }
+  vals(vert, fore, along) {
+    if (vert != null && this.vb) this.vb.textContent = vert;
+    if (fore != null) this.hb.textContent = fore;
+    if (along != null && this.sb) this.sb.textContent = along;
+    return this;
+  }
+}
+
+
+const mkSphere = (k, size, small) => lowSpec.flat() ? new LineSphere(k, size, small) : gt.on ? new ThemeGauge("c", k, size) : new Sphere(k, size);
+const mkTri = (k, size, unit) => lowSpec.flat() ? new LineTri(k, size, unit) : gt.on ? new ThemeGauge("t", k, size, unit) : new TriGauge(k, size, unit);
 /** 기록 목록의 작은 게이지: 보일 때만 그린다 (기록이 많아도 가볍게). 12단계로 거칠게 나눠 그릴 장수를 줄인다 */
 const TGM_N = 12;
 const tgMini = (shape, kind, v, main, unit) => `<div class="tgm k-${kind}" data-g="${shape}|${kind}|${Math.round(clamp(v, 0, 1) * TGM_N)}|${esc(gtText(main))}|${unit}"></div>`;
@@ -1328,15 +1416,25 @@ const home = {
       this.inclMsg();
       fitLbls(body); document.fonts && document.fonts.ready.then(() => fitLbls(body));
     } else if (kind === "live-simple") {
-      const avail = innerHeight - 60 - 70 - 110 - 3 * 44;
-      // 가로 화면: 세 게이지를 옆으로 나란히, 화면 높이에 맞춰 크게 / 플립 커버: 작은 정사각 화면에 나란히 / 폴더블 커버: 세로로 길어 더 크게
-      const size = isFlip() ? Math.round(clamp(Math.min((innerWidth - 56 - 8 - 28 - 12) / 3, innerHeight - 160), 60, 130))
-        : isWide() ? Math.round(clamp(Math.min((innerHeight - 260) * 0.95, (innerWidth - 160) / 3.6), 150, 340))
-        : Math.round(clamp(avail / 3, 104, isFold() ? Math.min(innerWidth - 70, 250) : 176));
-      body.innerHTML = `<div class="triple">${[["acc", "가감속도"], ["lat", "종합 흔들림"], ["spd", "현재 속력"]].map(([k, t], i) =>
-        `<div class="item fade-in" style="animation-delay:${i * 0.1}s"><div class="lbl">${t}</div><div id="tr-${k}"></div></div>`).join("")}</div>`;
-      this.trip = {}; this.liveAt = {};
-      for (const k of ["acc", "lat", "spd"]) { const s = mkSphere(k, size); $(`#tr-${k}`).appendChild(s.el); s.level(0); if (k === "lat") s.text("0.0", null, "gal"); this.trip[k] = s; }
+      if (lowSpec.flat()) {   // 최소 모드: 속력이 메인 게이지 (Lite 방식)
+        const av = innerHeight - 60 - 70 - 110;
+        const sm = Math.round(clamp(Math.min((innerWidth - 48) / 2.2, av * 0.26), 96, 150));
+        const hero = Math.round(clamp(Math.min(innerWidth - 48, av - sm - 96), 150, 260));
+        body.innerHTML = `<div class="triple"><div class="item hero"><div class="lbl">현재 속력</div><div id="tr-spd"></div></div>
+          <div class="pair">${[["lat", "종합 흔들림"], ["acc", "가감속도"]].map(([k, t]) => `<div class="item"><div class="lbl">${t}</div><div id="tr-${k}"></div></div>`).join("")}</div></div>`;
+        this.trip = {}; this.liveAt = {};
+        for (const k of ["spd", "lat", "acc"]) { const s = mkSphere(k, k === "spd" ? hero : sm, k !== "spd"); $(`#tr-${k}`).appendChild(s.el); s.level(0); if (k === "lat") s.text("0.0", null, "gal"); this.trip[k] = s; }
+      } else {
+        const avail = innerHeight - 60 - 70 - 110 - 3 * 44;
+        // 가로 화면: 세 게이지를 옆으로 나란히, 화면 높이에 맞춰 크게 / 플립 커버: 작은 정사각 화면에 나란히 / 폴더블 커버: 세로로 길어 더 크게
+        const size = isFlip() ? Math.round(clamp(Math.min((innerWidth - 56 - 8 - 28 - 12) / 3, innerHeight - 160), 60, 130))
+          : isWide() ? Math.round(clamp(Math.min((innerHeight - 260) * 0.95, (innerWidth - 160) / 3.6), 150, 340))
+          : Math.round(clamp(avail / 3, 104, isFold() ? Math.min(innerWidth - 70, 250) : 176));
+        body.innerHTML = `<div class="triple">${[["acc", "가감속도"], ["lat", "종합 흔들림"], ["spd", "현재 속력"]].map(([k, t], i) =>
+          `<div class="item fade-in" style="animation-delay:${i * 0.1}s"><div class="lbl">${t}</div><div id="tr-${k}"></div></div>`).join("")}</div>`;
+        this.trip = {}; this.liveAt = {};
+        for (const k of ["acc", "lat", "spd"]) { const s = mkSphere(k, size); $(`#tr-${k}`).appendChild(s.el); s.level(0); if (k === "lat") s.text("0.0", null, "gal"); this.trip[k] = s; }
+      }
       fitLbls(body);
     } else {
       const stats = `<div class="stat-row fade-in">
@@ -1557,7 +1655,7 @@ const records = {
           <div class="t"><div class="rc-name"><span class="nm">${q ? finder.mark(m.name || fmtDate(m.startedAt), finder.find(q, m.name || fmtDate(m.startedAt))) : esc(m.name || fmtDate(m.startedAt))}</span>${m.demo ? '<span class="tag">데모</span>' : ""}${m.imported ? '<span class="tag">가져옴</span>' : ""}</div>
           <div class="rc-date">${m.name ? (q ? finder.mark(fmtDate(m.startedAt), finder.find(q, fmtDate(m.startedAt))) : fmtDate(m.startedAt)) + " · " : ""}${fmtDur(m.duration)}</div></div>
           <button class="ic-btn${lowSpec.mid() ? " pop" : ""}" data-act="edit" aria-label="이름 변경">${ICON.edit}</button></div>
-        <div class="rc-body"><div class="minis">${gt.on ? (m.incl ? (() => {
+        <div class="rc-body"><div class="minis">${lowSpec.flat() ? recDial(m) : gt.on ? (m.incl ? (() => {
           const I = m.incl, fl = I.lat;
           return tgMini("t", "acc", Math.max(I.accMax, I.decMax) / LEGEND_INC.acc, Math.max(I.accMax, I.decMax).toFixed(2), "m/s²") + tgMini("t", "lat", fl == null ? 0 : fl / LEGEND_INC.vib, fl == null ? "—" : fl.toFixed(1), "gal") + tgMini("t", "spd", I.speedMax / LEGEND_INC.spd, I.speedMax.toFixed(1), "m/min");
         })() : tgMini("c", "acc", lv(m.accPeak, "acc") / 100, Math.max(m.accMax ?? m.accPeak, m.decMax ?? m.accPeak).toFixed(2), "m/s²") + tgMini("c", "lat", m.latP98 == null ? 0 : lv(m.latP98, "vib") / 100, lat, "gal") + tgMini("c", "spd", lv(m.speedMax, "spd") / 100, m.speedMax.toFixed(1), "m/min")) : m.incl ? (() => {
@@ -1960,7 +2058,8 @@ const detail = {
       { k: "acc", lbl: "가감속도", lv: m.accPeak / LEGEND.acc, n1: m.accMax.toFixed(2), n2: m.decMax.toFixed(2), u: "m/s²", b: { lv: "n", t: ev.acc.t } },
       { k: "lat", lbl: "종합 흔들림", lv: (vibMean(m) || 0) / LEGEND.vib, n1: vibTxt(m), u: "gal", b: worstVib(ev) },   // 종합 흔들림: 상하·앞뒤·좌우 평균 (2026-12-07)
       { k: "spd", lbl: "속력", lv: m.speedMax / LEGEND.spd, n1: m.speedMax.toFixed(1), u: "m/min", b: ev.speed },
-    ];   // 게이지 오른쪽의 작은 회색 글은 뺌 (2026-11-27 사용자 요청)
+    ];
+    if (lowSpec.flat()) rows.reverse();   // 게이지 오른쪽의 작은 회색 글은 뺌 (2026-11-27 사용자 요청)
     const size = isFlip() ? Math.round(clamp((innerWidth - 36) / 3.4, 66, 104)) : isWide() ? Math.round(clamp(Math.min(innerHeight * 0.4, innerWidth / 5.2), 160, 280)) : Math.round(clamp(innerWidth * 0.36, 120, 160));
     body.innerHTML = `<div class="d-rows">${rows.map((r, i) => `<div class="d-row fade-in" style="animation-delay:${0.1 + i * 0.1}s">
         <div><div class="lbl">${r.lbl}</div><div id="ds-${r.k}"></div></div>
@@ -2089,7 +2188,7 @@ const settings = {
       const show = () => ps.querySelectorAll("button").forEach(b => { const on = b.dataset.perf === String(lowSpec.n()); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
       show();
       ps.querySelectorAll("button").forEach(b => b.onclick = () => {
-        prefs.set("perf", b.dataset.perf); lowSpec.apply(); show();
+        const was = lowSpec.flat(); prefs.set("perf", b.dataset.perf); lowSpec.apply(); show(); if (was !== lowSpec.flat()) setTimeout(() => location.reload(), 150);   // 최소 모드 ↔ 그 밖: 화면 구성이 달라 다시 불러온다
       });
     }
     // 영상 만들기 장치 (2026-12-08): GPU 인코더 · GPU 합성을 먼저 쓰고 안 되면 CPU. 문제가 있을 때만 CPU만으로
