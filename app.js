@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.29";
+const APP_VERSION = "0.18.30";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -2151,7 +2151,6 @@ const gtPick = {
       if (id === gt.id) return;
       if (ctl.state === "measure") { toast("측정 중에는 테마를 바꿀 수 없어요."); return; }
       gt.set(id); home.layout = ""; home.render(); records._key = ""; records.draw(false); this.mark();
-      toast(`${id === "base" ? "기본" : GT.META[id].name} 테마를 적용했어요.`);
     };
     this.mark();
   },

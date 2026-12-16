@@ -115,10 +115,10 @@ const digits = (...a) => {
     let h2 = h0 * 1.25, Bb, Bt;
     for (let i = 0; i < 80; i++) {
       const tot = 2 * h2 + h2 * gapK; Bb = cy0 + (tot - U) / 2; Bt = Bb - tot;
-      if (fitAny(kind, s1, x, Bt + h2, h2, om) >= h2 - 1e-6 && fitAny(kind, s2, x, Bb, h2, om) >= h2 - 1e-6) break;
+      if ((!o.wmax || Math.max(textW(s1, h2, kind), textW(s2, h2, kind)) <= o.wmax) && fitAny(kind, s1, x, Bt + h2, h2, om) >= h2 - 1e-6 && fitAny(kind, s2, x, Bb, h2, om) >= h2 - 1e-6) break;
       h2 *= .97;
     }
-    D.ub = Bb; D.side = side;
+    D.ub = Bb; D.side = side; D.h2 = h2;
     return cap(digits0(kind, a[1], x, Bt + h2, h2, color, o)) + cap(digits0(kind, D.main2, x, Bb, h2, color, o));
   }
   return cap(digits0(...a));
@@ -176,7 +176,7 @@ function digits0(kind, str, x, base, h, color, o = {}) {
         const on = b === '1'; if (!on && !(o.off && ch !== '.')) return;
         const fill = on ? color : o.off;
         if (kind === 'pixel') s += `<rect x="${F(x0 + c * cell + cell * .07)}" y="${F(top + r * cell + cell * .07)}" width="${F(cell * .86)}" height="${F(cell * .86)}" rx="${F(cell * .12)}" fill="${fill}"/>`;
-        else s += `<circle cx="${F(x0 + c * cell + cell / 2)}" cy="${F(top + r * cell + cell / 2)}" r="${F(cell * (o.dr || .36))}" fill="${fill}"/>`;
+        else s += `<circle${o.cls ? ` class="${o.cls}" style="--c:${F(cell)}px"` : ''} cx="${F(x0 + c * cell + cell / 2)}" cy="${F(top + r * cell + cell / 2)}" r="${F(cell * (o.dr || .36))}" fill="${fill}"/>`;
       }));
       x0 += (g[0].length + 1) * cell;
     }
@@ -588,7 +588,9 @@ STYLES.D3 = { name: '도트 숫자 + 유리', def: { c: '#a77bff', bg: '#3a1c8c'
     if (g.c) s += `<ellipse cx="150" cy="70" rx="86" ry="44" fill="url(#${sg})"/>`;
     const off = 'rgba(255,255,255,.07)';
     if (g.c) {
-      s += digits('dot', D.main, 150, 188, 66, '#fff', { off, dr: .4, r: 88 }) + T(150, 218, D.unit, 20, 800, 'rgba(255,255,255,.9)');
+      // 게이지별 숫자 영역(r)·위아래 위치(y) — 사용자 조절값 (2026-12-16). 극한은 도트 굵기가 1.5초 주기로 .35↔.50 (CSS 애니메이션)
+      const DOT = { acc: { r: 75, y: 170 }, lat: { r: 66, y: 175 }, spd: { r: 77, y: 175 } }[D.kind] || { r: 66, y: 175 };
+      s += digits('dot', D.main, 150, DOT.y, 66, '#fff', { off, dr: .4, r: DOT.r, cls: 'dd' }) + T(150, DOT.y + 30, D.unit, 20, 800, 'rgba(255,255,255,.9)');
     } else {
       s += T(...TX.cap, D.cap, 9.5, 800, 'rgba(255,255,255,.85)') + digits('dot', D.main, ...TX.main, TX.h, '#fff', { off, dr: .4, tri: [34, 2] }) + T(...TX.unit, D.unit, 9.5, 800, 'rgba(255,255,255,.9)');
       s += triOut(D, '#fff', mix(c, '#fff', .45));
@@ -771,7 +773,7 @@ const ORDER = ["G1", "G3", "N1", "N2", "N3", "L1", "L2", "D1", "D2", "D3"];
 /** 한 게이지의 SVG 문자열. shape: 'c' 원형 / 't' 경사형, kind: spd·acc·lat, D: { v: 0~1, main: '문자', unit } */
 function gaugeSvg(id, shape, kind, D) {
   const S = STYLES[id], M = META[id], col = M.col[kind];
-  const base = DATA[shape][kind], d = Object.assign({}, base, { a: ['', ''], b: ['', ''], sub: '', cap: '', up: '', left: null, bot: null, lite: true }, D);
+  const base = DATA[shape][kind], d = Object.assign({}, base, { a: ['', ''], b: ['', ''], sub: '', cap: '', up: '', left: null, bot: null, lite: true, kind }, D);
   // 원형은 viewBox 전체, 경사형은 삼각형(80~292, 18~246) 둘레만 잘라 앱의 정사각 칸에 꽉 차게
   const vb = shape === 'c' ? '6 6 288 288' : '62 8 248 248';
   CURD = d; let body; try { body = S.draw(shape, d, col); } finally { CURD = null; }
