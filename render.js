@@ -91,7 +91,31 @@ const videoMaker = (() => {
   (() => {
     const ft = CanvasRenderingContext2D.prototype.fillText; if (ft.__outl) return;
     const stem = w => (w <= 200 ? .06 : w <= 400 ? .06 + (w - 200) / 200 * .025 : w <= 800 ? .085 + (w - 400) / 400 * .06 : .145);
+    /** 투명도 < 1(등장·퇴장)일 때: 외곽선과 글자 속을 따로 겹쳐 그리면 겹친 테두리만 진해져 마스크에서 글자가 '외곽선만' 있는 것처럼 보인다.
+     *  그래서 불투명한 임시 판에 외곽선+글자를 먼저 그리고, 그 판을 투명도 한 번만 적용해 붙인다 (2026-12-16). */
+    let LAY = null;
+    const layered = function (t, x, y, mw, lw, ga) {
+      const fs = this.fillStyle; if (typeof fs !== "string") return false;
+      const tr = this.getTransform(), sc = Math.hypot(tr.a, tr.b) || 1, m = /(?:^|\s)(\d{3})\s+([\d.]+)px/.exec(this.font), sz = m ? +m[2] : 20;
+      const w = mw != null ? Math.min(mw, this.measureText(t).width) : this.measureText(t).width, pad = Math.ceil(lw + sz * .4), asc = sz * 1.2;
+      const W = Math.ceil((w + 2 * pad) * sc), H = Math.ceil((asc + sz * .6 + 2 * pad) * sc);
+      if (!LAY) LAY = document.createElement("canvas"); if (LAY.width < W) LAY.width = W; if (LAY.height < H) LAY.height = H;
+      const lg = LAY.getContext("2d"); lg.setTransform(1, 0, 0, 1, 0, 0); lg.clearRect(0, 0, LAY.width, LAY.height); lg.setTransform(sc, 0, 0, sc, 0, 0);
+      lg.font = this.font; lg.textAlign = "left"; lg.textBaseline = "alphabetic"; try { lg.letterSpacing = this.letterSpacing; lg.fontKerning = this.fontKerning; } catch (e) { /* 무시 */ }
+      lg.lineJoin = "round"; lg.miterLimit = 2; lg.lineWidth = lw; lg.strokeStyle = "#fff"; lg.fillStyle = fs;
+      const bx = pad, by = pad + asc;
+      mw == null ? lg.strokeText(t, bx, by) : lg.strokeText(t, bx, by, mw); mw == null ? lg.fillText(t, bx, by) : lg.fillText(t, bx, by, mw);
+      const al = this.textAlign, x0 = al === "center" ? x - w / 2 : (al === "right" || al === "end") ? x - w : x;
+      this.save(); this.globalAlpha = ga; this.drawImage(LAY, 0, 0, W, H, x0 - pad, y - by, W / sc, H / sc); this.restore();
+      return true;
+    };
     const nf = function (t, x, y, mw) {
+      if (OUTL.on && !OUTL.n && OUTL.k > 0 && t !== "" && this.globalAlpha < .999 && this.globalAlpha > 0) {
+        const m0 = /(?:^|\s)(\d{3})\s+([\d.]+)px/.exec(this.font), wt0 = m0 ? +m0[1] : 400, sz0 = m0 ? +m0[2] : 20;
+        let fsv = this.fillStyle; const mm = typeof fsv === "string" && /^rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*[\d.]+\s*\)$/.exec(fsv);
+        if (mm) { const keep = fsv; this.fillStyle = `rgb(${mm[1]},${mm[2]},${mm[3]})`; try { if (layered.call(this, t, x, y, mw, 2 * OUTL.k * stem(wt0) * sz0, this.globalAlpha)) return; } finally { this.fillStyle = keep; } }
+        else if (layered.call(this, t, x, y, mw, 2 * OUTL.k * stem(wt0) * sz0, this.globalAlpha)) return;
+      }
       if (OUTL.on && !OUTL.n && OUTL.k > 0 && t !== "") {
         const m = /(?:^|\s)(\d{3})\s+([\d.]+)px/.exec(this.font), wt = m ? +m[1] : 400, sz = m ? +m[2] : 20;
         this.save(); this.shadowColor = "transparent"; this.strokeStyle = "#fff"; this.lineJoin = "round"; this.miterLimit = 2; this.lineWidth = 2 * OUTL.k * stem(wt) * sz;
