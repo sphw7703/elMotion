@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.31";
+const APP_VERSION = "0.18.32";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -346,8 +346,8 @@ const gt = {
   _id: null,   // 읽기는 자주 불리므로 저장소를 매번 읽지 않고 기억해 둔다 (2026-12-07)
   get id() { if (this._id == null) { const v = prefs.get("gtheme", "base"); this._id = window.GT && GT.META[v] ? v : "base"; } return this._id; },
   get on() { return this.id !== "base" && !lowSpec.flat(); },
-  /** 영상·시뮬레이션에서 게이지 테마 그림을 쓰는가: 새벽별(L1)·자운(L2)은 기본 테마의 영상 형식 그대로 + HDR (2026-12-16) */
-  get vid() { return this.on && this.id !== "L1" && this.id !== "L2"; },
+  /** 영상·시뮬레이션을 HDR로 만들 수 있는 게이지 테마: 기본 테마 + 새벽별(L1)·자운(L2). 테마 게이지 그림은 그대로 쓰고 10비트 HDR로만 저장한다 (2026-12-16). 그 밖의 게이지 테마는 SDR */
+  get hdrOff() { return this.on && this.id !== "L1" && this.id !== "L2"; },
   apply() { const root = document.documentElement; if (this.on) root.dataset.gt = this.id; else delete root.dataset.gt; theme.apply(); if (this.on && typeof GTS !== "undefined") setTimeout(() => GTS.warm(this.id), 300); },
   set(id) { prefs.set("gtheme", id); this._id = null; this.apply(); },
   /** 그래프 색: 게이지 색을 따른다 (흰색 게이지는 연한 파랑) */

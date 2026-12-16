@@ -645,7 +645,7 @@ void main() {
     if (stillAt == null && typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") throw new Error("이 브라우저는 영상 만들기를 지원하지 않아요. 크롬 최신 버전에서 해 주세요.");
     const picked = stillAt == null ? await VG.enc(VG.CODECS, { width: OW, height: OH, bitrate: 22e6, framerate: FPS, avc: { format: "avc" }, latencyMode: "quality" }, dev) : null;
     if (!picked && stillAt == null) throw new Error("이 기기에서는 2560×1190 영상을 만들 수 없어요.");
-    const wantH = hdr && stillAt == null && VG.HDR.use(gt.vid), pickedH = wantH ? await VG.HDR.pick(OW, OH, FPS, 30e6, dev) : null, isHdr = !!pickedH, hdrKind = isHdr ? pickedH.kind : false;   // HDR: 색 영상만 10비트 (HEVC 또는 VP9)
+    const wantH = hdr && stillAt == null && VG.HDR.use(gt.hdrOff), pickedH = wantH ? await VG.HDR.pick(OW, OH, FPS, 30e6, dev) : null, isHdr = !!pickedH, hdrKind = isHdr ? pickedH.kind : false;   // HDR: 색 영상만 10비트 (HEVC 또는 VP9)
     const cfg = picked && picked.cfg, bad = e => { if (e) { if (isHdr) e.hdrRun = true; else if (dev !== "cpu") e.vgFail = true; } return e; };   // bad: GPU 방식에서 난 오류 표시 (HDR는 CPU 합성이라 HDR 오류로 표시)
 
     const A = analysisOf(rec), m = A.m, ev = m.eval, S = A.series, dark = false;   // 앱이 다크 모드여도 게이지 장면은 항상 라이트 디자인(확정 시안) (2026-11-25)
@@ -654,7 +654,7 @@ void main() {
     try { await document.fonts.load(F(800, 40)); await document.fonts.load(F(200, 40)); await document.fonts.load(F(400, 20)); } catch (e) { /* 기본 글꼴 */ }
     const P = { key: true, dark, ink: "#131A2B", ink2: "#48526A", ink3: "#8691A7", colors: pal, glass: await loadImg(dark ? "assets/glass-dark.webp" : "assets/glass.webp"),
       triGlass: await loadImg(dark ? "assets/glass-tri-dark.webp" : "assets/glass-tri.webp"), triSil: await loadImg("assets/glass-tri-sil.webp") };
-    if (gt.vid) {   // 설정에서 고른 게이지 테마로 (2026-12-07): 게이지 장면의 글자 색·게이지를 그 테마로
+    if (gt.on) {   // 설정에서 고른 게이지 테마로 (2026-12-07): 게이지 장면의 글자 색·게이지를 그 테마로
       const M = GT.META[gt.id]; P.tg = gt.id; P.dark = M.dark; P.ink = M.dark ? "#FFFFFF" : M.ink; P.ink2 = M.dark ? "rgba(255,255,255,.72)" : "rgba(38,42,53,.72)"; P.ink3 = M.dark ? "rgba(255,255,255,.5)" : "rgba(38,42,53,.5)";
       const lvl = m.incl ? (() => { const sn = Math.sin(m.incl.theta * Math.PI / 180), along = m.incl.speedAlong != null ? m.incl.speedAlong : m.speedMax / sn;
         return { acc: m.accPeak / sn / LEGEND_INC.acc, lat: (vibMean(m) || 0) / LEGEND_INC.vib, spd: along / LEGEND_INC.spd }; })()
