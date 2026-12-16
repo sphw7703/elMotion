@@ -156,17 +156,17 @@ const simMaker = (() => {
     if (rec.vert.length / FS > MAX_SEC) throw new Error("시뮬레이션은 5분까지의 기록만 만들 수 있어요.");
     const picked = stillAt == null ? await VG.enc(["avc1.64001F", "avc1.4D401F", "avc1.42001F", "avc1.640028", "avc1.640020"], { width: OW, height: OH, bitrate: 6e6, framerate: FPS, avc: { format: "avc" }, latencyMode: "quality" }, dev) : null;
     if (!picked && stillAt == null) throw new Error("이 기기에서는 1280×720 영상을 만들 수 없어요.");
-    const wantH = hdr && stillAt == null && VG.HDR.use(gt.on), pickedH = wantH ? await VG.HDR.pick(OW, OH, FPS, 8e6, dev) : null, isHdr = !!pickedH, hdrKind = isHdr ? pickedH.kind : false;   // HDR(자운·빛줄기·하늬서리): 색 영상만 10비트 (HEVC 또는 VP9)
+    const wantH = hdr && stillAt == null && VG.HDR.use(gt.vid), pickedH = wantH ? await VG.HDR.pick(OW, OH, FPS, 8e6, dev) : null, isHdr = !!pickedH, hdrKind = isHdr ? pickedH.kind : false;   // HDR(자운·빛줄기·하늬서리): 색 영상만 10비트 (HEVC 또는 VP9)
     const cfg = picked && picked.cfg, bad = e => { if (e) { if (isHdr) e.hdrRun = true; else if (dev !== "cpu") e.vgFail = true; } return e; };   // bad: GPU 방식에서 난 오류 표시
     try { await document.fonts.load(F(800, 40)); await document.fonts.load(F(200, 40)); await document.fonts.load(F(400, 20)); } catch (e) { /* 기본 글꼴 */ }
     const P = { key: true, dark: false, ink: "#131A2B", ink2: "#48526A", ink3: "#8691A7", colors: [], glass: await loadImg("assets/glass.webp"),
       triGlass: await loadImg("assets/glass-tri.webp"), triSil: await loadImg("assets/glass-tri-sil.webp") };
-    if (gt.on) {   // 설정에서 고른 게이지 테마로 (2026-12-07)
+    if (gt.vid) {   // 설정에서 고른 게이지 테마로 (2026-12-07)
       const M = GT.META[gt.id]; P.tg = gt.id; P.dark = M.dark; P.ink = M.dark ? "#FFFFFF" : M.ink; P.ink2 = M.dark ? "rgba(255,255,255,.72)" : "rgba(38,42,53,.72)"; P.ink3 = M.dark ? "rgba(255,255,255,.5)" : "rgba(38,42,53,.5)";
     }
     const Pg = Object.assign({}, P, { glassCard: true });
     const R = replay(rec), fr = plan(R), N = fr.length, tot = R.n / FS;
-    if (gt.on) await TG.prep(gt.id, null, { px: 448 });   // 시안 SVG를 448px 비트맵으로 (게이지는 영상에서 약 313px)
+    if (gt.vid) await TG.prep(gt.id, null, { px: 448 });   // 시안 SVG를 448px 비트맵으로 (게이지는 영상에서 약 313px)
     const gs = stillAt == null && dev === "auto" && !isHdr ? await VG.split(OW, OH) : null;   // GPU 합성 (안 되면 null → CPU 방식). HDR는 CPU에서 10비트로 바꾼다
     if (stillAt == null) VG.last = { hw: !!((isHdr ? pickedH : picked) && (isHdr ? pickedH : picked).hw), comp: gs ? gs.kind : null, hdr: hdrKind, hdrWant: wantH };
     const cv = document.createElement("canvas"); cv.width = OW; cv.height = OH; const g = cv.getContext("2d", { willReadFrequently: !gs });   // GPU 합성이면 캔버스를 GPU에 둔다
