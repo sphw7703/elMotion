@@ -252,10 +252,10 @@ const videoMaker = (() => {
     g.font = F(800, ns); const fm = fin ? fin[0] : main, fs = fin ? fin[1] : sub; const wMain = Math.max(g.measureText(fm).width, two ? g.measureText(fs).width : 0);   // 자리는 끝 값 기준 (숫자가 올라가는 동안 흔들리지 않게)
     g.font = F(200, us); const wU = g.measureText(unit).width;
     const right = cx + Math.max(wMain, wU) / 2, lh = ns * (two ? 1.14 : .92), hTot = lh * (two ? 2 : 1) + us;
-    let yy = cy - hTot / 2 + d * .05 + lh * .85;
+    let yy = cy - hTot / 2 + d * .05 + lh * .85 - (two ? d * .04 : 0);   // 가감속: 숫자 위로 .04d, 단위는 그보다 적게(.02d) 올려 아래 여백 확보 (2026-12-16)
     g.textAlign = "right"; g.font = F(800, ns);
     g.fillText(main, right - (two ? d * .05 : 0), yy); if (two) { yy += lh; g.fillText(sub, right - d * .05, yy); }
-    g.font = F(200, us); g.fillStyle = "rgba(255,255,255,.88)"; g.fillText(unit, right + (two ? d * .05 : 0), yy + us * (two ? 1.2 : .95) + (two ? d * .012 : 0));
+    g.font = F(200, us); g.fillStyle = "rgba(255,255,255,.88)"; g.fillText(unit, right + (two ? d * .05 : 0), yy + us * (two ? 1.2 : .95) + (two ? d * .012 + d * .02 : 0));
     g.restore();
   }
   /** 경사형 직각삼각형 유리 게이지 (앱의 TriGauge와 같은 모양·색, 라이트). x, y: 왼쪽 위, d: 한 변 (2026-11-26)
