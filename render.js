@@ -97,6 +97,10 @@ const videoMaker = (() => {
         this.save(); this.shadowColor = "transparent"; this.strokeStyle = "#fff"; this.lineJoin = "round"; this.miterLimit = 2; this.lineWidth = 2 * OUTL.k * stem(wt) * sz;
         mw == null ? this.strokeText(t, x, y) : this.strokeText(t, x, y, mw); this.restore();
       }
+      if (OUTL.on && !OUTL.n && OUTL.k > 0 && t !== "" && typeof this.fillStyle === "string") {   // 마스크에서 글자 속이 회색으로 남지 않게: 반투명 글자색은 투명도를 빼고 꽉 채운다 (2026-12-16)
+        const m = /^rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*[\d.]+\s*\)$/.exec(this.fillStyle);
+        if (m) { const keep = this.fillStyle; this.fillStyle = `rgb(${m[1]},${m[2]},${m[3]})`; try { return mw == null ? ft.call(this, t, x, y) : ft.call(this, t, x, y, mw); } finally { this.fillStyle = keep; } }
+      }
       return mw == null ? ft.call(this, t, x, y) : ft.call(this, t, x, y, mw);
     };
     nf.__outl = true; CanvasRenderingContext2D.prototype.fillText = nf;
