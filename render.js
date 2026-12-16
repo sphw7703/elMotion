@@ -247,7 +247,7 @@ const videoMaker = (() => {
     g.fillStyle = vg; g.fillRect(x, y, d, d); g.restore();
     if (P.glass) { g.save(); g.globalCompositeOperation = "screen"; g.globalAlpha = a0 * (P.dark ? .75 : .38); g.drawImage(P.glass, x, y, d, d); g.restore(); }
     // 숫자: 오른쪽 정렬 묶음, 단위는 아래
-    const two = sub != null, ns = d * (two ? .185 : .25), us = d * .15;   // 두 줄은 글자를 조금 줄이고 줄 간격·단위 간격을 넓혀 서로 겹치지 않게 (2026-12-11)
+    const two = sub != null, ns = d * (two ? .185 * 1.2 : .25), us = d * .15;   // 가감속(두 줄) 숫자 +20%, 단위는 그대로 (2026-12-16)   // 두 줄은 글자를 조금 줄이고 줄 간격·단위 간격을 넓혀 서로 겹치지 않게 (2026-12-11)
     g.save(); g.fillStyle = "#fff"; g.textBaseline = "alphabetic"; g.shadowColor = "rgba(14,20,62,.38)"; g.shadowBlur = d * .03; g.shadowOffsetX = d * .008; g.shadowOffsetY = d * .012;
     g.font = F(800, ns); const fm = fin ? fin[0] : main, fs = fin ? fin[1] : sub; const wMain = Math.max(g.measureText(fm).width, two ? g.measureText(fs).width : 0);   // 자리는 끝 값 기준 (숫자가 올라가는 동안 흔들리지 않게)
     g.font = F(200, us); const wU = g.measureText(unit).width;
