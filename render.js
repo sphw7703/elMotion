@@ -86,7 +86,7 @@ const videoMaker = (() => {
    *  두께 = 글자 획 두께(NanumSquareNeo 세로획: 200→.06em, 400→.085em, 800→.145em)의 30%. 테두리는 글자 위치에서 안팎 반씩 번지므로 선 굵기는 2배로 긋고 글자를 그 위에 덮는다 */
   const OUTL = { k: .3, on: false, n: 0 };
   /** 영상·시뮬레이션의 글자 외곽선·카드 흰색 +30%p를 켜고 끈다. 하늬서리(G1) 테마는 이 둘을 적용하지 않는다 (2026-12-11 사용자 요청) */
-  const lookOn = on => { OUTL.on = on; GLASS.up = on ? .3 : 0; };
+  const lookOn = on => { OUTL.on = on; GLASS.up = on ? .3 : 0; OUTL.k = on && gt.on && (gt.id === "L1" || gt.id === "L2") ? .1 : .3; };   // 새벽별·자운은 흰 글자라 외곽선이 글자를 뚱뚱하게 해서 .1로 얇게 (2026-12-16)
   const lookFor = () => !(gt.on && gt.id === "G1");
   (() => {
     const ft = CanvasRenderingContext2D.prototype.fillText; if (ft.__outl) return;
@@ -684,6 +684,7 @@ void main() {
       triGlass: await loadImg(dark ? "assets/glass-tri-dark.webp" : "assets/glass-tri.webp"), triSil: await loadImg("assets/glass-tri-sil.webp") };
     if (gt.on) {   // 설정에서 고른 게이지 테마로 (2026-12-07): 게이지 장면의 글자 색·게이지를 그 테마로
       const M = GT.META[gt.id]; P.tg = gt.id; P.dark = M.dark; P.ink = M.dark ? "#FFFFFF" : M.ink; P.ink2 = M.dark ? "rgba(255,255,255,.72)" : "rgba(38,42,53,.72)"; P.ink3 = M.dark ? "rgba(255,255,255,.5)" : "rgba(38,42,53,.5)";
+      if (gt.id === "L2") { P.ink = "#E6E6E6"; P.ink2 = "rgba(230,230,230,.72)"; P.ink3 = "rgba(230,230,230,.5)"; }   // 자운 HDR: 글자 흰색이 게이지보다 훨씬 밝게(HDR 올림 2.8배) 떠 보이지 않게, 게이지 밝은 부분과 비슷한 밝기(약 1.4배)로 (2026-12-16)
       const lvl = m.incl ? (() => { const sn = Math.sin(m.incl.theta * Math.PI / 180), along = m.incl.speedAlong != null ? m.incl.speedAlong : m.speedMax / sn;
         return { acc: m.accPeak / sn / LEGEND_INC.acc, lat: (vibMean(m) || 0) / LEGEND_INC.vib, spd: along / LEGEND_INC.spd }; })()
         : { acc: m.accPeak / LEGEND.acc, lat: (vibMean(m) || 0) / LEGEND.vib, spd: m.speedMax / LEGEND.spd };

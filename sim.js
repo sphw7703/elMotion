@@ -163,6 +163,7 @@ const simMaker = (() => {
       triGlass: await loadImg("assets/glass-tri.webp"), triSil: await loadImg("assets/glass-tri-sil.webp") };
     if (gt.on) {   // 설정에서 고른 게이지 테마로 (2026-12-07)
       const M = GT.META[gt.id]; P.tg = gt.id; P.dark = M.dark; P.ink = M.dark ? "#FFFFFF" : M.ink; P.ink2 = M.dark ? "rgba(255,255,255,.72)" : "rgba(38,42,53,.72)"; P.ink3 = M.dark ? "rgba(255,255,255,.5)" : "rgba(38,42,53,.5)";
+      if (gt.id === "L2") { P.ink = "#E6E6E6"; P.ink2 = "rgba(230,230,230,.72)"; P.ink3 = "rgba(230,230,230,.5)"; }   // 자운 HDR: 글자 흰색이 게이지보다 훨씬 밝게(HDR 올림 2.8배) 떠 보이지 않게, 게이지 밝은 부분과 비슷한 밝기(약 1.4배)로 (2026-12-16)
     }
     const Pg = Object.assign({}, P, { glassCard: true });
     const R = replay(rec), fr = plan(R), N = fr.length, tot = R.n / FS;
