@@ -28,3 +28,35 @@ JAVA_DIR=android/app/src/main/java/io/github/sphw7703/elmotion
 cp tools/android/SaveFilePlugin.java "$JAVA_DIR/SaveFilePlugin.java"
 cp tools/android/MainActivity.java "$JAVA_DIR/MainActivity.java"
 echo "SaveFile 플러그인 적용 완료"
+
+# 스플래시: 남색 그라데이션 배경 + 배경 없는 로고 (2026-12-17). 안드로이드 11 이하는 windowBackground, 12 이상은 시스템 스플래시(아이콘 + 단색 배경)
+rm -f "$RES"/drawable*/splash.png
+mkdir -p "$RES/drawable" "$RES/drawable-nodpi" "$RES/values"
+cp assets/splash-logo.png "$RES/drawable-nodpi/splash_logo.png"
+cp assets/splash-icon.png "$RES/drawable-nodpi/splash_icon.png"
+cat > "$RES/drawable/splash_bg.xml" <<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+  <gradient android:angle="270" android:startColor="#081030" android:endColor="#1E2E76"/>
+</shape>
+XML
+cat > "$RES/drawable/splash.xml" <<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:drawable="@drawable/splash_bg"/>
+  <item android:width="150dp" android:height="172dp" android:gravity="center">
+    <bitmap android:src="@drawable/splash_logo" android:gravity="fill"/>
+  </item>
+</layer-list>
+XML
+ST="$RES/values/styles.xml"
+python3 - "$ST" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read()
+m = re.search(r'(<style name="AppTheme\.NoActionBarLaunch"[^>]*>)(.*?)(</style>)', s, re.S)
+if not m: print("스플래시 테마를 찾지 못해 12 이상 설정은 건너뜁니다"); sys.exit(0)
+add = '\n        <item name="windowSplashScreenBackground">#0E1A52</item>\n        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>\n        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>\n    '
+if "windowSplashScreenBackground" not in m.group(2):
+    s = s[:m.end(2)] + add + s[m.end(2):]; open(p, "w", encoding="utf-8").write(s)
+print("스플래시 적용 완료")
+PY

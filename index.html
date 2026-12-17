@@ -946,8 +946,15 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.ui-flip .sim-bar input { writing-mode: vertical-lr; width: 36px; height: auto; min-height: 0; }
 </style>
 <link rel="stylesheet" href="themes.css">
+<style>
+#splash { position: fixed; inset: 0; z-index: 99999; display: flex; align-items: center; justify-content: center; background: linear-gradient(180deg, #1E2E76 0%, #081030 100%); transition: opacity .35s ease; }
+#splash img { width: min(40vw, 190px); height: auto; }
+#splash.out { opacity: 0; pointer-events: none; }
+</style>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><img src="assets/splash-logo.png" alt=""></div>
+<script>(function(){var t=Date.now(),s=document.getElementById("splash");function hide(){var w=Math.max(0,700-(Date.now()-t));setTimeout(function(){s.classList.add("out");setTimeout(function(){s.remove()},400)},w)}if(document.readyState==="complete")hide();else addEventListener("load",hide);setTimeout(hide,4000)})()</script>
 <div id="bg"></div>
 
 <div class="app">
