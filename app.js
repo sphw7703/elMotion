@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.37";
+const APP_VERSION = "0.18.38";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -2488,10 +2488,12 @@ const pagerFx = {
   el() { return $("#pager"); },
   W() { return $("#pager").parentElement.clientWidth; },
   reduced() { return !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches); },
-  apply(x) { this.x = x; this.el().style.transform = `translate3d(${x.toFixed(2)}px,0,0)`; },
+  /** 이동하는 동안만 장식 애니메이션(물결·점멸·빛 회전 등)을 멈춰 그리는 양을 줄인다. 끝나거나 0.4초 동안 움직임이 없으면 풀린다. */
+  mv() { const rl = document.documentElement.classList; rl.add("pg-move"); clearTimeout(this.mvT); this.mvT = setTimeout(() => rl.remove("pg-move"), 400); },
+  apply(x) { this.mv(); this.x = x; this.el().style.transform = `translate3d(${x.toFixed(2)}px,0,0)`; },
   stop() { if (this.on) { cancelAnimationFrame(this.raf); this.on = false; } },
   /** 끝났을 때: 퍼센트 위치로 되돌려 크기가 바뀌어도(회전·접힘) 맞게 */
-  rest() { const el = this.el(); this.on = false; el.style.transition = "none"; el.style.transform = `translateX(${-nav.page * 33.3334}%)`; this.x = -nav.page * this.W(); void el.offsetWidth; el.style.transition = ""; },
+  rest() { const el = this.el(); this.on = false; clearTimeout(this.mvT); document.documentElement.classList.remove("pg-move"); el.style.transition = "none"; el.style.transform = `translateX(${-nav.page * 33.3334}%)`; this.x = -nav.page * this.W(); void el.offsetWidth; el.style.transition = ""; },
   go(target, vel, flick) {
     this.stop(); const el = this.el(); el.style.transition = "none";
     this.t = target; this.v = vel || 0; this.z = flick ? FLUID.damp : 1; this.r = flick ? FLUID.resp : .4; this.on = true; this.last = performance.now();
