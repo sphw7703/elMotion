@@ -11,7 +11,8 @@
 <meta name="application-name" content="elMotion">
 <link rel="icon" type="image/png" href="assets/app-icon-192.png">
 <link rel="apple-touch-icon" href="assets/app-icon-180.png">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest.webmanifest" id="mf">
+<script>if(!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent))document.getElementById("mf").href="manifest-desktop.webmanifest";</script>
 <link rel="preload" href="assets/fonts/NanumSquareNeo-Variable.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="assets/glass.webp" as="image">
 <link rel="preload" href="assets/glass-dark.webp" as="image">
