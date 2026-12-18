@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.39";
+const APP_VERSION = "0.18.40";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -2478,72 +2478,6 @@ function swipe(el, onCommit, onMove, onCancel, canStart = () => true) {
   el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
 }
 
-/* ════════ 유체 화면 이동 (2026-12-17, 애플 방식 시안 확정값) ════════
-   손가락 1:1 · 놓을 때 속도 이어받기 · 속도로 도착 지점 미리 계산 · 맨 끝 고무줄 · 움직이는 중에도 다시 잡기.
-   스프링: 반응 0.40초 · 감쇠비 0.73(튕기며 멈춤, 튕겨 보낸 경우만) · 던지기 감속 0.987. 천천히 놓거나 탭이면 감쇠비 1.0(튕김 없음) */
-const FLUID = { resp: .40, damp: .73, decel: .987 };
-const rubberBand = (o, dim, c = .55) => (o * dim * c) / (dim + c * Math.abs(o));
-const pagerFx = {
-  x: 0, v: 0, t: 0, z: 1, r: .4, on: false, raf: 0, last: 0, ready: false, pendV: 0, pendFlick: false,
-  el() { return $("#pager"); },
-  W() { return $("#pager").parentElement.clientWidth; },
-  reduced() { return !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches); },
-  /** 이동하는 동안만 장식 애니메이션(물결·점멸·빛 회전 등)을 멈춰 그리는 양을 줄인다. 끝나거나 0.4초 동안 움직임이 없으면 풀린다. */
-  mv() { const rl = document.documentElement.classList; rl.add("pg-move"); clearTimeout(this.mvT); this.mvT = setTimeout(() => rl.remove("pg-move"), 400); },
-  apply(x) { this.mv(); this.x = x; this.el().style.transform = `translate3d(${x.toFixed(2)}px,0,0)`; },
-  stop() { if (this.on) { cancelAnimationFrame(this.raf); this.on = false; } },
-  /** 끝났을 때: 퍼센트 위치로 되돌려 크기가 바뀌어도(회전·접힘) 맞게 */
-  rest() { const el = this.el(); this.on = false; clearTimeout(this.mvT); document.documentElement.classList.remove("pg-move"); el.style.transition = "none"; el.style.transform = `translateX(${-nav.page * 33.3334}%)`; this.x = -nav.page * this.W(); void el.offsetWidth; el.style.transition = ""; },
-  go(target, vel, flick) {
-    this.stop(); const el = this.el(); el.style.transition = "none";
-    this.t = target; this.v = vel || 0; this.z = flick ? FLUID.damp : 1; this.r = flick ? FLUID.resp : .4; this.on = true; this.last = performance.now();
-    this.raf = requestAnimationFrame(t => this.tick(t));
-  },
-  tick(now) {
-    const dt = Math.min(.05, (now - this.last) / 1000); this.last = now;
-    const k = Math.pow(2 * Math.PI / this.r, 2), c = 2 * this.z * Math.sqrt(k), n = Math.max(1, Math.ceil(dt / .004)), h = dt / n;
-    for (let i = 0; i < n; i++) { const a = -k * (this.x - this.t) - c * this.v; this.v += a * h; this.x += this.v * h; }
-    if (Math.abs(this.x - this.t) < .2 && Math.abs(this.v) < 4) { this.apply(this.t); this.rest(); bgFx.sync(); return; }
-    this.apply(this.x); this.raf = requestAnimationFrame(t2 => this.tick(t2));
-  },
-};
-function pagerSwipe(pager, canStart) {
-  let id = null, sx = 0, sy = 0, base = 0, active = false, dragging = false, grabbed = false, hist = [];
-  pager.addEventListener("pointerdown", e => {
-    if (!canStart(e)) return;
-    active = true; dragging = false; id = e.pointerId; sx = e.clientX; sy = e.clientY; hist = [{ t: performance.now(), x: e.clientX }];
-    grabbed = pagerFx.on; if (grabbed) pagerFx.stop();      // 움직이는 중에 잡으면 목표가 아니라 지금 화면의 값에서 이어서
-    base = grabbed ? pagerFx.x : -nav.page * pagerFx.W();
-  });
-  pager.addEventListener("pointermove", e => {
-    if (!active || e.pointerId !== id) return;
-    const dx0 = e.clientX - sx, dy = e.clientY - sy, W = pagerFx.W();
-    hist.push({ t: performance.now(), x: e.clientX }); if (hist.length > 12) hist.shift();
-    if (!dragging) {
-      if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx0)) { active = false; if (grabbed) pagerFx.go(-nav.page * W, 0, false); return; }
-      if (Math.abs(dx0) > 12 && Math.abs(dx0) > Math.abs(dy) * 1.2) { dragging = true; pager.style.transition = "none"; pager.classList.add("dragging"); sx = e.clientX; try { pager.setPointerCapture(id); } catch (er) { /* 무시 */ } }
-      else return;
-    }
-    let pos = base + (e.clientX - sx);
-    if (pos > 0) pos = rubberBand(pos, W); else if (pos < -2 * W) pos = -2 * W - rubberBand(-2 * W - pos, W);   // 맨 끝은 고무줄
-    pagerFx.apply(pos); bgFx.drag(pos + nav.page * W, W);
-  });
-  const end = e => {
-    if (!active || (e && e.pointerId !== id)) return;
-    active = false;
-    if (!dragging) { if (grabbed) pagerFx.go(-nav.page * pagerFx.W(), 0, false); return; }
-    dragging = false; pager.classList.remove("dragging");
-    const W = pagerFx.W(), n = hist.length; let v = 0;
-    if (n > 1) { let i = n - 1; const last = hist[n - 1]; while (i > 0 && last.t - hist[i - 1].t < 100) i--; const dt = (last.t - hist[i].t) / 1000; if (dt > .008 && performance.now() - last.t < 80) v = (last.x - hist[i].x) / dt; }
-    const proj = pagerFx.x + (v / 1000) * FLUID.decel / (1 - FLUID.decel), tgt = clamp(Math.round(-proj / W), 0, 2);
-    pagerFx.pendV = v; pagerFx.pendFlick = Math.abs(v) > 300;
-    nav.go(tgt);
-    const stop = ev => { ev.stopPropagation(); ev.preventDefault(); window.removeEventListener("click", stop, true); };   // 끌기 후 클릭 막기
-    window.addEventListener("click", stop, true); setTimeout(() => window.removeEventListener("click", stop, true), 50);
-  };
-  pager.addEventListener("pointerup", end); pager.addEventListener("pointercancel", end);
-}
-
 /* ════════════════════════════════════════════════════════════════
    화면 이동: [기록 관리] ← [홈] → [설정]
    뒤로 가기는 한 단계 위로: 기록 상세 → 기록 관리, 선택 모드 → 기록 관리, 기록 관리·설정·도움말 → 홈
@@ -2553,7 +2487,10 @@ const nav = {
   page: 1, overlay: null, stack: [""],
   init() {
     const pager = $("#pager");
-    pagerSwipe(pager, e => !isFlip() && !this.overlay && !records.selecting && !records.searching && !e.target.closest("input, .seg, .switch"));
+    swipe(pager, dir => this.go(clamp(this.page + dir, 0, 2)),
+      dx => { const W = pager.parentElement.clientWidth; const edge = (this.page === 0 && dx > 0) || (this.page === 2 && dx < 0); pager.style.transform = `translateX(${-this.page * W + (edge ? dx * 0.3 : dx)}px)`; bgFx.drag(dx, W); },
+      () => this.go(this.page),
+      e => !isFlip() && !this.overlay && !records.selecting && !records.searching && !e.target.closest("input, .seg, .switch"));
     // 플립 커버: 위아래로 쓸어 기록 관리 · 측정 · 설정 사이를 이동 (쪽 안의 스크롤이 끝에 닿았을 때)
     vpager($(".pager-wrap"), dir => this.go(clamp(this.page + dir, 0, 2)),
       e => isFlip() && !this.overlay && !records.selecting && !records.searching && !e.target.closest("input, .seg, .switch, .hold"),
@@ -2585,7 +2522,7 @@ const nav = {
         if (this.stack.length > 1) this.back(); else A.exitApp();
       }).catch(() => {}); } catch (e) { /* 플러그인 없음 */ }
     }
-    window.addEventListener("resize", () => { pagerFx.stop(); pagerFx.ready = false; this.place(); });
+    window.addEventListener("resize", () => this.place());
     this.showPage(1);
     bgFx.apply();
   },
@@ -2637,15 +2574,7 @@ const nav = {
     if (!orb || !b) return;
     orb.style.transform = isFlip() ? `translateY(${b.offsetTop + b.offsetHeight / 2 - orb.offsetHeight / 2}px)` : `translateX(${b.offsetLeft + b.offsetWidth / 2 - orb.offsetWidth / 2}px)`;
   },
-  place() {
-    const el = $("#pager");
-    if (isFlip()) { pagerFx.stop(); el.style.transform = `translateY(${-this.page * 33.3334}%)`; return; }
-    const W = pagerFx.W(), t = -this.page * W, v = pagerFx.pendV, fl = pagerFx.pendFlick; pagerFx.pendV = 0; pagerFx.pendFlick = false;
-    if (!W) { pagerFx.stop(); pagerFx.rest(); return; }                                                         // 아직 크기를 모를 때
-    if (!pagerFx.ready || pagerFx.reduced()) { pagerFx.ready = true; pagerFx.stop(); pagerFx.rest(); return; }   // 처음 · 모션 줄이기: 바로 놓는다
-    if (!pagerFx.on && Math.abs(pagerFx.x - t) < .5) { pagerFx.rest(); return; }
-    pagerFx.go(t, v, fl);   // 지금 화면 위치(손가락으로 끌던 자리)에서 속도를 이어받아 스프링으로
-  },
+  place() { $("#pager").style.transform = isFlip() ? `translateY(${-this.page * 33.3334}%)` : `translateX(${-this.page * 33.3334}%)`; },
   showPage(i) {
     const changed = i !== this.page;
     if (ctl.replay && i !== 1) ctl.endReplay(false);       // 시뮬레이션 중 다른 화면으로 나가면 멈춘다
