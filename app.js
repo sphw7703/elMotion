@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.40";
+const APP_VERSION = "0.18.41";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -1843,7 +1843,8 @@ function askSaveWhere(title, n) {
 }
 /** 앱 캐시에 써 둔 파일들을 기기 '다운로드/elMotion' 폴더로 복사 (네이티브 플러그인 SaveFile) */
 async function nativeSaveDevice(uris, items, stage) {
-  const SF = Capacitor.registerPlugin("SaveFile");
+  const SF = (Capacitor.Plugins && Capacitor.Plugins.SaveFile) || (typeof Capacitor.registerPlugin === "function" ? Capacitor.registerPlugin("SaveFile") : null);   // 앱 안에서는 registerPlugin이 없고 Capacitor.Plugins에 이미 들어 있다
+  if (!SF) throw new Error("기기 저장 기능을 찾지 못했어요. 공유 창으로 저장해 주세요.");
   for (let k = 0; k < uris.length; k++) {
     stage && stage(`기기에 저장하는 중 (${k + 1}/${uris.length})`);
     await withTimeout(SF.saveToDownloads({ path: uris[k], name: items[k].name, mime: mimeOf(items[k].name), folder: "elMotion" }), 120000, "기기 저장");
