@@ -659,14 +659,14 @@
           // 단, 속력이 분속 15 m를 넘게 붙었으면 꿈틀거림이 아니라 진짜 운행이다 (2026-12-19: 기록 맨 앞의 작은 흔들림 뒤 3초 만에 출발한 분속 60 m 운행의 첫 가속이
           // 그 흔들림의 '착상'으로 잡혀 운행 전체가 삼켜지던 것). 이때는 앞 흔들림이 이 운행이 시작되기 전에 끝난 것으로 줄이고 이 운행을 그대로 처리한다.
           let pk = 0; for (let k = a; k < r; k++) pk = Math.max(pk, Math.abs(S.speed[k]));
-          if (pk >= 15 && zupt.length) { zupt[zupt.length - 1][1] = Math.min(zupt[zupt.length - 1][1], a); until = a; }
+          if (pk >= 15 && zupt.length) { const z = zupt[zupt.length - 1]; z[1] = Math.min(z[1], a); z[5] = true; until = a; }   // z[4]=그 흔들림이 실제로 멈춘 순간, z[5]=줄였음
           else {
             for (let k = until; k < r; k++) { S.speed[k] = 0; moving[k] = 0; }
             continue;
           }
         }
         const st = stopAt(a, r, e), rs = st ? Math.max(a + 2, st.rs) : r;
-        zupt.push([a, rs, vres, s]);
+        zupt.push([a, rs, vres, s, r, false]);
         for (let k = a; k < rs; k++) moving[k] = 1;
         for (let k = rs; k < r; k++) { S.speed[k] = 0; moving[k] = 0; }
         until = rs;
@@ -803,9 +803,9 @@
     };
     let prevEnd = -1;
     for (let zi = 0; zi < zupt.length; zi++) {
-      const [a, r, vres, gs] = zupt[zi];
+      const [a, r, vres, gs, rStop, cut] = zupt[zi];
       const z0 = Math.max(gs, prevEnd, a - Math.round(fs));
-      prevEnd = r;
+      prevEnd = cut ? rStop : r;      // 뒤 운행에 자리를 내주려고 줄인 흔들림은 실제로 멈춘 순간까지만 쓴 것으로 (그 뒤 조용한 구간은 다음 운행의 출발 전 영점으로)
       const g = plan.groups.find(G => a >= G.s && a < G.e), gEnd = g ? g.e : n;
       const nextA = zi + 1 < zupt.length && zupt[zi + 1][0] < gEnd ? zupt[zi + 1][0] : gEnd;
       measure(a, r, z0, nextA, false, vres);
@@ -1245,7 +1245,7 @@
        힘을 주는 시간 1.4초 이상 '슬며시', 0.55초 이하 '엣지 있게' / 힘을 빼는 시간 1.5초 이상 '슬며시', 0.5초 이하 '딱 끊어'
        흔들림의 결: 3 Hz 이하 출렁, 그 위 툭툭, 평소의 2.5배 넘게 한두 번만 튀면 '한 번 툭'
      속력: ~70 저속, ~130 중속, ~250 고속, ~500 초고속, 그 이상 '초고속의 초월' */
-  const EVAL_VER = 43;   // 42: 기록 목록 미리보기 흔들림을 3축 최댓값(종합 흔들림)으로 변경 (2026-12-14). 41: 속력 카드 '정격 속력에 닿기 전에 멈췄어요' 문구 삭제 (2026-12-11)
+  const EVAL_VER = 44;   // 42: 기록 목록 미리보기 흔들림을 3축 최댓값(종합 흔들림)으로 변경 (2026-12-14). 41: 속력 카드 '정격 속력에 닿기 전에 멈췄어요' 문구 삭제 (2026-12-11)
   // 38: 흔들림 3축(상하·앞뒤·좌우) ISO 8041 가중 p-p A95, 10·15·20·25 gal (2026-11-27)
   const GRADE = ["아주 좋음", "좋음", "보통", "나쁨", "매우 나쁨"];
   const TH = { jerk: [0.8, 1.0, 1.4, 1.8], vibV: [10, 15, 20, 25], vibL: [10, 15, 20, 25], vibF: [10, 15, 20, 25], wave: [15, 30, 45, 60], start: [15, 30, 45, 67.5], arrive: [20, 40, 60, 90], hit: [1, 2, 4, 8] };
