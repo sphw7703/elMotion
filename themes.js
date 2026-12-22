@@ -96,9 +96,27 @@ const FONT5x7 = {
   '8': ['01110', '10001', '10001', '01110', '10001', '10001', '01110'], '9': ['01110', '10001', '10001', '01111', '00001', '00010', '01100'],
   '.': ['0', '0', '0', '0', '0', '0', '1'], '-': ['000', '000', '000', '111', '000', '000', '000'],
 };
+/* 세그먼트 숫자 (2026-12-22 새로 그림). 모두 높이에 대한 비율: cw 칸 너비 · th 굵기 · sk 기울기 · gap 획 사이 틈 · adv 글자 간격 · dot 점 자리.
+   seg = 육각 획(밤이슬), dew = 둥근 획(구슬비). 영상은 polygon·rect·circle만 읽으므로(render.js frag) path를 쓰지 않는다 */
+const SK = { seg: { cw: .54, th: .15, sk: .07, gap: .018, adv: .69, dot: .24 }, dew: { cw: .54, th: .13, sk: 0, adv: .71, dot: .25, round: 1 } };
+const SEGON = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcfgd', '-': 'g' };
+const segW = (str, h, K) => [...str].reduce((w, ch) => w + (ch === '.' ? K.dot : K.adv) * h, 0) - (K.adv - K.cw) * h;
+function segOne(n, K, h, x, top, fill) {
+  const W = K.cw * h, t = K.th * h, m = h / 2;
+  if (K.round) {
+    const g = t * .62, v = m - 1.35 * g, lo = m + .35 * g, w = W - 2 * g;
+    const r = { a: [g, 0, w, t], g: [g, m - t / 2, w, t], d: [g, h - t, w, t], f: [0, g, t, v], b: [W - t, g, t, v], e: [0, lo, t, v], c: [W - t, lo, t, v] }[n];
+    return `<rect x="${F(x + r[0])}" y="${F(top + r[1])}" width="${F(r[2])}" height="${F(r[3])}" rx="${F(t / 2)}" fill="${fill}"/>`;
+  }
+  const g = K.gap * h, q = t / 2;
+  const hz = y => [[q + g, y], [t + g, y - q], [W - t - g, y - q], [W - q - g, y], [W - t - g, y + q], [t + g, y + q]];
+  const vt = (a, y0, y1) => [[a, y0 + g], [a + q, y0 + g + q], [a + q, y1 - g - q], [a, y1 - g], [a - q, y1 - g - q], [a - q, y0 + g + q]];
+  const pts = { a: () => hz(q), g: () => hz(m), d: () => hz(h - q), f: () => vt(q, q, m), b: () => vt(W - q, q, m), e: () => vt(q, m, h - q), c: () => vt(W - q, m, h - q) }[n]();
+  return `<polygon points="${pts.map(([a, b]) => `${F(x + a + (h - b) * K.sk)},${F(top + b)}`).join(' ')}" fill="${fill}"/>`;
+}
 function textW(str, h, kind) {
   if (kind === 'pixel' || kind === 'dot') { const cell = h / 7; let w = 0; for (const ch of str) w += ((FONT5x7[ch] || FONT5x7['0'])[0].length + 1) * cell; return w - cell; }
-  if (kind === 'seg') return [...str].reduce((w, ch) => w + (ch === '.' ? h * .18 : h * .62), 0);
+  if (SK[kind]) return segW(str, h, SK[kind]);
   return 0;
 }
 // 가운데 정렬 기준 x (anchor: middle/start/end)
@@ -127,7 +145,7 @@ const digits = (...a) => {
    o.ref자(기본 5자, '888.8')를 넘는 숫자는 폭이 그 자리에 들어가도록 높이를 줄인다. 글자꼴 숫자 폭은 NanumSquareNeo 실측(em 단위) */
 const NUMW = [.71, .46, .67, .69, .72, .67, .69, .63, .72, .69];
 function numW(str, h, kind, ls) {
-  if (kind === 'pixel' || kind === 'dot' || kind === 'seg') return textW(str, h, kind);
+  if (kind === 'pixel' || kind === 'dot' || SK[kind]) return textW(str, h, kind);
   const fs = h / .727; let w = 0; for (const ch of str) w += (ch >= '0' && ch <= '9' ? NUMW[+ch] : ch === '.' ? .24 : ch === '-' ? .46 : .6) * fs + ls;
   return w;
 }
@@ -182,33 +200,19 @@ function digits0(kind, str, x, base, h, color, o = {}) {
     }
     return s;
   }
-  if (kind === 'seg') {
-    const cw = h * .5, th = h * .12, sk = .1;
-    const segs = { a: [[.12, 0], [.88, 0], [.76, 1], [.24, 1]] };
-    const SEG = '0:abcdef,1:bc,2:abged,3:abgcd,4:fgbc,5:afgcd,6:afgedc,7:abc,8:abcdefg,9:abcfgd,-:g'.split(',').reduce((m, p) => { const [k, v] = p.split(':'); m[k] = v; return m; }, {});
-    const poly = (pts) => `<polygon points="${pts.map(p => `${F(p[0])},${F(p[1])}`).join(' ')}"`;
-    const segPts = (n, ox) => {
-      const W = cw, Hh = h, t = th, g = t * .18, sk2 = y => (Hh - y) * sk;
-      const hz = (y) => [[ox + g + t / 2 + sk2(y), y], [ox + W - g - t / 2 + sk2(y), y], [ox + W - g - t + sk2(y + t / 2), y + t / 2], [ox + g + t + sk2(y + t / 2), y + t / 2]];
-      const H = (y) => { const yy = y; return [[ox + g + t / 2 + sk2(yy), yy], [ox + g + t + sk2(yy - t / 2), yy - t / 2], [ox + W - g - t + sk2(yy - t / 2), yy - t / 2], [ox + W - g - t / 2 + sk2(yy), yy], [ox + W - g - t + sk2(yy + t / 2), yy + t / 2], [ox + g + t + sk2(yy + t / 2), yy + t / 2]]; };
-      const V = (x, y0, y1, right) => { const xi = right ? x - t : x; return [[xi + t / 2 + sk2(y0 + g), y0 + g], [xi + t + sk2(y0 + g + t / 2), y0 + g + t / 2], [xi + t + sk2(y1 - g - t / 2), y1 - g - t / 2], [xi + t / 2 + sk2(y1 - g), y1 - g], [xi + sk2(y1 - g - t / 2), y1 - g - t / 2], [xi + sk2(y0 + g + t / 2), y0 + g + t / 2]]; };
-      const m = Hh / 2;
-      return { a: H(t / 2), g: H(m), d: H(Hh - t / 2), f: V(ox, t / 2, m, 0), b: V(ox + W, t / 2, m, 1), e: V(ox, m, Hh - t / 2, 0), c: V(ox + W, m, Hh - t / 2, 1) }[n];
-    };
-    let xx = x0;
+  if (SK[kind]) {
+    const K = SK[kind], t = K.th * h; let ghost = ''; x0 -= K.sk * h / 2;   // 기울인 만큼 왼쪽으로 옮겨 가운데를 맞춘다
     for (const ch of str) {
-      if (ch === '.') { s += `<rect x="${F(xx + h * .02)}" y="${F(top + h - th)}" width="${F(th)}" height="${F(th)}" rx="${F(th * .2)}" fill="${color}"/>`; xx += h * .18; continue; }
-      const on = SEG[ch] || '';
-      for (const n of 'abcdefg') {
-        const pts = segPts(n, 0).map(p => [p[0] + xx, p[1] + top]);
-        if (on.includes(n)) s += poly(pts) + ` fill="${color}"/>`;
-        else if (o.off) s += poly(pts) + ` fill="${o.off}"/>`;
+      if (ch === '.') {
+        const cx = x0 + (K.dot - K.adv + K.cw) * h / 2;
+        s += K.round ? `<circle cx="${F(cx)}" cy="${F(base - t / 2)}" r="${F(t * .58)}" fill="${color}"/>` : `<rect x="${F(cx - t / 2)}" y="${F(base - t)}" width="${F(t)}" height="${F(t)}" rx="${F(t * .12)}" fill="${color}"/>`;
+        x0 += K.dot * h; continue;
       }
-      xx += h * .62;
+      const on = SEGON[ch] || '';
+      for (const n of 'abcdefg') { if (on.includes(n)) s += segOne(n, K, h, x0, top, color); else if (o.off) ghost += segOne(n, K, h, x0, top, o.off); }
+      x0 += K.adv * h;
     }
-    // 앞자리 빈칸(유령 8)
-    if (o.ghost) { let gx = x0 - h * .62 * o.ghost; for (let k = 0; k < o.ghost; k++) { for (const n of 'abcdefg') s = poly(segPts(n, 0).map(p => [p[0] + gx, p[1] + top])) + ` fill="${o.off}"/>` + s; gx += h * .62; } }
-    return s;
+    return ghost + s;
   }
   return '';
 }
@@ -466,42 +470,41 @@ STYLES.L1 = { name: '빛줄기', def: { c: '#b89cff', bg: '#04040a' }, vars: [{ 
     return s;
   } };
 
-// D1 7세그먼트 LCD — 검은 원판, 유령 세그먼트, 오른쪽 블록 막대, 색 구간 눈금
-STYLES.D1 = { name: '7세그먼트 LCD', def: { c: '#ffffff', bg: '#050607' }, vars: [{ c: '#7dffb2', bg: '#020604' }, { c: '#ffd36b', bg: '#060402' }],
-  draw(shape, D, { c, bg }) {
-    const g = G(shape), dg = uid('g'), f1 = uid('b'), f2 = uid('b');
-    let s = `<defs>${blur(f1, 5)}${blur(f2, 1.6)}
-      <radialGradient id="${dg}" cx="45%" cy="35%" r="75%"><stop offset="0" stop-color="${mix(c, bg, .93)}"/><stop offset="1" stop-color="${mix(bg, '#000', .4)}"/></radialGradient></defs>`;
-    s += `<path d="${g.body(142)}" fill="url(#${dg})" fill-opacity=".95"/>`;
-    s += `<path d="${g.body(142)}" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="2"/>`;
-    s += `<path d="${g.body(139)}" fill="none" stroke="#000" stroke-opacity=".6" stroke-width="3"/>`;
-    // 막대: 원형은 아래(6시)에서 오른쪽으로 돌아 12시까지, 경사형은 길을 따라
-    const blk = g.c ? (R => trackC(R, 100, -195)) : (R => g.track(R)), tk = blk(g.c ? 112 : 114), N = g.c ? 30 : 26;
-    const bw = g.w(18);
-    for (let i = 0; i < N; i++) {
-      const a = i / N + .006, b = (i + 1) / N - .012, on = (i + 1) / N <= D.v + .001;
-      const d = tk.d(a, b), w = bw * (g.c ? (1 - i / N * .35) : 1);
-      if (on) s += `<path d="${d}" stroke="${c}" stroke-width="${w + 4}" fill="none" opacity=".35" filter="url(#${f1})"/>`;
-      s += `<path d="${d}" stroke="${on ? c : 'rgba(255,255,255,.07)'}" stroke-width="${F(w)}" fill="none" stroke-linecap="butt" stroke-linejoin="round"/>`;
+// D1 7세그먼트 — 숫자를 원판 가득, 값은 가장자리의 얇은 조각 고리 (2026-12-22 새 시안 1안 '큰 숫자')
+const darkDisc = (id, a, b) => `<radialGradient id="${id}" cx="50%" cy="38%" r="70%"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient>`;
+// 트랙의 t0~t1 구간을 바깥으로 l만큼 두껍게 채운 네모 조각
+const blockAt = (tk, t0, t1, l) => { const p = tk.at(t0), q = tk.at(t1); return `M${[[p.x, p.y], [q.x, q.y], [q.x + q.nx * l, q.y + q.ny * l], [p.x + p.nx * l, p.y + p.ny * l]].map(P).join('L')}Z`; };
+STYLES.D1 = { name: '7세그먼트 큰 숫자', def: { c: '#ffffff', bg: '#050607' }, vars: [{ c: '#7dffb2', bg: '#020604' }, { c: '#ffd36b', bg: '#060402' }],
+  draw(shape, D, { c }) {
+    const g = G(shape), dg = uid('g'), f1 = uid('b'), tk = g.track(134), n = g.c ? 54 : 44, L = g.c ? 13 : 8, lit = D.v > 0 ? Math.max(1, Math.round(D.v * n)) : 0; let on = '', off = '', head = '';
+    for (let i = 0; i < n; i++) {
+      const a = (i + .16) / n, b = (i + .84) / n, l = g.c ? L : nearApex(134, tk.at((a + b) / 2), L, .42); if (l < 4) continue;
+      const d = blockAt(tk, a, b, l); if (i < lit - 1) on += d; else if (i === lit - 1) head = d; else off += d;
     }
-    // 바깥 점선 눈금(초록-회색-빨강)
-    const sc = blk(g.c ? 131 : 133), M = g.c ? 54 : 44;
-    for (let i = 0; i <= M; i++) {
-      const t = i / M, p = sc.at(t), L = g.w(5), col = t < .55 ? '#2ccf6a' : t < .85 ? 'rgba(255,255,255,.35)' : '#e2453f';
-      s += `<line x1="${F(p.x)}" y1="${F(p.y)}" x2="${F(p.x + p.nx * L)}" y2="${F(p.y + p.ny * L)}" stroke="${col}" stroke-width="2.2"/>`;
+    let s = `<defs>${blur(f1, 5)}${darkDisc(dg, '#0c0f10', '#020303')}</defs><path d="${g.body(141)}" fill="url(#${dg})" fill-opacity=".95"/><path d="${g.body(140.3)}" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="1.4"/>`;
+    s += `<path d="${off}" fill="${c}" opacity=".16"/><path d="${on}${head}" fill="${c}" opacity=".6" filter="url(#${f1})"/><path d="${on}" fill="${c}"/><path d="${head}" fill="#fff"/>`;
+    const gh = rgba(c, .08);
+    return s + (g.c ? digits('seg', D.main, 150, 180, 70, c, { r: 114, off: gh }) + T(150, 212, D.unit, 17, 800, c)
+      : digits('seg', D.main, 148, 206, 32, c, { tri: [10, 4], off: gh }) + T(148, 222, D.unit, 11, 800, c) + triOut(D, c, rgba(c, .75)));
+  } };
+
+// D4 이슬방울 — 둥근 획 숫자, 값이 커질수록 굵어지는 물방울 고리 (2026-12-22 새 시안 5안)
+STYLES.D4 = { name: '이슬방울', def: { c: '#ffffff', bg: '#050607' }, vars: [{ c: '#7dffb2', bg: '#020604' }, { c: '#ffd36b', bg: '#060402' }],
+  draw(shape, D, { c }) {
+    const g = G(shape), dg = uid('g'), lg = uid('g'), ug = uid('g'), hg = uid('g'), tk = g.track(118), n = g.c ? 24 : 22; let on = '', off = '', glow = '', shine = '';
+    for (let i = 0; i < n; i++) {
+      const u = (i + .5) / n, p = tk.at(u), r = g.c ? 5 + 8.4 * u : 3 + 3.2 * u, x = F(p.x), y = F(p.y), lit = D.v > 0 && u <= D.v + .5 / n;
+      if (!g.c && nearApex(118, p, 99, 1) < 9) continue;
+      if (lit) { glow += `<circle cx="${x}" cy="${y}" r="${F(r * 2.3)}"/>`; on += `<circle cx="${x}" cy="${y}" r="${F(r)}"/>`; } else off += `<circle cx="${x}" cy="${y}" r="${F(r * .86)}"/>`;
+      shine += `<ellipse cx="${F(p.x - r * .3)}" cy="${F(p.y - r * .42)}" rx="${F(r * .3)}" ry="${F(r * .2)}" opacity="${lit ? .95 : .38}"/>`;
     }
-    const mk = (t, l) => { const p = sc.at(t); return `<line x1="${F(p.x - p.nx * 4)}" y1="${F(p.y - p.ny * 4)}" x2="${F(p.x + p.nx * l)}" y2="${F(p.y + p.ny * l)}" stroke="#fff" stroke-width="1.6"/>`; };
-    s += mk(D.v, g.w(16)) + mk(.93, g.w(12));
-    const off = rgba(c, .07);
-    if (g.c) {
-      s += `<g filter="url(#${f2})" opacity=".55">${digits('seg', D.main, 170, 172, 48, c, { anchor: 'end', r: 118 })}</g>` + digits('seg', D.main, 170, 172, 48, c, { off, anchor: 'end', r: 118 });
-      s += T(175, 172, D.unit, 13, 700, c, { a: 'start' });
-      s += T(73, 204, D.sub, 12, 500, rgba(c, .75), { a: 'start' });
-    } else {
-      s += T(...TX.cap, D.cap, 9.5, 700, rgba(c, .8)) + `<g filter="url(#${f2})" opacity=".5">${digits('seg', D.main, ...TX.main, TX.h, c, { tri: [18, 3] })}</g>` + digits('seg', D.main, ...TX.main, TX.h, c, { off, tri: [18, 3] }) + T(...TX.unit, D.unit, 9.5, 700, c);
-      s += triOut(D, c, rgba(c, .7));
-    }
-    return s;
+    let s = `<defs>${darkDisc(dg, '#12181b', '#040607')}<radialGradient id="${lg}" cx="55%" cy="75%" r="75%"><stop offset="0" stop-color="${mix(c, '#fff', .6)}"/><stop offset=".55" stop-color="${c}"/><stop offset="1" stop-color="${mix(c, '#000', .45)}"/></radialGradient>
+      <radialGradient id="${ug}" cx="55%" cy="80%" r="80%"><stop offset="0" stop-color="${c}" stop-opacity=".34"/><stop offset=".7" stop-color="${c}" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></radialGradient>
+      <radialGradient id="${hg}"><stop offset="0" stop-color="${c}" stop-opacity=".5"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs>`;
+    s += `<path d="${g.body(141)}" fill="url(#${dg})" fill-opacity=".94"/><path d="${g.body(140.3)}" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="1.4"/><g fill="url(#${hg})">${glow}</g><g fill="url(#${ug})">${off}</g><g fill="url(#${lg})">${on}</g><g fill="#fff">${shine}</g>`;
+    const w = mix(c, '#fff', .55), gh = rgba(c, .07);
+    return s + (g.c ? digits('dew', D.main, 150, 174, 52, w, { r: 94, off: gh }) + T(150, 201, D.unit, 16, 800, w)
+      : digits('dew', D.main, 148, 203, 26, w, { tri: [20, 3], off: gh }) + T(148, 218, D.unit, 10.5, 800, w) + triOut(D, w, rgba(c, .8)));
   } };
 
 // D2 픽셀 숫자 + 노브 — 유광 원판, 굵은 그라데이션 호, 흰 노브, 아래 광채
@@ -737,8 +740,8 @@ STYLES.L2 = { name: '실크 리본', def: { c: '#5b42ff', bg: '#0b0e14' }, vars:
   } };
 
 
-const META = {"G1": {"name": "하늬서리", "dark": false, "core": "#a98cff", "ink": "#262a35", "base": "#eef2f8", "p": {"fam": "frost", "tw": 300, "r": 999, "bar": 32, "glow": 0}, "col": {"spd": {"c": "#2fb7a8", "bg": "#eef2f8"}, "acc": {"c": "#a98cff", "bg": "#eef2f8"}, "lat": {"c": "#ff5fa2", "bg": "#f7f8fc"}}, "page": "radial-gradient(60% 18% at 22% 7%,rgba(255,255,255,0.9),transparent 70%),radial-gradient(48% 16% at 88% 15%,rgba(255,255,255,0.75),transparent 70%),radial-gradient(42% 22% at 12% 34%,rgba(169,140,255,0.45),transparent 72%),radial-gradient(40% 20% at 92% 44%,rgba(110,214,186,0.4),transparent 72%),radial-gradient(46% 18% at 30% 70%,rgba(169,140,255,0.35),transparent 72%),radial-gradient(40% 16% at 85% 70%,rgba(255,95,162,0.38),transparent 72%),linear-gradient(180deg,#b7d1ee 0%,#eef2f8 46%,#e2e0f9 100%)", "vars": [["#ff5fa2", "#f7f8fc"], ["#2fb7a8", "#20242c"]]}, "G3": {"name": "살얼음", "dark": false, "core": "#ffffff", "ink": "#262a35", "base": "#aebdd0", "p": {"fam": "tile", "tw": 700, "r": 16, "bar": 24, "glow": 0}, "col": {"spd": {"c": "#ffffff", "bg": "#1d2a44"}, "acc": {"c": "#ffffff", "bg": "#aebdd0"}, "lat": {"c": "#ffe27a", "bg": "#ffffff"}}, "page": "radial-gradient(60% 18% at 22% 7%,rgba(255,255,255,0.9),transparent 70%),radial-gradient(48% 16% at 88% 15%,rgba(255,255,255,0.75),transparent 70%),radial-gradient(42% 22% at 12% 34%,rgba(157,183,255,0.45),transparent 72%),radial-gradient(40% 20% at 92% 44%,rgba(110,214,186,0.4),transparent 72%),radial-gradient(46% 18% at 30% 70%,rgba(157,183,255,0.35),transparent 72%),radial-gradient(40% 16% at 85% 70%,rgba(255,226,122,0.38),transparent 72%),linear-gradient(180deg,#a4c1e2 0%,#aebdd0 46%,#bdcadb 100%)", "vars": [["#ffe27a", "#ffffff"], ["#ffffff", "#1d2a44"]]}, "N1": {"name": "반딧불이", "dark": true, "core": "#4b8dff", "ink": "#ffffff", "base": "#071022", "p": {"fam": "night", "tw": 800, "r": 999, "bar": 32, "glow": 1}, "col": {"spd": {"c": "#3ee08a", "bg": "#04140c"}, "acc": {"c": "#4b8dff", "bg": "#071022"}, "lat": {"c": "#ff7a2f", "bg": "#1a0c06"}}, "page": "url(assets/themes/N1-p.webp) center/cover no-repeat,#071022", "vars": [["#ff7a2f", "#1a0c06"], ["#3ee08a", "#04140c"]]}, "N2": {"name": "여울", "dark": true, "core": "#3f7bff", "ink": "#ffffff", "base": "#0a0f2a", "p": {"fam": "night", "tw": 800, "r": 999, "bar": 32, "glow": 1, "grad": 1}, "col": {"spd": {"c": "#35e0c8", "bg": "#041416"}, "acc": {"c": "#3f7bff", "bg": "#0a0f2a"}, "lat": {"c": "#ff4d8d", "bg": "#16060e"}}, "page": "url(assets/themes/N2-p.webp) center/cover no-repeat,#0a0f2a", "vars": [["#ff4d8d", "#16060e"], ["#35e0c8", "#041416"]]}, "N3": {"name": "샛노을", "dark": true, "core": "#45c8ff", "ink": "#ffffff", "base": "#04121c", "p": {"fam": "night", "tw": 300, "r": 999, "bar": 32, "glow": 1, "caps": 1, "outline": 1}, "col": {"spd": {"c": "#ffb02e", "bg": "#140c02"}, "acc": {"c": "#45c8ff", "bg": "#04121c"}, "lat": {"c": "#ff4fd8", "bg": "#12041a"}}, "page": "url(assets/themes/N3-p.webp) center/cover no-repeat,#04121c", "vars": [["#ffb02e", "#140c02"], ["#ff4fd8", "#12041a"]]}, "L1": {"name": "새벽별", "dark": true, "core": "#b89cff", "ink": "#ffffff", "base": "#04040a", "p": {"fam": "night", "tw": 200, "r": 999, "bar": 32, "glow": 1, "outline": 1, "hair": 1}, "col": {"spd": {"c": "#b89cff", "bg": "#04040a"}, "acc": {"c": "#7ad7ff", "bg": "#000000"}, "lat": {"c": "#ffb36b", "bg": "#0b0502"}}, "page": "radial-gradient(circle at 8% 36%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(255,150,60,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(255,200,120,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(255,70,60,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(255,186,90,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(255,150,60,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(255,200,120,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(255,70,60,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(255,186,90,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(184,156,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(122,215,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,179,107,0.16),transparent 70%),linear-gradient(180deg,#0c0f1d 0%,#04040a 52%,#020206 100%)", "vars": [["#7ad7ff", "#000000"], ["#ffb36b", "#0b0502"]]}, "L2": {"name": "자운", "dark": true, "core": "#6b4bff", "ink": "#ffffff", "base": "#0b0e14", "p": {"fam": "night", "tw": 200, "r": 999, "bar": 32, "glow": 1, "hair": 1, "silk": 1}, "col": {"spd": {"c": "#5b42ff", "bg": "#0b0e14"}, "acc": {"c": "#38d0ff", "bg": "#0b0e14"}, "lat": {"c": "#ff6a9e", "bg": "#0b0e14"}}, "page": "radial-gradient(circle at 8% 36%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(178,132,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(208,170,255,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(120,92,255,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(190,150,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(178,132,255,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(208,170,255,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(120,92,255,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(190,150,255,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(107,75,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(56,208,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,106,158,0.16),transparent 70%),linear-gradient(180deg,#111623 0%,#0b0e14 52%,#07080c 100%)", "vars": [["#ff6a9e", "#0b0e14"], ["#38d0ff", "#0b0e14"]]}, "D1": {"name": "밤이슬", "dark": true, "core": "#ffffff", "ink": "#ffffff", "base": "#050607", "p": {"fam": "lcd", "tw": 700, "r": 8, "bar": 14, "glow": 0, "mono": 1}, "col": {"spd": {"c": "#ffffff", "bg": "#050607"}, "acc": {"c": "#7dffb2", "bg": "#020604"}, "lat": {"c": "#ffd36b", "bg": "#060402"}}, "page": "url(assets/themes/D1-p.webp) center/cover no-repeat,#050607", "vars": [["#7dffb2", "#020604"], ["#ffd36b", "#060402"]]}, "D2": {"name": "달무리", "dark": true, "core": "#a57bff", "ink": "#ffffff", "base": "#120a26", "p": {"fam": "night", "tw": 800, "r": 999, "bar": 32, "glow": 1, "grad": 1}, "col": {"spd": {"c": "#a57bff", "bg": "#120a26"}, "acc": {"c": "#2fd6ff", "bg": "#061420"}, "lat": {"c": "#ff6a3d", "bg": "#1c0b06"}}, "page": "url(assets/themes/D2-p.webp) center/cover no-repeat,#120a26", "vars": [["#2fd6ff", "#061420"], ["#ff6a3d", "#1c0b06"]]}, "D3": {"name": "꽃비늘", "dark": true, "core": "#a77bff", "ink": "#ffffff", "base": "#3a1c8c", "p": {"fam": "orb", "tw": 800, "r": 999, "bar": 32, "glow": 1}, "col": {"spd": {"c": "#a77bff", "bg": "#3a1c8c"}, "acc": {"c": "#35c8ff", "bg": "#0f4a7a"}, "lat": {"c": "#ff5f8a", "bg": "#7a1438"}}, "page": "radial-gradient(40% 20% at 15% 30%,rgba(167,123,255,0.55),transparent 72%),radial-gradient(38% 18% at 90% 55%,rgba(255,95,138,0.45),transparent 72%),radial-gradient(45% 20% at 15% 72%,rgba(53,200,255,0.45),transparent 72%),linear-gradient(180deg,#1a0d3f 0%,#291462 55%,#170b38 100%)", "vars": [["#35c8ff", "#0f4a7a"], ["#ff5f8a", "#7a1438"]]}};
-const ORDER = ["G1", "G3", "N1", "N2", "N3", "L1", "L2", "D1", "D2", "D3"];
+const META = {"G1": {"name": "하늬서리", "dark": false, "core": "#a98cff", "ink": "#262a35", "base": "#eef2f8", "p": {"fam": "frost", "tw": 300, "r": 999, "bar": 32, "glow": 0}, "col": {"spd": {"c": "#2fb7a8", "bg": "#eef2f8"}, "acc": {"c": "#a98cff", "bg": "#eef2f8"}, "lat": {"c": "#ff5fa2", "bg": "#f7f8fc"}}, "page": "radial-gradient(60% 18% at 22% 7%,rgba(255,255,255,0.9),transparent 70%),radial-gradient(48% 16% at 88% 15%,rgba(255,255,255,0.75),transparent 70%),radial-gradient(42% 22% at 12% 34%,rgba(169,140,255,0.45),transparent 72%),radial-gradient(40% 20% at 92% 44%,rgba(110,214,186,0.4),transparent 72%),radial-gradient(46% 18% at 30% 70%,rgba(169,140,255,0.35),transparent 72%),radial-gradient(40% 16% at 85% 70%,rgba(255,95,162,0.38),transparent 72%),linear-gradient(180deg,#b7d1ee 0%,#eef2f8 46%,#e2e0f9 100%)", "vars": [["#ff5fa2", "#f7f8fc"], ["#2fb7a8", "#20242c"]]}, "G3": {"name": "살얼음", "dark": false, "core": "#ffffff", "ink": "#262a35", "base": "#aebdd0", "p": {"fam": "tile", "tw": 700, "r": 16, "bar": 24, "glow": 0}, "col": {"spd": {"c": "#ffffff", "bg": "#1d2a44"}, "acc": {"c": "#ffffff", "bg": "#aebdd0"}, "lat": {"c": "#ffe27a", "bg": "#ffffff"}}, "page": "radial-gradient(60% 18% at 22% 7%,rgba(255,255,255,0.9),transparent 70%),radial-gradient(48% 16% at 88% 15%,rgba(255,255,255,0.75),transparent 70%),radial-gradient(42% 22% at 12% 34%,rgba(157,183,255,0.45),transparent 72%),radial-gradient(40% 20% at 92% 44%,rgba(110,214,186,0.4),transparent 72%),radial-gradient(46% 18% at 30% 70%,rgba(157,183,255,0.35),transparent 72%),radial-gradient(40% 16% at 85% 70%,rgba(255,226,122,0.38),transparent 72%),linear-gradient(180deg,#a4c1e2 0%,#aebdd0 46%,#bdcadb 100%)", "vars": [["#ffe27a", "#ffffff"], ["#ffffff", "#1d2a44"]]}, "N1": {"name": "반딧불이", "dark": true, "core": "#4b8dff", "ink": "#ffffff", "base": "#071022", "p": {"fam": "night", "tw": 800, "r": 999, "bar": 32, "glow": 1}, "col": {"spd": {"c": "#3ee08a", "bg": "#04140c"}, "acc": {"c": "#4b8dff", "bg": "#071022"}, "lat": {"c": "#ff7a2f", "bg": "#1a0c06"}}, "page": "url(assets/themes/N1-p.webp) center/cover no-repeat,#071022", "vars": [["#ff7a2f", "#1a0c06"], ["#3ee08a", "#04140c"]]}, "N2": {"name": "여울", "dark": true, "core": "#3f7bff", "ink": "#ffffff", "base": "#0a0f2a", "p": {"fam": "night", "tw": 800, "r": 999, "bar": 32, "glow": 1, "grad": 1}, "col": {"spd": {"c": "#35e0c8", "bg": "#041416"}, "acc": {"c": "#3f7bff", "bg": "#0a0f2a"}, "lat": {"c": "#ff4d8d", "bg": "#16060e"}}, "page": "url(assets/themes/N2-p.webp) center/cover no-repeat,#0a0f2a", "vars": [["#ff4d8d", "#16060e"], ["#35e0c8", "#041416"]]}, "N3": {"name": "샛노을", "dark": true, "core": "#45c8ff", "ink": "#ffffff", "base": "#04121c", "p": {"fam": "night", "tw": 300, "r": 999, "bar": 32, "glow": 1, "caps": 1, "outline": 1}, "col": {"spd": {"c": "#ffb02e", "bg": "#140c02"}, "acc": {"c": "#45c8ff", "bg": "#04121c"}, "lat": {"c": "#ff4fd8", "bg": "#12041a"}}, "page": "url(assets/themes/N3-p.webp) center/cover no-repeat,#04121c", "vars": [["#ffb02e", "#140c02"], ["#ff4fd8", "#12041a"]]}, "L1": {"name": "새벽별", "dark": true, "core": "#b89cff", "ink": "#ffffff", "base": "#04040a", "p": {"fam": "night", "tw": 200, "r": 999, "bar": 32, "glow": 1, "outline": 1, "hair": 1}, "col": {"spd": {"c": "#b89cff", "bg": "#04040a"}, "acc": {"c": "#7ad7ff", "bg": "#000000"}, "lat": {"c": "#ffb36b", "bg": "#0b0502"}}, "page": "radial-gradient(circle at 8% 36%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(255,150,60,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(255,200,120,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(255,70,60,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(255,186,90,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(255,150,60,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(255,200,120,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(255,70,60,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(255,186,90,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(184,156,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(122,215,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,179,107,0.16),transparent 70%),linear-gradient(180deg,#0c0f1d 0%,#04040a 52%,#020206 100%)", "vars": [["#7ad7ff", "#000000"], ["#ffb36b", "#0b0502"]]}, "L2": {"name": "자운", "dark": true, "core": "#6b4bff", "ink": "#ffffff", "base": "#0b0e14", "p": {"fam": "night", "tw": 200, "r": 999, "bar": 32, "glow": 1, "hair": 1, "silk": 1}, "col": {"spd": {"c": "#5b42ff", "bg": "#0b0e14"}, "acc": {"c": "#38d0ff", "bg": "#0b0e14"}, "lat": {"c": "#ff6a9e", "bg": "#0b0e14"}}, "page": "radial-gradient(circle at 8% 36%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(178,132,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(208,170,255,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(120,92,255,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(190,150,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(178,132,255,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(208,170,255,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(120,92,255,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(190,150,255,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(107,75,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(56,208,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,106,158,0.16),transparent 70%),linear-gradient(180deg,#111623 0%,#0b0e14 52%,#07080c 100%)", "vars": [["#ff6a9e", "#0b0e14"], ["#38d0ff", "#0b0e14"]]}, "D1": {"name": "밤이슬", "dark": true, "core": "#ffffff", "ink": "#ffffff", "base": "#050607", "p": {"fam": "lcd", "tw": 700, "r": 8, "bar": 14, "glow": 0, "mono": 1}, "col": {"spd": {"c": "#ffffff", "bg": "#050607"}, "acc": {"c": "#7dffb2", "bg": "#020604"}, "lat": {"c": "#ffd36b", "bg": "#060402"}}, "page": "url(assets/themes/D1-p.webp) center/cover no-repeat,#050607", "vars": [["#7dffb2", "#020604"], ["#ffd36b", "#060402"]]}, "D4": {"name": "구슬비", "dark": true, "core": "#ffffff", "ink": "#ffffff", "base": "#050607", "p": {"fam": "lcd", "tw": 700, "r": 8, "bar": 14, "glow": 0, "mono": 1}, "col": {"spd": {"c": "#ffffff", "bg": "#050607"}, "acc": {"c": "#7dffb2", "bg": "#020604"}, "lat": {"c": "#ffd36b", "bg": "#060402"}}, "page": "url(assets/themes/D1-p.webp) center/cover no-repeat,#050607", "vars": [["#7dffb2", "#020604"], ["#ffd36b", "#060402"]]}, "D2": {"name": "달무리", "dark": true, "core": "#a57bff", "ink": "#ffffff", "base": "#120a26", "p": {"fam": "night", "tw": 800, "r": 999, "bar": 32, "glow": 1, "grad": 1}, "col": {"spd": {"c": "#a57bff", "bg": "#120a26"}, "acc": {"c": "#2fd6ff", "bg": "#061420"}, "lat": {"c": "#ff6a3d", "bg": "#1c0b06"}}, "page": "url(assets/themes/D2-p.webp) center/cover no-repeat,#120a26", "vars": [["#2fd6ff", "#061420"], ["#ff6a3d", "#1c0b06"]]}, "D3": {"name": "꽃비늘", "dark": true, "core": "#a77bff", "ink": "#ffffff", "base": "#3a1c8c", "p": {"fam": "orb", "tw": 800, "r": 999, "bar": 32, "glow": 1}, "col": {"spd": {"c": "#a77bff", "bg": "#3a1c8c"}, "acc": {"c": "#35c8ff", "bg": "#0f4a7a"}, "lat": {"c": "#ff5f8a", "bg": "#7a1438"}}, "page": "radial-gradient(40% 20% at 15% 30%,rgba(167,123,255,0.55),transparent 72%),radial-gradient(38% 18% at 90% 55%,rgba(255,95,138,0.45),transparent 72%),radial-gradient(45% 20% at 15% 72%,rgba(53,200,255,0.45),transparent 72%),linear-gradient(180deg,#1a0d3f 0%,#291462 55%,#170b38 100%)", "vars": [["#35c8ff", "#0f4a7a"], ["#ff5f8a", "#7a1438"]]}};
+const ORDER = ["G1", "G3", "N1", "N2", "N3", "L1", "L2", "D1", "D4", "D2", "D3"];
 
 /** 한 게이지의 SVG 문자열. shape: 'c' 원형 / 't' 경사형, kind: spd·acc·lat, D: { v: 0~1, main: '문자', unit } */
 function gaugeSvg(id, shape, kind, D) {

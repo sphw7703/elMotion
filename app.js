@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.46";
+const APP_VERSION = "0.18.47";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -420,7 +420,7 @@ const SVGNS = "http://www.w3.org/2000/svg";
     화면에서는 그 비트맵을 골라 붙인다(단계 사이는 겹쳐 부드럽게). 글자·숫자는 가벼운 SVG를 위에 따로 얹는다. */
 const GTS = {
   LVS: { L2: 48, L1: 48 },                    // 구워 둔 테마(경사형)의 단계 수 (tools/bake-themes.py가 이 값을 읽어 굽는다. 2026-12-08: 24·32 → 48, 뚝뚝 끊겨 보이던 것을 부드럽게)
-  GAP: { D1: 30, D2: 30, D3: 30 },            // 한 장 그린 뒤 쉬는 시간(ms): 그 사이에 화면이 움직인다
+  GAP: { D1: 30, D2: 30, D3: 30, D4: 30 },     // 한 장 그린 뒤 쉬는 시간(ms): 그 사이에 화면이 움직인다
   BAKED: { L1: 1, L2: 1 },                    // 한 장 그리는 데 오래 걸려 미리 구워 둔 테마 (assets/themes/s/<테마>-<모양>-<종류>.webp, 한 칸 384px)
   lv(id) { return this.LVS[id] || 40; },
   px(css) { return clamp(Math.ceil(css * Math.min(window.devicePixelRatio || 1, 3) / 32) * 32, 96, 384); },

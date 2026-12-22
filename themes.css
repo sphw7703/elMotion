@@ -98,7 +98,7 @@
 :root[data-gt="L2"].ui-flip { --page-bg: radial-gradient(circle at 8% 36%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(178,132,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(208,170,255,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(120,92,255,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(190,150,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(178,132,255,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(208,170,255,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(120,92,255,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(190,150,255,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(107,75,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(56,208,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,106,158,0.16),transparent 70%),linear-gradient(180deg,#111623 0%,#0b0e14 52%,#07080c 100%); }
 :root[data-gt="L2"] .pill-btn:not(.danger):not(.round) { background:radial-gradient(circle at 35% 30%,#9f8aff,#6b4bff 60%,#4936ad);color:#fff;box-shadow:0 0 22px rgba(107,75,255,0.55),0 6px 18px rgba(0,0,0,.4); }
 :root[data-gt="L2"] .glass { background: rgba(255,255,255,.07); }
-:root[data-gt="D1"] {
+:root[data-gt="D1"], :root[data-gt="D4"] {
   --page-bg: url(assets/themes/D1-p.webp) center/cover no-repeat,#050607;
   --bg: #050607; --surface: #0b0d0e; --surface-2: rgba(255,255,255,0.12); --sheet: #040405;
   --ink: #ffffff; --ink-2: rgba(255,255,255,.62); --ink-3: rgba(255,255,255,.4); --line: rgba(255,255,255,0.12);
@@ -108,11 +108,11 @@
   --gt-r: 8px; --gt-tw: 700; --gt-ls: .04em; --gt-lab: #ffffff;
   --gt-acc: #7dffb2; --gt-lat: #ffd36b; --gt-spd: #9db7ff;
 }
-:root[data-gt="D1"].wide { --page-bg: url(assets/themes/D1-w.webp) center/cover no-repeat,#050607; }
-:root[data-gt="D1"].ui-flip { --page-bg: url(assets/themes/D1-f.webp) center/cover no-repeat,#050607; }
-:root[data-gt="D1"] .pill-btn:not(.danger):not(.round) { background:#ffffff;color:#050607; }
-:root[data-gt="D1"] .glass { background: #0b0d0e; }
-:root[data-gt="D1"] .pill-btn, :root[data-gt="D1"] .round-btn, :root[data-gt="D1"] .rec-search { border-radius: 8px; } :root[data-gt="D1"] .glass { border-radius: 14px; }
+:root[data-gt="D1"].wide, :root[data-gt="D4"].wide { --page-bg: url(assets/themes/D1-w.webp) center/cover no-repeat,#050607; }
+:root[data-gt="D1"].ui-flip, :root[data-gt="D4"].ui-flip { --page-bg: url(assets/themes/D1-f.webp) center/cover no-repeat,#050607; }
+:root[data-gt="D1"] .pill-btn:not(.danger):not(.round), :root[data-gt="D4"] .pill-btn:not(.danger):not(.round) { background:#ffffff;color:#050607; }
+:root[data-gt="D1"] .glass, :root[data-gt="D4"] .glass { background: #0b0d0e; }
+:root[data-gt="D1"] .pill-btn, :root[data-gt="D4"] .pill-btn, :root[data-gt="D1"] .round-btn, :root[data-gt="D4"] .round-btn, :root[data-gt="D1"] .rec-search, :root[data-gt="D4"] .rec-search { border-radius: 8px; } :root[data-gt="D1"] .glass, :root[data-gt="D4"] .glass { border-radius: 14px; }
 :root[data-gt="D2"] {
   --page-bg: url(assets/themes/D2-p.webp) center/cover no-repeat,#120a26;
   --bg: #120a26; --surface: rgba(255,255,255,.07); --surface-2: rgba(255,255,255,0.12); --sheet: #0e081c;
@@ -144,6 +144,6 @@
 
 /* 공통: 게이지 제목·숫자 글꼴은 테마가 정한다 */
 :root[data-gt] .triple .lbl, :root[data-gt] .incl .item .lbl, :root[data-gt] .d-row .lbl { font-weight: var(--gt-tw); letter-spacing: var(--gt-ls); color: var(--gt-lab); }
-:root[data-gt="D1"] .m6-card .cn, :root[data-gt="D1"] .m6-card .v2 b, :root[data-gt="D1"] .stat .v, :root[data-gt="D1"] .live-pill { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .02em; }
+:root[data-gt="D1"] .m6-card .cn, :root[data-gt="D4"] .m6-card .cn, :root[data-gt="D1"] .m6-card .v2 b, :root[data-gt="D4"] .m6-card .v2 b, :root[data-gt="D1"] .stat .v, :root[data-gt="D4"] .stat .v, :root[data-gt="D1"] .live-pill, :root[data-gt="D4"] .live-pill { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .02em; }
 :root[data-gt] .tg { background: none; }
 
