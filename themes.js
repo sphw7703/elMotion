@@ -337,45 +337,32 @@ STYLES.G3 = { name: '유리 타일', def: { c: '#ffffff', bg: '#aebdd0' }, vars:
     return s;
   } };
 
-// N1 블루 다이얼 — 숫자 눈금판, 빛나는 바늘 호, 안쪽 링, 굵은 숫자
-STYLES.N1 = { name: '블루 다이얼', def: { c: '#4b8dff', bg: '#071022' }, vars: [{ c: '#ff7a2f', bg: '#1a0c06' }, { c: '#3ee08a', bg: '#04140c' }],
+// 어두운 원판·삼각판과 가운데 숫자 (N1·N3 공용, 2026-12-22)
+const plate = (g, dg, c, rim = .28) => `<path d="${g.body(141)}" fill="url(#${dg})"/><path d="${g.body(140.4)}" fill="none" stroke="${c}" stroke-opacity="${rim}" stroke-width="1.4"/>`;
+const plateDef = (id, c, bg) => `<radialGradient id="${id}" cx="50%" cy="50%" r="55%"><stop offset="0" stop-color="${mix(bg, '#000', .45)}" stop-opacity=".94"/><stop offset=".7" stop-color="${mix(c, bg, .93)}" stop-opacity=".92"/><stop offset="1" stop-color="${mix(c, bg, .84)}" stop-opacity=".9"/></radialGradient>`;
+const numC = (D, k, h, y, col, uc, o = {}) => digits(k, D.main, 150, y, h, col, Object.assign({ r: 80 }, o)) + T(150, y + 23, o.up ? D.unit.toUpperCase() : D.unit, 14, 600, uc, { ls: o.up ? 2.5 : 0 });
+const numT = (D, k, col, uc, o = {}) => digits(k, D.main, ...TX.main, TX.h, col, { tri: [24, 4] }) + T(...TX.unit, o.up ? D.unit.toUpperCase() : D.unit, 10, 600, uc, { ls: o.up ? 1.6 : 0 }) + triOut(D, '#fff', uc, k);
+
+// N1 빛 궤적 (2026-12-22 시안 2안 확정) — 오래 연 사진 속 반딧불처럼, 깜빡인 자국이 물결을 그리며 이어지고 맨 앞에 불빛 하나
+STYLES.N1 = { name: '빛 궤적', def: { c: '#4b8dff', bg: '#071022' }, vars: [{ c: '#ff7a2f', bg: '#1a0c06' }, { c: '#3ee08a', bg: '#04140c' }],
   draw(shape, D, { c, bg }) {
-    const g = G(shape), dg = uid('g'), rg = uid('g'), f1 = uid('b'), f2 = uid('b');
-    let s = `<defs>${blur(f1, 6)}${blur(f2, 2.5)}
-      <radialGradient id="${dg}" cx="35%" cy="25%" r="85%"><stop offset="0" stop-color="${mix(c, bg, .62)}"/><stop offset=".55" stop-color="${mix(c, bg, .86)}"/><stop offset="1" stop-color="${mix(bg, '#000', .3)}"/></radialGradient>
-      <linearGradient id="${rg}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${mix(c, '#fff', .35)}"/><stop offset=".5" stop-color="${mix(c, bg, .5)}"/><stop offset="1" stop-color="${mix(c, '#fff', .1)}"/></linearGradient></defs>`;
-    s += `<path d="${g.body(141)}" fill="${c}" opacity=".35" filter="url(#${f1})"/>`;
-    s += `<path d="${g.body(140)}" fill="url(#${dg})" fill-opacity=".94"/>`;
-    s += `<path d="${g.body(140)}" fill="none" stroke="url(#${rg})" stroke-width="2.4"/>`;
-    s += `<path d="${g.body(134)}" fill="none" stroke="${c}" stroke-opacity=".25" stroke-width="1"/>`;
-    // 눈금
-    const tk = g.track(128), nMin = (D.scale.length - 1) * 5;
-    for (let i = 0; i <= nMin; i++) {
-      const t = i / nMin, p = tk.at(t), maj = i % 5 === 0, L = g.w(maj ? 14 : 6);
-      s += `<line x1="${F(p.x)}" y1="${F(p.y)}" x2="${F(p.x + p.nx * L)}" y2="${F(p.y + p.ny * L)}" stroke="#fff" stroke-opacity="${maj ? .9 : .4}" stroke-width="${maj ? 2.2 : 1}" stroke-linecap="round"/>`;
-      if (maj) { const q = g.track(g.c ? 103 : 104).at(t); s += T(q.x, q.y + 4.5, D.scale[i / 5], g.c ? 13 : 10, 600, 'rgba(255,255,255,.88)'); }
+    const g = G(shape), dg = uid('g'), hg = uid('g'), f1 = uid('b'), k = g.c ? 1 : .52, tk = g.track(112);
+    let s = `<defs>${blur(f1, 4)}${plateDef(dg, c, bg)}<radialGradient id="${hg}"><stop offset="0" stop-color="#fff"/><stop offset=".2" stop-color="${mix(c, '#fff', .7)}"/><stop offset=".36" stop-color="${c}" stop-opacity=".5"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs>` + plate(g, dg, c);
+    const wave = [[0, 17, 3.2], [2.3, 12, 4.3], [4.4, 19, 2.4]], pt = (t, j, off = 0) => { const p = tk.at(t), [ph, am, wn] = wave[j], a = (am * Math.sin(ph + t * wn * 2 * PI) + off) * k; return [p.x + p.nx * a, p.y + p.ny * a]; };
+    let bed = '', lit = '';
+    for (let j = 0; j < 3; j++) {
+      let d = ''; for (let i = 0; i <= 120; i++) d += (i ? 'L' : 'M') + P(pt(i / 120, j)); bed += `<path d="${d}"/>`;
+      const n = [8, 7, 6][j], len = [.088, .07, .1][j];
+      for (let i = 0; i < n; i++) {
+        const a = (i + [.05, .42, .7][j]) / n; let b = a + len; if (a >= D.v) break; b = Math.min(b, D.v, 1); if (b - a < .008) continue;
+        const q = Math.pow((a + b) / 2 / D.v, 1.2), W = (1.5 + 2.3 * q) * (g.c ? 1 : .8), up = [], dn = [];
+        for (let m = 0; m <= 12; m++) { const u = m / 12, t = a + (b - a) * u, w = W * Math.pow(Math.sin(PI * Math.pow(u, 1.7) * .98 + .02), .75); up.push(pt(t, j, w / k)); dn.unshift(pt(t, j, -w / k)); }
+        lit += `<path d="M${up.concat(dn).map(P).join('L')}Z" fill="${mix(c, '#fff', .12 + .75 * q)}" opacity="${F(.5 + .5 * q)}"/>`;
+      }
     }
-    // 빛 호
-    const ta = g.track(132);
-    s += `<path d="${ta.d(0, D.v)}" stroke="${c}" stroke-width="${g.w(10)}" fill="none" stroke-linecap="round" opacity=".7" filter="url(#${f1})"/>`;
-    s += gradStroke(ta, 0, D.v, g.w(5), [mix(c, bg, .7), c, mix(c, '#fff', .3), '#ffffff'], { cap: 'butt' });
-    // 바늘
-    const p0 = g.track(108).at(D.v), p1 = g.track(140).at(D.v);
-    s += `<circle cx="${F(p1.x)}" cy="${F(p1.y)}" r="9" fill="${mix(c, '#fff', .5)}" filter="url(#${f1})"/>`;
-    s += `<line x1="${F(p0.x)}" y1="${F(p0.y)}" x2="${F(p1.x)}" y2="${F(p1.y)}" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>`;
-    // 안쪽 링
-    s += `<path d="${g.body(68)}" fill="${mix(bg, '#000', .2)}" fill-opacity=".75"/>`;
-    s += `<path d="${g.body(68)}" fill="none" stroke="${c}" stroke-width="2" opacity=".6" filter="url(#${f2})"/>`;
-    s += `<path d="${g.body(68)}" fill="none" stroke="${mix(c, '#fff', .2)}" stroke-width="1.3" opacity=".85"/>`;
-    if (g.c) {
-      s += digits('bold', D.main, 150, 162, 34, '#fff', { r: 62 }) + T(150, 182, D.unit, 12, 500, 'rgba(255,255,255,.8)');
-      s += T(150, 226, D.sub, 12.5, 700, mix(c, '#fff', .25));
-      s += `<line x1="112" y1="236" x2="188" y2="236" stroke="${c}" stroke-width="2" opacity=".9" filter="url(#${f2})"/><line x1="122" y1="236" x2="178" y2="236" stroke="${mix(c, '#fff', .4)}" stroke-width="1"/>`;
-    } else {
-      s += T(...TX.cap, D.cap, 9.5, 700, mix(c, '#fff', .3)) + digits('bold', D.main, ...TX.main, TX.h - 2, '#fff', { tri: [33, 4] }) + T(...TX.unit, D.unit, 9.5, 500, 'rgba(255,255,255,.8)');
-      s += triOut(D, '#fff', mix(c, '#fff', .35));
-    }
-    return s;
+    const h = tk.at(D.v), [hx, hy] = [h.x, h.y];
+    s += `<g fill="none" stroke="${mix(c, bg, .35)}" stroke-opacity=".38" stroke-width="1.3">${bed}</g><g filter="url(#${f1})" opacity=".95">${lit}</g>${lit}<circle cx="${F(hx)}" cy="${F(hy)}" r="${g.c ? 31 : 20}" fill="url(#${hg})"/>`;
+    return s + (g.c ? numC(D, 'bold', 40, 164, '#fff', mix(c, '#fff', .45)) : numT(D, 'bold', '#fff', mix(c, '#fff', .45)));
   } };
 
 // N2 그라데이션 링 — 굵은 그라데이션 링 + 광채, 금속 테두리 원판
@@ -410,39 +397,22 @@ STYLES.N2 = { name: '그라데이션 링', def: { c: '#3f7bff', bg: '#0a0f2a' },
     return s;
   } };
 
-// N3 방사선 다이얼 — 촘촘한 방사선 링, 밝은 끝 선, 가는 큰 숫자
-STYLES.N3 = { name: '방사선 다이얼', def: { c: '#45c8ff', bg: '#04121c' }, vars: [{ c: '#ffb02e', bg: '#140c02' }, { c: '#ff4fd8', bg: '#12041a' }],
+// N3 겹노을 (2026-12-22 시안 3안 확정) — 여러 겹의 선이 안쪽일수록 짧게 뻗는다. 노을은 두 색: 게이지 색 → 안쪽 짝색
+const DUSK = { '#45c8ff': '#6a4dff', '#ffb02e': '#ff3868', '#ff4fd8': '#ff7a3c' }, duo = c => DUSK[c] || c;
+STYLES.N3 = { name: '겹노을', def: { c: '#45c8ff', bg: '#04121c' }, vars: [{ c: '#ffb02e', bg: '#140c02' }, { c: '#ff4fd8', bg: '#12041a' }],
   draw(shape, D, { c, bg }) {
-    const g = G(shape), dg = uid('g'), ig = uid('g'), f1 = uid('b'), f2 = uid('b');
-    let s = `<defs>${blur(f1, 6)}${blur(f2, 2)}
-      <radialGradient id="${dg}" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="${mix(c, bg, .8)}"/><stop offset="1" stop-color="${mix(bg, '#000', .3)}"/></radialGradient>
-      <linearGradient id="${ig}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="${c}" stop-opacity=".35"/></linearGradient></defs>`;
-    s += `<path d="${g.body(144)}" fill="url(#${dg})" fill-opacity=".9"/>`;
-    s += `<path d="${g.body(144)}" fill="none" stroke="${c}" stroke-opacity=".5" stroke-width="1.3"/>`;
-    s += `<path d="${g.body(139)}" fill="none" stroke="${c}" stroke-opacity=".2" stroke-width="1"/>`;
-    const tk = g.track(136), N = g.c ? 200 : 150; let ln = '', glow = '';
-    for (let i = 0; i <= N; i++) {
-      const t = i / N, p = tk.at(t), maj = i % 10 === 0; let L = g.w(maj ? 44 : 38);
-      if (!g.c) { L = nearApex(136, p, L); if (L < 5) continue; }
-      let op = t <= D.v ? .22 + .7 * Math.pow(t / D.v, 1.6) : .13; if (maj) op = Math.min(1, op + .25);
-      ln += `<line x1="${F(p.x)}" y1="${F(p.y)}" x2="${F(p.x + p.nx * L)}" y2="${F(p.y + p.ny * L)}" stroke="${t <= D.v ? mix(c, '#fff', .15 * t / D.v) : c}" stroke-opacity="${F(op)}" stroke-width="${maj ? 1.3 : .8}"/>`;
+    const g = G(shape), dg = uid('g'), f1 = uid('b'), e = duo(c), N = g.c ? 7 : 6; let off = '', on = '', glow = '', tips = '';
+    for (let j = 0; j < N; j++) {
+      const x = j / (N - 1), tk = g.track(134 - j * (g.c ? 8 : 8.6)), w = (g.c ? 5.2 : 3.2) * (1 - .55 * x), v = D.v * (1 - .5 * Math.pow(x, 1.25)), col = mix(c, e, x);
+      off += `<path d="${tk.d(0, 1)}" stroke="${c}" stroke-opacity="${F(.17 - .08 * x)}" stroke-width="${F(w * .7)}"/>`;
+      if (v < .004) continue;
+      glow += `<path d="${tk.d(v * .3, v)}" stroke="${mix(col, '#fff', .12)}" stroke-width="${F(w)}"/>`;   // 번지는 빛은 줄마다 한 획 (그라데이션 조각을 두 번 그리지 않게)
+      on += gradStroke(tk, 0, v, F(w), [mix(col, bg, .72), col, mix(col, '#fff', .6 * (1 - x) + .12)], { n: 18 });
+      const p = tk.at(v); tips += `<circle cx="${F(p.x)}" cy="${F(p.y)}" r="${F(w * .82)}" fill="${mix(col, '#fff', .85 - .4 * x)}"/>`;
     }
-    const pv = tk.at(D.v), pe = { x: pv.x + pv.nx * g.w(46), y: pv.y + pv.ny * g.w(46) };
-    glow += `<line x1="${F(pv.x)}" y1="${F(pv.y)}" x2="${F(pe.x)}" y2="${F(pe.y)}" stroke="${c}" stroke-width="7" filter="url(#${f1})"/>`;
-    glow += `<line x1="${F(pv.x + pv.tx * 2)}" y1="${F(pv.y + pv.ty * 2)}" x2="${F(pe.x)}" y2="${F(pe.y)}" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`;
-    s += alphaStroke(g.track(140), 0, D.v, g.w(3), c, .1, .9, 50) + ln + glow;
-    // 안쪽 원판
-    const RD = 90;
-    s += `<path d="${g.body(RD)}" fill="${mix(bg, '#000', .45)}"/>`;
-    s += `<path d="${g.body(RD)}" fill="none" stroke="url(#${ig})" stroke-width="2"/>`;
-    if (g.c) {
-      s += T(150, 122, D.sub.length > 12 ? D.sub.split(' · ')[0] : D.sub, 17, 500, mix(c, '#fff', .15));
-      s += digits('light', D.main, 150, 180, 46, '#fff', { ls: -1, r: 84 }) + T(150, 206, D.unit.toUpperCase(), 15, 500, 'rgba(255,255,255,.92)', { ls: 4 });
-    } else {
-      s += T(...TX.cap, D.cap, 10, 600, mix(c, '#fff', .15)) + digits('light', D.main, ...TX.main, TX.h, '#fff', { tri: [23, 4] }) + T(TX.unit[0], TX.unit[1] + 1, D.unit.toUpperCase(), 9, 500, 'rgba(255,255,255,.9)', { ls: 2.5 });
-      s += triOut(D, '#fff', mix(c, '#fff', .25), 'light');
-    }
-    return s;
+    let s = `<defs>${blur(f1, 6)}${plateDef(dg, e, bg)}</defs>` + plate(g, dg, c, .25);
+    s += `<g fill="none" stroke-linecap="round">${off}<g filter="url(#${f1})" opacity=".7">${glow}</g>${on}</g>${tips}`;
+    return s + (g.c ? numC(D, 'light', 46, 168, '#fff', 'rgba(255,255,255,.92)', { up: 1, r: 80 }) : numT(D, 'light', '#fff', 'rgba(255,255,255,.92)', { up: 1 }));
   } };
 
 // L1 빛줄기 — 혜성처럼 모이는 빛 가닥, 반짝이는 머리, 아주 가는 숫자
