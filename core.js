@@ -691,8 +691,18 @@
       return out;
     };
     /** 가속 구간 끝 p1, 감속 구간 시작 p2 (없으면 null) */
-    const phases = (a, rs, b0, merge = false) => {
+    const phases = (a, rs, b0, merge = false, tail = false) => {
       const x = smooth(a, rs, b0), L = x.length, big = 0.1, qt = 0.03, hold = Math.round(0.4 * fs);
+      // 2026-12-22: 기록이 움직임 판정 중에 끝난 운행은, 맨 끝 1.5초 안의 짧은 흔들림(정지 버튼을 누를 때의 손 움직임, 속력 변화 0.1 m/s 미만)을 감속으로 보지 않는다.
+      // 안 그러면 진짜 감속이 정속으로 취급돼 분속 90 m 기록의 속력이 125까지 치솟았다
+      if (tail) {
+        let e = L - 1; while (e > 0 && Math.abs(x[e]) < big) e--;
+        if (e > 0 && e >= L - Math.round(1.5 * fs)) {
+          let st = e, q = 0; for (; st > 0; st--) { if (Math.abs(x[st]) < qt) { if (++q >= 0.2 * fs) break; } else q = 0; }
+          let dv = 0; for (let t = st; t < L; t++) dv += x[t] / fs;
+          if (Math.abs(dv) < 0.1) x.fill(0, st);
+        }
+      }
       let i = 0; while (i < L && Math.abs(x[i]) < big) i++;
       if (i >= L) return null;
       const sgn = Math.sign(x[i]);
@@ -724,7 +734,12 @@
       return p2 - p1 >= Math.round(fs) ? { p1, p2, em, sgn } : null;
     };
     // 영점은 평균이 아니라 중앙값: 출발 직전 문 닫힘·발소리 같은 짧은 흔들림에 끌려가지 않게 (평균이면 정속 속력이 3 m/min 넘게 틀어졌다)
-    const med = (i0, i1) => { const t = Array.from(vert.subarray(i0, i1)).sort((p, q) => p - q); return t.length ? t[t.length >> 1] : 0; };
+    // 2026-12-22: 센서 값이 굵게 끊겨 나오는 휴대폰(약 0.045 m/s² 단위)에서는 중앙값이 한 눈금에 붙어 영점이 0.02 넘게 틀어졌다(같은 승강기가 운행마다 70·81 m/min).
+    // 중앙값에서 0.1 m/s² 안에 드는 값만 평균: 문 닫힘·발소리는 여전히 빠지고, 눈금 사이를 오가는 값은 평균돼 참 영점에 가깝다
+    const med = (i0, i1) => {
+      const t = Array.from(vert.subarray(i0, i1)).sort((p, q) => p - q); if (!t.length) return 0;
+      const m = t[t.length >> 1]; let sum = 0, c = 0; for (const v of t) if (Math.abs(v - m) <= 0.1) { sum += v; c++; } return sum / c;
+    };
     /** 가속 구간 끝 (감속을 못 찾았을 때용) */
     const accelEnd = (a, r, b0) => {
       const x = smooth(a, r, b0), hold = Math.round(0.4 * fs);
@@ -790,6 +805,14 @@
         const V = both ? (Va + Vd) / 2 : hasPre ? Va : Vd;
         if (ok && (hasPre || decOk) && Math.sign(V) === ph.sgn) {
           for (let k = 0; k <= i1; k++) S.speed[a + k] = hasPre ? fw[k] + (V - Va) * (k + 1) / (i1 + 1) : bw[k] + (V - Vd);
+          if (!decOk) {
+            // 2026-12-22: 감속이 잘려 끝 시점을 못 믿으면 그 시점에 속력을 억지로 맞추지 않는다 (감속 전체가 정속 구간에 섞여 분속 90 m 기록이 125까지 치솟았다).
+            // 측정 때의 속력 모양을 가속 끝 값에 이어 붙이되, 정속 속력보다 빨라지거나 방향이 뒤집히지는 않게 한다
+            const raw = S.speed.slice(a, r), lo = Math.min(0, V), hi = Math.max(0, V);
+            for (let k = i1 + 1; k < L; k++) S.speed[a + k] = Math.min(hi, Math.max(lo, V + (raw[k] - raw[i1])));
+            tripV.push({ v: V, ref: true, short: false });
+            return true;
+          }
           for (let k = i1 + 1; k < i2; k++) S.speed[a + k] = V + (fw[k] - fw[i1]) - (fw[i2] - fw[i1]) * (k - i1) / (i2 - i1);
           for (let k = i2; k < L; k++) S.speed[a + k] = decOk ? (k < ie ? bw[k] + (V - Vd) * (ie - k) / Math.max(1, ie - i2) : 0) : V + (fw[k] - fw[i2]);
           tripV.push({ v: V, ref: !both, short: false });
@@ -797,10 +820,10 @@
         }
         return false;
       };
-      const ph = phases(a, r, b0);
+      const ph = phases(a, r, b0, false, endCut);
       if (ph && tryTrip(ph, 0.25, false)) return;
       // 보통 방식이 안 될 때만: 착상 직전의 작은 흔들림이 마지막 감속으로 잡힌 경우를 바로잡아 다시 (멈춘 뒤 영점이 출발 전과 0.04 안으로 맞을 때만 받는다)
-      { const ph2 = phases(a, r, b0, true); if (ph2 && (!ph || ph2.p2 !== ph.p2) && tryTrip(ph2, 0.25, true)) return; }
+      { const ph2 = phases(a, r, b0, true, endCut); if (ph2 && (!ph || ph2.p2 !== ph.p2) && tryTrip(ph2, 0.25, true)) return; }
       let pk = 0; for (let k = 0; k < L; k++) if (Math.abs(fw[k]) > Math.abs(pk)) pk = fw[k];
       // 기록이 정지 무렵에 끝났지만 속력이 거의 0으로 돌아왔으면: 정속 구간 없는 짧은 운행으로 본다
       if (endCut && !ph && hasPre && Math.abs(fw[L - 1]) < 0.3 * Math.abs(pk)) endCut = false;
@@ -1261,7 +1284,7 @@
        힘을 주는 시간 1.4초 이상 '슬며시', 0.55초 이하 '엣지 있게' / 힘을 빼는 시간 1.5초 이상 '슬며시', 0.5초 이하 '딱 끊어'
        흔들림의 결: 3 Hz 이하 출렁, 그 위 툭툭, 평소의 2.5배 넘게 한두 번만 튀면 '한 번 툭'
      속력: ~70 저속, ~130 중속, ~250 고속, ~500 초고속, 그 이상 '초고속의 초월' */
-  const EVAL_VER = 45;   // 42: 기록 목록 미리보기 흔들림을 3축 최댓값(종합 흔들림)으로 변경 (2026-12-14). 41: 속력 카드 '정격 속력에 닿기 전에 멈췄어요' 문구 삭제 (2026-12-11)
+  const EVAL_VER = 46;   // 42: 기록 목록 미리보기 흔들림을 3축 최댓값(종합 흔들림)으로 변경 (2026-12-14). 41: 속력 카드 '정격 속력에 닿기 전에 멈췄어요' 문구 삭제 (2026-12-11)
   // 38: 흔들림 3축(상하·앞뒤·좌우) ISO 8041 가중 p-p A95, 10·15·20·25 gal (2026-11-27)
   const GRADE = ["아주 좋음", "좋음", "보통", "나쁨", "매우 나쁨"];
   const TH = { jerk: [0.8, 1.0, 1.4, 1.8], vibV: [10, 15, 20, 25], vibL: [10, 15, 20, 25], vibF: [10, 15, 20, 25], wave: [15, 30, 45, 60], start: [15, 30, 45, 67.5], arrive: [20, 40, 60, 90], hit: [1, 2, 4, 8] };

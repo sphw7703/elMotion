@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.44";
+const APP_VERSION = "0.18.45";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -1677,14 +1677,56 @@ const records = {
     if (anim) stagger(list, 12);
     list.querySelectorAll(".rec-card").forEach(card => {
       const id = card.dataset.id, k = +card.dataset.k;
+      // 길게 누르기(마우스는 오른쪽 클릭): 그 기록의 내보내기·삭제 창
+      let timer = 0, held = false, sx = 0, sy = 0, pid = 0;
+      const cancel = () => { clearTimeout(timer); timer = 0; };
+      const hold = () => {
+        cancel(); if (this.selecting || held) return;
+        held = true;
+        $("#pager").dispatchEvent(new PointerEvent("pointercancel", { pointerId: pid }));   // 누른 채 옆으로 밀어도 화면이 따라 넘어가지 않게
+        if (navigator.vibrate) navigator.vibrate(15);
+        this.holdMenu(id);
+      };
+      card.onpointerdown = e => {
+        held = false; cancel(); pid = e.pointerId; sx = e.clientX; sy = e.clientY;
+        if (this.selecting || e.button > 0 || e.target.closest("[data-act]")) return;
+        timer = setTimeout(hold, 500);
+      };
+      card.onpointermove = e => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) cancel(); };
+      card.onpointerup = card.onpointercancel = card.onpointerleave = cancel;
+      card.oncontextmenu = e => { e.preventDefault(); if ($("#dlgBack").hidden) { held = false; hold(); } };
       card.onclick = async e => {
+        if (held) { held = false; return; }
         if (this.selecting) { this.pick(k); return; }
         const act = e.target.closest("[data-act]");
         if (act && act.dataset.act === "edit") return this.renameDlg(id, (this.items.find(x => x.id === id) || {}).name);
         const rec = await store.get(id); if (rec) detail.open(rec, "records");
       };
-      card.onkeydown = e => { if (e.key === "Enter") card.click(); };
+      card.onkeydown = e => { if (e.key === "Enter") { held = false; card.click(); } };
     });
+  },
+  holdMenu(id) {
+    const m = this.items.find(x => x.id === id); if (!m) return;
+    dialog(`<h3>${esc(m.name || fmtDate(m.startedAt))}</h3><p>${esc((m.name ? fmtDate(m.startedAt) + " · " : "") + fmtDur(m.duration))}</p>
+      <div class="acts"><button id="hC">취소</button><button class="warn" id="hDel">삭제</button><button class="solid" id="hExp">내보내기</button></div>`, (b, close) => {
+      b.querySelector("#hC").onclick = close;
+      b.querySelector("#hExp").onclick = () => { close(); this.exportOne(id); };
+      b.querySelector("#hDel").onclick = () => { close(); this.deleteOne(id); };
+      // 손을 떼면서 생기는 클릭에 바로 닫히지 않게: 바깥에서 새로 누른 때만 닫는다
+      const back = $("#dlgBack"); let down = false;
+      back.onpointerdown = e => { down = e.target === back; };
+      back.onclick = e => { if (down && e.target === back) close(); };
+    });
+  },
+  async exportOne(id) {
+    const rec = await store.get(id); if (!rec) return;
+    if (await saveFile(fileNameOf(rec), Core.exportCsv(rec, analysisOf(rec))) && !isNative()) toast("파일을 내보냈어요.");
+  },
+  async deleteOne(id) {
+    if (!(await confirmDlg("이 기록을 삭제할까요?", "삭제한 기록은 되돌릴 수 없어요.", "삭제", "취소", true))) return;
+    await store.del(id);
+    await this.render();
+    toast("기록을 삭제했어요.");
   },
   /** 검색 열기: 제목줄이 검색창으로 바뀐다 (뒤로 가기로 닫힘) */
   openSearch() {

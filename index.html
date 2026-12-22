@@ -128,8 +128,8 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 .lsphere.k-acc { --ac: #8FB4FF; } .lsphere.k-lat { --ac: #E3A2C4; } .lsphere.k-spd { --ac: #A89CFF; }
 .rdial { display: block; flex: none; }
 
-/* 기록 목록: 카드 대신 가는 구분선 */
-.rec-card.glass { padding: 14px 4px; border-radius: 0; border: 0; border-bottom: 1px solid var(--line); background: transparent; }
+/* 기록 목록: 모서리 둥근 카드 */
+.rec-card.glass { padding: 14px 10px 14px 12px; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); }
 .rec-card .rc-body { margin-top: 4px; padding-top: 0; border-top: 0; }
 
 .ltri { --ac: #8FB4FF; }
@@ -143,7 +143,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 :root.flat .triple .pair { display: flex; justify-content: center; gap: 14px; }
 :root.flat .triple .lbl { font-size: 13px; font-weight: 500; color: var(--ink-2); letter-spacing: .2px; }
 :root.flat .triple .hero .lbl { font-size: 14px; }
-:root.flat .rec-card.glass { padding: 14px 4px; border-radius: 0; border: 0; border-bottom: 1px solid var(--line); background: transparent; box-shadow: none; }
+:root.flat .rec-card.glass { padding: 14px 10px 14px 12px; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); box-shadow: none; }
 :root.flat .rec-card .rc-body { margin-top: 4px; padding-top: 0; border-top: 0; }
 :root.flat .top h2 { font-weight: 300; }
 :root.flat[data-ui] .pill-btn, :root.flat[data-ui] .ai-chip, :root.flat[data-ui] .round-btn:not(.del) { background: var(--surface-2) !important; color: var(--ink) !important; border: 1px solid var(--line-hi) !important; }
@@ -280,6 +280,7 @@ canvas.chart { display: block; width: 100%; height: 150px; touch-action: pan-y; 
 .rec-list { display: flex; flex-direction: column; gap: 8px; }
 .rec-card { padding: 14px 10px 14px 16px; position: relative; cursor: pointer; transition: background .2s; }
 .rec-card:active { background: var(--surface-2); }
+.rec-card { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .rc-head { display: flex; align-items: center; gap: 2px; }
 .rc-head .t { flex: 1; min-width: 0; }
 .rc-name { font-weight: 800; font-size: 16px; letter-spacing: -.2px; display: flex; align-items: center; min-width: 0; }
