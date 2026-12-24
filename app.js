@@ -1242,7 +1242,6 @@ const ctl = {
     this.live = { acc: [], jerk: [], vibV: [], vibF: [], vibL: [], speed: [] };   // vibF: 앞뒤 흔들림 (둘째 수평축이 없으면 NaN)
     this.o = null; this.startedAt = Date.now();
     this.inclReset(true);
-    if (ML.on) ML.begin();
     this.lockScreen();
     home.render();
   },
@@ -1264,7 +1263,7 @@ const ctl = {
     L.acc.push(o.acc); L.jerk.push(o.jerk); L.vibV.push(o.vibV); L.vibF.push(o.vibF); L.vibL.push(o.vibL); L.speed.push(o.speed);
     if (L.acc.length > LIVE_WIN * 2) for (const k in L) L[k].splice(0, LIVE_WIN);
     this.o = o;
-    if (this.vert.length % (ML.on ? ML.step : 4) === 0) this.dirty = true;
+    if (this.vert.length % 4 === 0) this.dirty = true;
   },
   /** 일시정지: 0.3초 이상 눌렀다 떼면 멈추고, 버튼을 누르기 시작한 때(at)의 0.2초 전까지만 남긴다 */
   pause(at) {

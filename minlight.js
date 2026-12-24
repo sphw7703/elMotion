@@ -99,7 +99,7 @@ const ML = (() => {
     const o = ctl.o; if (!V || V.kind !== "live" || !o) return;
     const now = performance.now(), inc = V.inc && ctl.incl, rad = inc ? inc.theta * Math.PI / 180 : 0, sn = inc ? Math.sin(rad) || 1 : 1, cot = inc ? 1 / Math.tan(rad) : 0, f = ctl.of, sv = Math.abs(o.speed), main = sv / sn;
     speed(main);
-    if (due("acc", 66, now)) {
+    if (due("acc", 50, now)) {
       const d = sv > 3 ? Math.sign(o.speed) : 0, dir = V.dir && sv > 2 ? Math.sign(o.speed) : d; if (dir !== V.dir) { V.dir = dir; V.pill.innerHTML = DIR[dir]; if (V.arrow) { V.arrow.style.transform = dir < 0 ? "rotate(180deg)" : ""; V.arrow.style.opacity = dir ? 1 : .35; } }
       const a = inc ? Math.hypot(o.acc, f ? f.acc : o.acc * cot) : Math.abs(o.acc), up = Math.sign(o.acc) * (dir || Math.sign(o.acc) || 1), on = a >= (V.accOn ? .07 : .12); V.accOn = on;
       V.acc.v(a.toFixed(2)); V.acc.b(up * a / (inc ? LEGEND_INC : LEGEND).acc); V.acc.e(on ? (up > 0 ? "가속" : "감속") : dir ? "등속" : "");
@@ -112,11 +112,6 @@ const ML = (() => {
       if (inc && inc.deg !== V.deg) { V.deg = inc.deg; V.ang.v(`${inc.deg}°`); V.tri.setAttribute("d", `M12 34h26v-${(26 * Math.tan(Math.min(rad, .75))).toFixed(1)}z`); }
     }
   }
-
-  /* ───── 갱신: 속력은 1초에 60번. 폰이 못 따라가면 30번 → 15번으로 스스로 낮춘다 ───── */
-  const gov = { step: 1, t: 0, avg: 16.7, n: 0,
-    tick(now) { const d = now - this.t; this.t = now; if (d > 400 || d <= 0) { this.n = 0; return; } this.avg += (d - this.avg) * .04; if (++this.n < 90) return;
-      if (this.step < 4 && this.avg > this.step * 16.7 * 1.45) { this.step *= 2; this.n = 0; this.avg = this.step * 16.7; } } };
 
   /* ───── 기록 목록 ───── */
   const HM = d => `${p2(d.getHours())}:${p2(d.getMinutes())}`, clock = s => `${Math.floor(s / 60)}:${p2(Math.floor(s % 60))}`;
@@ -216,13 +211,9 @@ const ML = (() => {
       if (H) { const s = ctl.vert.length / FS; H.t(clock(s)); if (H.inc && ctl.incl) H.inc(`경사 ${ctl.incl.deg}°`); }
       if (home.layout === "live-detail") return false;
       if (ctl.phase === "calib") { const b = $("#bResume"); if (b) b.style.setProperty("--p", lim(ctl.recalP || 0)); }
-      if (ctl.phase === "run") gov.tick(performance.now());
       if (nav.page === 1 && !nav.overlay && !document.hidden) live();
       return true;
     },
-    /** 몇 샘플(1/60초)마다 화면을 바꿀지 */
-    get step() { return home.layout === "live-detail" ? 4 : gov.step; }, gov,
-    begin() { gov.step = 1; gov.avg = 16.7; gov.n = 0; },
     incline() { const g = ctl.incl && ctl.incl.msg; if (g && g.kind === "change") toast(`경사각이 변화했어요. ${g.from}° → ${g.to}°`, 1600); },
   };
 })();
