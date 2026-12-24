@@ -2,6 +2,7 @@ package io.github.sphw7703.elmotion;
 
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.pm.ActivityInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -26,6 +27,19 @@ import java.io.OutputStream;
  */
 @CapacitorPlugin(name = "SaveFile")
 public class SaveFilePlugin extends Plugin {
+
+    /** 최소 모드(세로 9:16 화면 하나)일 때 화면을 세로로 고정한다 (2026-12-24). on=false면 기기 설정대로 */
+    @PluginMethod
+    public void portrait(final PluginCall call) {
+        final boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        getActivity().runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                getActivity().setRequestedOrientation(on ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+                call.resolve();
+            }
+        });
+    }
 
     @PluginMethod
     public void saveToDownloads(final PluginCall call) {

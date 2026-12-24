@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.48";
+const APP_VERSION = "0.18.49";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -18,6 +18,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const p2 = n => String(n).padStart(2, "0");
 const fmtDate = ms => { const d = new Date(ms); return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${"일월화수목금토"[d.getDay()]}) ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+/** 올해면 연도를 뺀 날짜 (최소 모드의 좁은 머리글) */
+const dateShort = ms => fmtDate(ms).replace(`${new Date().getFullYear()}년 `, "");
 const fmtDur = s => s >= 60 ? `${Math.floor(s / 60)}분 ${p2(Math.floor(s % 60))}초` : `${s.toFixed(1)}초`;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const prefs = {
@@ -699,9 +701,9 @@ class LineTri {
       <path d="${d}" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
   }
   constructor(kind, size, unit) {
-    const id = "lt" + ++LTRI, d = TriGauge.path();
+    const id = "lt" + ++LTRI, d = LineTri.path();
     this.el = document.createElement("div"); this.el.className = `tri ltri k-${kind}`; this.el.style.cssText = `--d:${size}px`;
-    this.el.innerHTML = TriGauge.svg(id, d) + `
+    this.el.innerHTML = LineTri.svg(id, d) + `
       ${kind === "lat" ? "" : `<div class="tri-v"><b></b><i>수직</i></div>`}<div class="tri-h"><b></b>${kind === "lat" ? "" : "<i>앞뒤</i>"}</div>${kind === "spd" ? `<div class="tri-s"><b></b><i>경사 방향</i></div>` : ""}<div class="tri-u">${unit || ""}</div>`;
     this.water = this.el.querySelector(".water");
     this.vb = this.el.querySelector(".tri-v b");
@@ -1224,7 +1226,6 @@ const ctl = {
       if (this.phase === "calib") return this.onRecal(x, y, z);
       return;                                    // 일시정지 중에는 기록하지 않음
     }
-    if (ML.on) ML.raw(x, y, z);
     const jumps = this.stab.jumps;
     const r = this.stab.push(x, y, z);
     if (this.stab.jumps !== jumps) this.needDisturb = false;     // 한 번 움직였으면 다시 자동 시작 가능
@@ -1263,7 +1264,6 @@ const ctl = {
     L.acc.push(o.acc); L.jerk.push(o.jerk); L.vibV.push(o.vibV); L.vibF.push(o.vibF); L.vibL.push(o.vibL); L.speed.push(o.speed);
     if (L.acc.length > LIVE_WIN * 2) for (const k in L) L[k].splice(0, LIVE_WIN);
     this.o = o;
-    if (ML.on) ML.vib(o.vibV);
     if (this.vert.length % (ML.on ? ML.step : 4) === 0) this.dirty = true;
   },
   /** 일시정지: 0.3초 이상 눌렀다 떼면 멈추고, 버튼을 누르기 시작한 때(at)의 0.2초 전까지만 남긴다 */
@@ -1413,7 +1413,7 @@ const home = {
       //  세로: 제목을 게이지 오른쪽 위 빈자리에 얹어 세로 공간을 아낀다 / 가로: 왼쪽 숫자를 앞 게이지의 빗변 옆 빈자리에 겹쳐 놓는다
       const old = wide ? clamp(Math.min(innerHeight - 300, (innerWidth - 220) / 3.9), 130, 300) : clamp((innerHeight - 60 - 70 - 110 - 3 * 76) / 3, 96, 170);
       const fit = wide ? Math.min((innerWidth - 60) / 3.97, innerHeight - 380) : Math.min((innerHeight - 250 - 3 * 34) / 3, innerWidth - 24 - 112 - 46);
-      const size = flip ? Math.round(Math.max(60, Math.min((innerWidth - 56 - 8 - 28 - 8) / 3.97, innerHeight - 200))) : Math.round(Math.max(90, Math.min(old * 1.3, fit)));
+      const size = flip ? Math.round(Math.max(60, Math.min((innerWidth - 56 - 8 - 28 - 8) / 3.97, innerHeight - 200))) : Math.round(Math.max(lowSpec.flat() ? 74 : 90, Math.min(old * 1.3, fit)));
       body.innerHTML = `<div class="incl ${wide || flip ? "row" : ""}" style="--d:${size}px"><div class="incl-msg" id="inclMsg"><div class="glass"><h3></h3><p></p><span class="pill"></span></div></div>
         <div class="tris">${[["acc", "가감속도", "m/s²"], ["lat", "종합 흔들림", "gal"], ["spd", "속력", "m/min"]].map(([k, t, u], i) =>
           `<div class="item fade-in" style="animation-delay:${0.1 + i * 0.1}s"><div class="lbl">${t}</div><div class="g" id="tg-${k}"></div></div>`).join("")}</div></div>`;
@@ -1513,7 +1513,8 @@ const home = {
     const rp = ctl.replay, k = `${measuring}|${this.detail}|${ctl.mode}|${ph}|${rp ? "r" : ""}`;
     const box = $("#homeActions"); if (box.dataset.k === k) return; box.dataset.k = k;
     const tog = `<button class="tog-text ${this.detail ? "up" : ""}" id="bTog">${ICON.chev}${this.detail ? "접을래요" : "자세히 볼래요"}</button>`;   // 화살표 + 글자만 (2026-11-25)
-    const stop = !measuring ? "" : rp ? `<button class="pill-btn danger sq" id="bStop" aria-label="시뮬레이션 정지">${ICON.stop}</button>`
+    const flat = lowSpec.flat(), tog1 = flat && !measuring ? "" : tog;   // 최소 모드(9:16): 대기 중엔 '자세히'가 할 일이 없어 빼고, 측정 중 정지는 둥근 아이콘으로 줄여 한 줄에 담는다 (2026-12-24)
+    const stop = !measuring ? "" : flat && !rp && ph === "run" ? `<button class="pill-btn danger sq" id="bStop" aria-label="${ctl.mode === "auto" ? "즉시 정지" : "측정 종료"}">${ICON.stop}</button>` : rp ? `<button class="pill-btn danger sq" id="bStop" aria-label="시뮬레이션 정지">${ICON.stop}</button>`
       : `<button class="pill-btn danger" id="bStop">${ICON.stop}${ctl.mode === "auto" ? "즉시 정지" : "측정 종료"}</button>`;
     const cancel = !measuring && ctl.state === "wait" ? `<button class="pill-btn" id="bCancel">취소</button>` : "";
     if (ML.on) {
@@ -1523,14 +1524,14 @@ const home = {
       // 일시정지 → 측정 재개 (0.3초 이상 길게 눌렀다 떼기)
       const calib = ph === "calib";
       box.innerHTML = `<div class="pause-note glass" id="pNote">${calib ? "센서를 보정하고 있어요.<br>휴대폰을 그대로 두세요."
-          : "측정 재개 버튼을 <b>0.3초 이상</b> 길게 눌렀다 떼면<br>1초간 센서를 보정하고 바로 이어서 측정해요."}</div>
+          : flat ? "재개 버튼을 <b>0.3초 이상</b> 눌렀다 떼면 이어서 측정해요." : "측정 재개 버튼을 <b>0.3초 이상</b> 길게 눌렀다 떼면<br>1초간 센서를 보정하고 바로 이어서 측정해요."}</div>
         <div class="toggle-wrap act-row"><span class="act-grp"><button class="pill-btn primary hold ${calib ? "calib" : ""}" id="bResume" ${calib ? "disabled" : ""}><i class="fill"></i>${ICON.play}<span>${calib ? "보정 중" : "측정 재개"}</span></button>${stop}</span></div>`;
       if (!calib) this.bindHold($("#bResume"), () => ctl.recalibrate(), () => {
         const n = $("#pNote"); n.classList.remove("nudge"); void n.offsetWidth; n.classList.add("nudge"); });
     } else {
       const pause = !measuring || rp ? "" : `<button class="pill-btn round hold" id="bPause" aria-label="일시정지 (0.3초 이상 길게 누르기)" title="0.3초 이상 길게 눌렀다 떼면 일시정지"><i class="fill"></i>${ICON.pause}</button>`;
       const reset = !measuring || rp ? "" : `<button class="pill-btn round hold" id="bReset" aria-label="리셋 (0.3초 이상 누르고 떼기)" title="0.3초 이상 누르고 떼면 리셋"><i class="fill"></i>${ICON.reset}</button>`;
-      box.innerHTML = `<div class="toggle-wrap act-row">${tog}${measuring ? `<span class="act-grp">${reset}${pause}${stop}</span>` : cancel}</div>`;
+      box.innerHTML = `<div class="toggle-wrap act-row">${tog1}${measuring ? `<span class="act-grp">${reset}${pause}${stop}</span>` : cancel}</div>`;
     }
     if ($("#bTog")) $("#bTog").onclick = () => { this.detail = !this.detail; this.render(); unstick($("#pHome")); };
     if (rp) {                                                    // 시뮬레이션: 정지만 (일시정지·리셋은 타임라인으로 대신)
@@ -2011,7 +2012,7 @@ const detail = {
     const h = $("#dHead"); if (!h || !this.rec) return;
     const r = this.rec, A = analysisOf(r);
     h.querySelector("h2").textContent = r.name || "측정 기록";
-    const dt = h.querySelector(".tt div"); if (dt) dt.textContent = fmtDate(r.startedAt);
+    const dt = h.querySelector(".tt div"); if (dt) dt.textContent = lowSpec.flat() ? dateShort(r.startedAt) : fmtDate(r.startedAt);
   },
   /** 간단히 ↔ 자세히: 자세히는 뒤로 가기 한 단계로 쌓아서, 뒤로 가면 간단히로 돌아온다 */
   setDetail(on) {
@@ -2559,7 +2560,7 @@ const nav = {
     $("#navSettings").onclick = () => this.go(2);
     $("#btnHelp").onclick = () => help.open();
     // 홈(측정): 아래에서 위로 쓸면 간단히 ↔ 자세히
-    const okHome = e => !ML.on && !isFlip() && this.page === 1 && !this.overlay && !e.target.closest("input, .seg, .switch, .hold");
+    const okHome = e => (!lowSpec.flat() || ctl.state === "measure") && !isFlip() && this.page === 1 && !this.overlay && !e.target.closest("input, .seg, .switch, .hold");
     vswipe($("#pHome"), () => { home.detail = !home.detail; home.render(); unstick($("#pHome")); }, okHome, () => home.detail);
     // 기록 보기: 같은 방식 (자세히는 뒤로 가기 기록과 함께)
     vswipe($("#detailIn"), () => { if (!detail.rec) return; if (detail.detail) nav.back(); else { detail.setDetail(true); nav.push("recordfull"); } },
@@ -2746,6 +2747,8 @@ const installer = {
    *  태블릿은 기기를 돌리면 가로 화면 배치로 바뀐다. 묶기를 못 하는 브라우저면 그냥 자유.
    *  2026-11-30: 플립 커버 디스플레이(작고 거의 정사각)에서는 묶지 않는다 — 방향을 묶으면 커버에서 앱이 실행되지 않았다. */
   orient() {
+    // 최소 모드는 세로 9:16 화면 하나: 안드로이드 앱의 폰은 눕혀도 세로로 둔다 (2026-12-24). 다른 모드 · 태블릿은 예전처럼 자유
+    if (isNative()) { try { const S = Capacitor.Plugins && Capacitor.Plugins.SaveFile; if (S && S.portrait) S.portrait({ on: lowSpec.flat() && Math.min(screen.width, screen.height) < 600 }).catch(() => {}); } catch (e) { /* 예전 APK */ } return; }
     if (!this.installed || !screen.orientation || !screen.orientation.lock) return;
     const cover = () => { const a = Math.max(screen.width, screen.height), b = Math.min(screen.width, screen.height); return b > 0 && a / b <= 1.3 && a <= 640; };
     const lock = () => {
