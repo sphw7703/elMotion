@@ -1,10 +1,10 @@
-/* elMotion · 최소 모드의 라이트 디자인 (2026-12-24)
-   최소 모드(성능 1) + 밝은 화면일 때만 켜진다 (ML.on, <html class="ml">). 어두운 화면은 예전 최소 모드 디자인 (9:16 배치는 minlight.css 맨 아래).
+/* elMotion · 최소 모드의 화면 (2026-12-24)
+   최소 모드(성능 1)일 때만 켜진다 (ML.on, <html class="ml">). 라이트와 다크는 구성이 같고 색만 다르다 (색은 minlight.css 맨 위).
    app.js는 화면을 그리는 자리에서 ML.on 이면 여기로 넘기고, 측정·저장·평가는 모두 app.js·core.js가 그대로 한다.
    오래된 폰(엑시노스 7420 기준) 규칙: 화면을 다시 만들지 않고 글자(nodeValue)와 transform 만 바꾼다. 값이 그대로면 아무것도 쓰지 않는다 */
 "use strict";
 const ML = (() => {
-  const BLUE = "#4B7EF1", root = document.documentElement;
+  const root = document.documentElement, dark = () => root.dataset.ui === "dark", line = () => (dark() ? "#7FA6FF" : "#4B7EF1");   // line: 그래프 선 색
   /* ───── 아이콘 ───── */
   const fi = d => `<svg class="mi" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${d}</svg>`;
   const st = (d, w = 2) => `<svg class="mi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -36,7 +36,7 @@ const ML = (() => {
   const bar = v => { const p = (lim(v) * 100).toFixed(1); return `<div class="mb"><div class="f" style="width:${p}%"></div><div class="k" style="left:${p}%"></div></div>`; };
 
   let V = null, H = null;   // 지금 홈 화면의 글자·막대 자리 / 머리판
-  const page = i => { root.classList.toggle("ml-home", i === 1); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = i === 1 ? BLUE : "#FFFFFF"; };
+  const page = i => { root.classList.toggle("ml-home", i === 1); const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = i === 1 ? (dark() ? "#2C58CC" : "#4B7EF1") : dark() ? "#0C1226" : "#FFFFFF"; };
 
   /* ───── 홈: 머리판 ───── */
   function head() {
@@ -77,8 +77,8 @@ const ML = (() => {
   const card = (k, t, u, more, cls = "") => `<div class="mc ${cls}" data-c="${k}"><div class="mc-h"><span>${t}</span><em></em></div><div class="mc-v"><span>0</span>${u ? `<small>${u}</small>` : ""}</div>${more}</div>`;
   const DIR = { 1: `${I.up}상승`, "-1": `${I.down}하강`, 0: `${I.dot}정지` };
   function buildLive(body, inc) {
-    const dial = inc ? '<svg class="dial" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="25" fill="#E8F0FE"/><path class="tri" d="M12 34h26z" fill="#6D98F6" stroke="#6D98F6" stroke-width="3" stroke-linejoin="round"/></svg>'
-      : '<svg class="dial" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="25" fill="#E8F0FE"/><g><path d="M23.6 12.6l-8.8 15.2c-.7 1.3.5 2.6 1.8 2.1l7.3-2.7c.7-.3 1.5-.3 2.2 0l7.3 2.7c1.3.5 2.5-.8 1.8-2.1l-8.8-15.2c-.6-1.1-2.2-1.1-2.8 0z" fill="#6D98F6"/></g></svg>';
+    const dial = inc ? '<svg class="dial" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="25" style="fill:var(--tint)"/><path class="tri" d="M12 34h26z" fill="#6D98F6" stroke="#6D98F6" stroke-width="3" stroke-linejoin="round"/></svg>'
+      : '<svg class="dial" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="25" style="fill:var(--tint)"/><g><path d="M23.6 12.6l-8.8 15.2c-.7 1.3.5 2.6 1.8 2.1l7.3-2.7c.7-.3 1.5-.3 2.2 0l7.3 2.7c1.3.5 2.5-.8 1.8-2.1l-8.8-15.2c-.6-1.1-2.2-1.1-2.8 0z" fill="#6D98F6"/></g></svg>';
     body.innerHTML = `<div class="ml-live${inc ? " inc" : ""}">
       <div class="ml-num"><b>0.0</b><span><i class="ml-pill"></i><small>m/min</small></span></div>
       <div class="ml-cards">${card("acc", "가감속도", "m/s²", barLive(true))}${card("lat", "종합 흔들림", "gal", barLive())}${inc ? card("ang", "경사", "", dial, "r2") : card("jerk", "저크", "m/s³", barLive(), "r2")}${card("dist", inc ? "수직 거리" : "이동 거리", "m", inc ? "" : dial, "r2")}</div></div>`;
@@ -116,7 +116,7 @@ const ML = (() => {
   /* ───── 기록 목록 ───── */
   const HM = d => `${p2(d.getHours())}:${p2(d.getMinutes())}`, clock = s => `${Math.floor(s / 60)}:${p2(Math.floor(s % 60))}`;
   function recHead() {
-    const all = records.all, box = $("#mlRec"), n = $("#recN"); if (n) n.textContent = records.items.length; $("#btnPick").hidden = !all.length;
+    const all = records.all, box = $("#mlRec"), n = $("#recN"); if (n) n.textContent = records.items.length; 
     box.hidden = !all.length || records.searching; if (box.hidden) return;
     const day = new Date(); day.setHours(0, 0, 0, 0); const cnt = new Array(7).fill(0), D = []; for (let i = 0; i < 7; i++) { const d = new Date(day); d.setDate(d.getDate() - 6 + i); D.push(d); }
     let sec = 0, top = 0; for (const m of all) { sec += m.duration || 0; const v = m.speedMax || 0; if (v > top) top = v; for (let i = 6; i >= 0; i--) if (m.startedAt >= D[i].getTime()) { if (i < 6 || m.startedAt < day.getTime() + 864e5) cnt[i]++; break; } }
@@ -157,7 +157,7 @@ const ML = (() => {
     const PK = { acc: num(Math.max(m.accMax, m.decMax), 2), jerk: num(m.jerk, 2), vibV: num(m.vibV && m.vibV.n ? m.vibV.pp95 : null, 1), vibL: num(m.vibL && m.vibL.n ? m.vibL.pp95 : null, 1), vibF: num(N ? N.vibF.n ? N.vibF.pp95 : null : m.vibF && m.vibF.n ? m.vibF.pp95 : null, 1), speed: num(m.speedMax, 1), fa: N ? num(Math.max(N.accMax, N.decMax), 2) : "", speedF: N ? num(N.speedMax, 1) : "" };
     const G = { acc: ev.acc.s, jerk: ev.jerk.s, vibV: ev.vibV.s, vibL: ev.vibL ? ev.vibL.s : "", speed: ev.speed.s, fa: N ? (ev.fa.a === ev.fa.d ? ev.fa.a : `${ev.fa.a}·${ev.fa.d}`) : "", vibF: ev.vibF ? ev.vibF.s : "", speedF: "" };
     const list = SERIES.filter(s => (s.key !== "vibL" || m.vibL) && (s.key !== "vibF" || (!N && m.vibF && m.vibF.n))).concat(N ? SERIES_INC : []); list.unshift(list.splice(list.findIndex(s => s.key === "speed"), 1)[0]);   // 속력 그래프를 맨 앞에
-    box.innerHTML = `<div class="ml-title" id="dHead"><button class="bk" id="dBack" aria-label="뒤로">${I.back}</button>${(N ? I.slope : I.lift).replace('"mi"', '"mi el"').replace('fill="currentColor"', `fill="${BLUE}"`)}<h2></h2></div>
+    box.innerHTML = `<div class="ml-title" id="dHead"><button class="bk" id="dBack" aria-label="뒤로">${I.back}</button>${(N ? I.slope : I.lift).replace('"mi"', '"mi el"').replace('fill="currentColor"', 'fill="var(--b1)"')}<h2></h2></div>
       <div class="ml-sep"><span>${dateShort(r.startedAt)}</span><span>${clock(m.duration)}</span>${!N && floors >= 1 ? `<span>약 ${floors}층</span>` : ""}${r.demo ? "<span>데모</span>" : r.imported ? "<span>가져옴</span>" : ""}</div>
       <div class="ml-stat"><div class="a">${s3([[num(N ? along : m.speedMax, 1), "최고 속력", "m/min"], [vibTxt(m), "종합 흔들림", "gal"], [num(N ? N.distAlong : m.distance, 1), "이동 거리", "m"]])}</div><div>${s3([[num(m.accMax / sn, 2), "가속", "m/s²"], [num(m.decMax / sn, 2), "감속", "m/s²"], [num(m.jerk, 2), "저크", "m/s³"]])}</div></div>
       <div class="ml-ai"><h4>${I.star}AI 평가</h4><p>${esc(ev.overall)}</p>${say ? `<div><span>가감속</span>${esc(say)}</div>` : ""}</div>
@@ -166,7 +166,7 @@ const ML = (() => {
       ${list.map(s => `<div class="ml-ch"><h3>${s.title}<i></i><span>${PK[s.key]} ${PK[s.key] === "—" ? "" : s.unit}</span><em>${esc(G[s.key] || "")}</em></h3><canvas class="chart" id="dc-${s.key}"></canvas></div>`).join("")}`;
     detail.renderHead();
     $("#dBack").onclick = () => nav.back(); $("#dEdit").onclick = () => records.renameDlg(r.id, r.name); $("#dDel").onclick = () => detail.remove(); $("#dExp").onclick = () => records.exportOne(r.id); $("#dSim").onclick = () => ctl.playRecord(r); if ($("#dVid")) $("#dVid").onclick = () => videoMaker.run(r);
-    list.forEach(s => new Chart($(`#dc-${s.key}`), { values: S[s.key], rate: r.rate, color: BLUE, half: s.half, dec: s.dec, unit: s.unit, room: 1.36, lazy: true, tap: true, marks: s.key === "speed" || s.key === "speedF" ? "peak" : true, spans: (s.key === "vibV" || s.key === "vibL" || s.key === "vibF") && m.cruise.length ? m.cruise : null, pauses: m.pauses }));
+    list.forEach(s => new Chart($(`#dc-${s.key}`), { values: S[s.key], rate: r.rate, color: line(), half: s.half, dec: s.dec, unit: s.unit, room: 1.36, lazy: true, tap: true, marks: s.key === "speed" || s.key === "speedF" ? "peak" : true, spans: (s.key === "vibV" || s.key === "vibL" || s.key === "vibF") && m.cruise.length ? m.cruise : null, pauses: m.pauses }));
   }
 
   /* ───── 처음 켤 때 한 번: 라이트 전용 자리 만들기 (다른 모드에서는 CSS가 숨긴다) ───── */
@@ -175,7 +175,6 @@ const ML = (() => {
     if (mounted) return; mounted = true;
     $("#pHome").insertBefore(el('<div id="mlHead" class="ml-only"></div>'), $("#pHome").firstElementChild);
     $("#pRecords").insertBefore(el('<div id="mlSel" class="ml-only"></div>'), $("#recTop")); $("#pRecords").insertBefore(el('<div id="mlRec" class="ml-only" hidden></div>'), $("#recTop"));
-    $("#recTop").appendChild(el('<button id="btnPick">선택</button>')); $("#btnPick").onclick = () => records.startSelect("pick");
     [["#navRecords", "list"], ["#navHome", "lift"], ["#navSettings", "gear"]].forEach(([b, i]) => $(b).appendChild(el(I[i])));
     const h = $("#pSettings > .top h2"); h.insertBefore(el(I.gear, "ml-only"), h.firstChild);
     $("#simBar").insertBefore(el(`<button id="simStop" class="ml-only" aria-label="시뮬레이션 정지">${I.stop}</button>`), $("#simBar").firstElementChild); $("#simStop").onclick = () => ctl.endReplay(true);
@@ -184,16 +183,16 @@ const ML = (() => {
   }
 
   return {
-    on: false, blue: BLUE, I,
-    /** theme.apply()가 부른다. 밝은 화면 ↔ 어두운 화면이 바뀌면 보이는 화면만 다시 그린다 (새로 고치지 않아 측정이 끊기지 않는다) */
+    on: false, line,
+    /** theme.apply()가 부른다. 최소 모드 ↔ 다른 모드, 라이트 ↔ 다크가 바뀌면 보이는 화면만 다시 그린다 (새로 고치지 않아 측정도 끊기지 않는다) */
     sync() {
-      const on = lowSpec.flat() && theme.resolved() === "light"; if (on) page(nav.page != null && !nav.overlay ? nav.page : 0);
-      if (on === this.on) return; this.on = on; root.classList.toggle("ml", on); if (on) mount();
-      $("#recTop h2").innerHTML = on ? '최근 기록 <span class="rec-n" id="recN"></span>' : "기록 관리"; $("#pHome").classList.remove("home-live-detail"); V = H = null;
-      if (!home.layout) return;                                        // 앱을 켜는 중: 아직 그린 화면이 없다
-      home.leaving = false; home.layout = ""; $("#homeActions").dataset.k = ""; home.render(); records._key = ""; records.draw(false); if (records.selecting) records.renderBar();
-      if (nav.overlay === "record" && detail.rec) detail.render(); settings.renderMode(); nav.place(); nav.moveOrb();
+      const on = lowSpec.flat(), k = on ? `ml-${dark()}` : ""; if (k === this.k) return;
+      const was = this.on; this.k = k; this.on = on; root.classList.toggle("ml", on); if (on) { mount(); page(nav.overlay ? 0 : nav.page); }
+      if (was !== on) { $("#recTop h2").innerHTML = on ? '최근 기록 <span class="rec-n" id="recN"></span>' : "기록 관리"; $("#pHome").classList.remove("home-live-detail"); }
+      if (home.layout) repaint();                                      // 앱을 켜는 중이면 아직 그린 화면이 없다
     },
+    /** 다시 그리기 전에 app.js가 부른다: 예전 화면의 글자 자리를 잊는다 */
+    forget() { V = H = null; },
     page, head, recHead, row, selBar, holdHtml, rideView,
     want: () => (ctl.state !== "measure" ? "ml-idle" : home.detail ? "live-detail" : ctl.incl ? "ml-incl" : "ml-live"),
     build(body, kind) { V = null; $("#pHome").classList.toggle("home-live-detail", kind === "live-detail"); if (kind === "live-detail") return false; head(); kind === "ml-idle" ? buildIdle(body) : buildLive(body, kind === "ml-incl"); return true; },

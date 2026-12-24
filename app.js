@@ -18,7 +18,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const p2 = n => String(n).padStart(2, "0");
 const fmtDate = ms => { const d = new Date(ms); return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${"일월화수목금토"[d.getDay()]}) ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
-/** 올해면 연도를 뺀 날짜 (최소 모드의 좁은 머리글) */
+/** 올해면 연도를 뺀 날짜: 목록·머리글이 한 줄에 들어오게 */
 const dateShort = ms => fmtDate(ms).replace(`${new Date().getFullYear()}년 `, "");
 const fmtDur = s => s >= 60 ? `${Math.floor(s / 60)}분 ${p2(Math.floor(s % 60))}초` : `${s.toFixed(1)}초`;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -28,7 +28,7 @@ const prefs = {
 };
 
 /** 성능 모드 (2026-12-01): 다섯 단계. 고르는 값 prefs perf = "1" 최소 · "2" 낮음 · "3" 보통 · "4" 높음 · "5" 극한
-    최소 = 평면 디자인(유리·반투명·흐림 없음) + 영향 작은 애니메이션만 · 낮음 = 모든 애니메이션 끔 · 보통 = 영향 작은 것만(버튼·화면 전환 등. 물 높이 변화는 바로 바뀜: 2026-12-01 실기기에서 높음과 차이가 작아 더 낮춤)
+    최소 = 따로 만든 가벼운 화면(minlight.js, 유리·반투명·흐림 없음) · 낮음 = 모든 애니메이션 끔 · 보통 = 영향 작은 것만(버튼·화면 전환 등. 물 높이 변화는 바로 바뀜: 2026-12-01 실기기에서 높음과 차이가 작아 더 낮춤)
     높음 = + 영향 중간(카드 등장·숫자 올라가기·유리 흐림) · 극한 = 전부(그래프 그리기·AI 테두리·물결·큐브 찰랑임). 영상 만들기는 어느 단계에도 영향받지 않는다.
     보통·높음은 유리 게이지의 곱하기·화면 합성(mix-blend-mode)을 일반 합성으로 바꾼 '가벼운 유리'(glass-lite, 보통은 한 걸음 더: 물 마스크도 없앤 glass-bare): 합성이 움직일 때 GPU를 많이 써서 (2026-12-01 실기기 확인)
     옛 값 lowspec "1"(저사양) → 낮음, "2"(중사양) → 보통, 그 밖에는 높음 */
@@ -53,7 +53,7 @@ const isF43 = () => {
 };
 /** 화면 종류 (해상도·비율·가로세로 회전으로 판단): flip 플립 커버(거의 정사각) · fold 폴더블 커버(세로로 아주 긴 화면(가로세로비 2.25 이상, 폴드 7·8 커버 포함)) · wide 태블릿 가로 · phone 일반 */
 const uiMode = () => {
-  if (lowSpec.flat()) return "phone";   // 최소 모드: 세로 화면 하나 (Lite 방식, 2026-12-15)
+  if (lowSpec.flat()) return "phone";   // 최소 모드: 세로 화면 하나
   const w = innerWidth, h = innerHeight, lo = Math.min(w, h), hi = Math.max(w, h);
   if (lo > 0 && hi / lo <= 1.3 && hi <= 640) return "flip";
   if (w < h && h / w >= 2.25 && w <= 480) return "fold";
@@ -92,11 +92,20 @@ function applyMode() {
   return was !== m;
 }
 applyMode();
+/** 보이는 화면을 모두 다시 그린다 (성능 모드·테마를 바꿨을 때). 앱을 새로 불러오지 않으므로 측정·보던 자리가 그대로다 (2026-12-24) */
+function repaint() {
+  ML.forget(); home.leaving = false; home.layout = ""; $("#homeActions").dataset.k = ""; home.render();
+  records._key = ""; records.draw(false); if (records.selecting) records.renderBar();
+  if (nav.overlay === "record" && detail.rec) detail.render();
+  settings.renderMode(); nav.place(); nav.moveOrb();
+}
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ICON = {
   sim: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10.2 8.6l5 3.4-5 3.4z" fill="currentColor"/></svg>',
   film: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="13" height="14" rx="2.5"/><path d="M16 10l5-3v10l-5-3z"/></svg>',
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>',
+  out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14V3m0 0L8 7m4-4l4 4"/><path d="M4 15v3a3 3 0 003 3h10a3 3 0 003-3v-3"/></svg>',
+  more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg>',
   del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
@@ -108,7 +117,7 @@ const ICON = {
   // AI 평가 칩의 별: 별 모양에 꼭 맞춘 틀 (틀의 가운데 = 별의 가운데 → 옆 글자 가운데와 맞춘다)
   aiStar: '<svg class="ai-star" viewBox="4.5 2.5 15 15.1" fill="currentColor"><path d="M12 2.5c.6 4.6 2.9 6.9 7.5 7.5v.1c-4.6.6-6.9 2.9-7.5 7.5h-.1c-.6-4.6-2.9-6.9-7.5-7.5V10c4.6-.6 6.9-2.9 7.5-7.5z"/></svg>',
   play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 001.5.9l10.4-6.5a1 1 0 000-1.8L9.5 4.6A1 1 0 008 5.5z"/></svg>',
-  get pause() { return lowSpec.flat() ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M9.5 6v12M14.5 6v12"/></svg>' : '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.4"/><rect x="13.5" y="5" width="4" height="14" rx="1.4"/></svg>'; },
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.4"/><rect x="13.5" y="5" width="4" height="14" rx="1.4"/></svg>',
   reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 11-2.34-5.66"/><path d="M20 4v5h-5"/></svg>',
 };
 
@@ -192,7 +201,7 @@ const theme = {
     const r = this.resolved();
     document.documentElement.dataset.ui = r; ML.sync(); cssVarC.clear();   // 바로 아래 다시 그리기가 새 색을 읽도록
     const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = gt.on ? GT.META[gt.id].base : r === "dark" ? "#0A0E1B" : "#E9EDF5";
-    document.querySelectorAll("#themeOpts .theme-opt").forEach(b => b.classList.toggle("on", b.dataset.theme === this.pref));
+    document.querySelectorAll("#themeOpts button").forEach(b => b.classList.toggle("on", b.dataset.theme === this.pref));
     if (ML.on) ML.page(nav.overlay ? 0 : nav.page);
     charts.redrawAll();
     if (typeof bgFx !== "undefined") bgFx.apply();
@@ -293,7 +302,7 @@ class TriGauge {
       <clipPath id="wk${id}"><path class="water" style="transform:translateY(200px)" d="${WAVE}"/></clipPath>
       <mask id="s${id}"><image href="assets/glass-tri-sil.webp" x="14" y="14" width="172" height="172"/></mask>
       <mask id="m${id}"><rect width="200" height="200" fill="#000"/><g class="water" style="transform:translateY(200px)"><path class="w1" d="${WAVE}" fill="#fff"/></g></mask></defs>
-      ${G("tg-l")}${G("tg-d")}<path class="tg-flat" d="${d}"/>
+      ${G("tg-l")}${G("tg-d")}
       <g class="tg-mk" mask="url(#s${id})" style="--fc:url(#fc${id});--fb:url(#fb${id})"><g class="tg-w"><rect width="200" height="200" fill="url(#gw${id})" mask="url(#m${id})" style="--wc:url(#wk${id})"/></g>
         <g class="water" style="transform:translateY(200px)"><path class="wl" d="${WAVE_LINE}" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1.4"/></g></g>
       ${G("tg-l tg-top")}${G("tg-d tg-top")}</svg>`;
@@ -372,7 +381,7 @@ var bgFx = {
   coordPage(p) {
     if (p === 0) return [1, 1];                                   // 기록보기
     if (p === 2) return [1, 0];                                   // 설정
-    return (typeof home !== "undefined" && home.detail) ? [2, 2] : [2, 1];   // 측정화면 (자세히 / 간단히)
+    return (typeof home !== "undefined" && home.detail && ctl.state === "measure") ? [2, 2] : [2, 1];   // 측정화면 (자세히 / 간단히)
   },
   coord() {
     if (typeof nav !== "undefined" && nav.overlay === "record") {
@@ -640,95 +649,8 @@ class ThemeGauge {
   }
   quick() { this.cur = this.tgt; this.paint(); return this; }
 }
-/* ───────── 원형 선 계기판 게이지: 가는 호 + 눈금, 끝점은 GPU transform ───────── */
-const DIAL_ARC = "M40.6 159.4A84 84 0 1 1 159.4 159.4";
-const DIAL_TICKS = (() => { let t = ""; for (let i = 0; i <= 54; i++) { const a = (135 + 270 * i / 54) * Math.PI / 180, mj = i % 9 === 0, r0 = mj ? 93 : 95.5; t += `<line x1="${(100 + r0 * Math.cos(a)).toFixed(1)}" y1="${(100 + r0 * Math.sin(a)).toFixed(1)}" x2="${(100 + 99 * Math.cos(a)).toFixed(1)}" y2="${(100 + 99 * Math.sin(a)).toFixed(1)}" stroke="rgba(255,255,255,${mj ? .42 : .16})" stroke-width="${mj ? 1.2 : .8}"/>`; } return t; })();
-/** 기록 목록용 속력 링 (정적 SVG) */
-const recDial = m => {
-  const sp = m.incl ? m.incl.speedMax : m.speedMax, v = clamp(sp / (m.incl ? LEGEND_INC.spd : LEGEND.spd), 0, 1), arc = "M9.98 34.02A17 17 0 1 1 34.02 34.02";
-  return `<svg class="rdial k-spd" viewBox="0 0 44 44" width="56" height="56" aria-hidden="true"><path d="${arc}" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="2" stroke-linecap="round"/><path d="${arc}" pathLength="100" fill="none" stroke="#A89CFF" stroke-width="2" stroke-linecap="round" stroke-dasharray="${(v * 100).toFixed(1)} 200"${v < 0.004 ? ' opacity="0"' : ""}/><text x="22" y="25.5" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="300">${sp.toFixed(1)}</text></svg>`;
-};
-class LineSphere {
-  constructor(kind, size, small) {
-    this.el = document.createElement("div");
-    this.el.className = `lsphere k-${kind}${small ? " sm" : ""}`;
-    this.el.style.cssText = `--d:${size}px`;
-    this.el.innerHTML = `<svg class="dial-svg" viewBox="0 0 200 200" aria-hidden="true">${DIAL_TICKS}<path class="trk" d="${DIAL_ARC}" fill="none" stroke-width="2.4" stroke-linecap="round"/><path class="val" d="${DIAL_ARC}" pathLength="100" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="100 200" stroke-dashoffset="100" style="opacity:0"/><g class="dot"><circle cx="40.6" cy="159.4" r="4.2" fill="#fff"/></g></svg><div class="nums"></div>`;
-    this.val = this.el.querySelector(".val");
-    this.dot = this.el.querySelector(".dot");
-    this.nums = this.el.querySelector(".nums");
-    this.lv = -1;
-  }
-  level(v) {
-    v = clamp(v, 0, 1); if (Math.abs(v - this.lv) < 0.003) return this;
-    this.lv = v;
-    this.val.style.strokeDashoffset = (100 - v * 100).toFixed(1);
-    this.val.style.opacity = v < 0.004 ? 0 : 1;
-    this.dot.style.transform = `rotate(${(270 * v).toFixed(1)}deg)`;
-    return this;
-  }
-  text(main, sub, unit) {
-    const key = `${main}|${sub}|${unit}`; if (key === this.key) return this; this.key = key;
-    const len = Math.max(String(main).length, sub != null ? String(sub).length : 0);
-    this.nums.style.setProperty("--k", len > 5 ? (5 / len).toFixed(3) : 1);
-    this.nums.innerHTML = main === "" ? "" : `<div class="stack${sub != null ? " two" : ""}"><span class="n">${esc(main)}</span>${sub != null ? `<span class="n">${esc(sub)}</span>` : ""}<span class="u">${esc(unit)}</span></div>`;
-    return this;
-  }
-  quick(on) { this.el.classList.toggle("quick", on); return this; }
-}
-
-
-let LTRI = 0;
-class LineTri {
-  static path(r = 24) {
-    const P = [[14, 14], [14, 186], [186, 186]];
-    const pt = (a, b, d) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); return [a[0] + dx / L * d, a[1] + dy / L * d]; };
-    let d = "";
-    for (let i = 0; i < 3; i++) {
-      const p = P[i], R = r * (i === 1 ? 1 : 1.35), a = pt(p, P[(i + 2) % 3], R), b = pt(p, P[(i + 1) % 3], R);
-      d += `${i ? "L" : "M"}${a[0].toFixed(1)} ${a[1].toFixed(1)}Q${p[0]} ${p[1]} ${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
-    }
-    return d + "Z";
-  }
-  static svg(id, d) {
-    return `<svg viewBox="0 0 200 200" class="tri-svg" aria-hidden="true"><defs><clipPath id="fc${id}"><path d="${d}"/></clipPath></defs>
-      <g clip-path="url(#fc${id})">
-        <g class="water" style="transform:translateY(190px)">
-          <rect x="0" y="0" width="200" height="200" fill="var(--ac)" fill-opacity=".20"/>
-          <line x1="0" y1=".5" x2="200" y2=".5" stroke="var(--ac)" stroke-width="1.6"/>
-        </g>
-      </g>
-      <path d="${d}" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
-  }
-  constructor(kind, size, unit) {
-    const id = "lt" + ++LTRI, d = LineTri.path();
-    this.el = document.createElement("div"); this.el.className = `tri ltri k-${kind}`; this.el.style.cssText = `--d:${size}px`;
-    this.el.innerHTML = LineTri.svg(id, d) + `
-      ${kind === "lat" ? "" : `<div class="tri-v"><b></b><i>수직</i></div>`}<div class="tri-h"><b></b>${kind === "lat" ? "" : "<i>앞뒤</i>"}</div>${kind === "spd" ? `<div class="tri-s"><b></b><i>경사 방향</i></div>` : ""}<div class="tri-u">${unit || ""}</div>`;
-    this.water = this.el.querySelector(".water");
-    this.vb = this.el.querySelector(".tri-v b");
-    this.hb = this.el.querySelector(".tri-h b");
-    this.sb = this.el.querySelector(".tri-s b");
-    this.lv = -1;
-  }
-  level(v) {
-    v = clamp(v, 0, 1); if (Math.abs(v - this.lv) < 0.003) return this;
-    this.lv = v;
-    const shown = v <= 0 ? -0.02 : Math.max(v, 0.045);
-    this.water.style.transform = `translateY(${(186 - shown * 172).toFixed(1)}px)`;
-    return this;
-  }
-  vals(vert, fore, along) {
-    if (vert != null && this.vb) this.vb.textContent = vert;
-    if (fore != null) this.hb.textContent = fore;
-    if (along != null && this.sb) this.sb.textContent = along;
-    return this;
-  }
-}
-
-
-const mkSphere = (k, size, small) => lowSpec.flat() ? new LineSphere(k, size, small) : gt.on ? new ThemeGauge("c", k, size) : new Sphere(k, size);
-const mkTri = (k, size, unit) => lowSpec.flat() ? new LineTri(k, size, unit) : gt.on ? new ThemeGauge("t", k, size, unit) : new TriGauge(k, size, unit);
+const mkSphere = (k, size) => gt.on ? new ThemeGauge("c", k, size) : new Sphere(k, size);
+const mkTri = (k, size, unit) => gt.on ? new ThemeGauge("t", k, size, unit) : new TriGauge(k, size, unit);
 /** 기록 목록의 작은 게이지: 보일 때만 그린다 (기록이 많아도 가볍게). 12단계로 거칠게 나눠 그릴 장수를 줄인다 */
 const TGM_N = 12;
 const tgMini = (shape, kind, v, main, unit) => `<div class="tgm k-${kind}" data-g="${shape}|${kind}|${Math.round(clamp(v, 0, 1) * TGM_N)}|${esc(gtText(main))}|${unit}"></div>`;
@@ -1412,7 +1334,7 @@ const home = {
       //  세로: 제목을 게이지 오른쪽 위 빈자리에 얹어 세로 공간을 아낀다 / 가로: 왼쪽 숫자를 앞 게이지의 빗변 옆 빈자리에 겹쳐 놓는다
       const old = wide ? clamp(Math.min(innerHeight - 300, (innerWidth - 220) / 3.9), 130, 300) : clamp((innerHeight - 60 - 70 - 110 - 3 * 76) / 3, 96, 170);
       const fit = wide ? Math.min((innerWidth - 60) / 3.97, innerHeight - 380) : Math.min((innerHeight - 250 - 3 * 34) / 3, innerWidth - 24 - 112 - 46);
-      const size = flip ? Math.round(Math.max(60, Math.min((innerWidth - 56 - 8 - 28 - 8) / 3.97, innerHeight - 200))) : Math.round(Math.max(lowSpec.flat() ? 74 : 90, Math.min(old * 1.3, fit)));
+      const size = flip ? Math.round(Math.max(60, Math.min((innerWidth - 56 - 8 - 28 - 8) / 3.97, innerHeight - 200))) : Math.round(Math.max(90, Math.min(old * 1.3, fit)));
       body.innerHTML = `<div class="incl ${wide || flip ? "row" : ""}" style="--d:${size}px"><div class="incl-msg" id="inclMsg"><div class="glass"><h3></h3><p></p><span class="pill"></span></div></div>
         <div class="tris">${[["acc", "가감속도", "m/s²"], ["lat", "종합 흔들림", "gal"], ["spd", "속력", "m/min"]].map(([k, t, u], i) =>
           `<div class="item fade-in" style="animation-delay:${0.1 + i * 0.1}s"><div class="lbl">${t}</div><div class="g" id="tg-${k}"></div></div>`).join("")}</div></div>`;
@@ -1423,25 +1345,16 @@ const home = {
       this.inclMsg();
       fitLbls(body); document.fonts && document.fonts.ready.then(() => fitLbls(body));
     } else if (kind === "live-simple") {
-      if (lowSpec.flat()) {   // 최소 모드: 속력이 메인 게이지 (Lite 방식)
-        const av = innerHeight - 60 - 70 - 110;
-        const sm = Math.round(clamp(Math.min((innerWidth - 48) / 2.2, av * 0.26), 96, 150));
-        const hero = Math.round(clamp(Math.min(innerWidth - 48, av - sm - 96), 150, 260));
-        body.innerHTML = `<div class="triple"><div class="item hero"><div class="lbl">현재 속력</div><div id="tr-spd"></div></div>
-          <div class="pair">${[["lat", "종합 흔들림"], ["acc", "가감속도"]].map(([k, t]) => `<div class="item"><div class="lbl">${t}</div><div id="tr-${k}"></div></div>`).join("")}</div></div>`;
-        this.trip = {}; this.liveAt = {};
-        for (const k of ["spd", "lat", "acc"]) { const s = mkSphere(k, k === "spd" ? hero : sm, k !== "spd"); $(`#tr-${k}`).appendChild(s.el); s.level(0); if (k === "lat") s.text("0.0", null, "gal"); this.trip[k] = s; }
-      } else {
-        const avail = innerHeight - 60 - 70 - 110 - 3 * 44;
-        // 가로 화면: 세 게이지를 옆으로 나란히, 화면 높이에 맞춰 크게 / 플립 커버: 작은 정사각 화면에 나란히 / 폴더블 커버: 세로로 길어 더 크게
-        const size = isFlip() ? Math.round(clamp(Math.min((innerWidth - 56 - 8 - 28 - 12) / 3, innerHeight - 160), 60, 130))
-          : isWide() ? Math.round(clamp(Math.min((innerHeight - 260) * 0.95, (innerWidth - 160) / 3.6), 150, 340))
-          : Math.round(clamp(avail / 3, 104, isFold() ? Math.min(innerWidth - 70, 250) : 176));
-        body.innerHTML = `<div class="triple">${[["acc", "가감속도"], ["lat", "종합 흔들림"], ["spd", "현재 속력"]].map(([k, t], i) =>
-          `<div class="item fade-in" style="animation-delay:${i * 0.1}s"><div class="lbl">${t}</div><div id="tr-${k}"></div></div>`).join("")}</div>`;
-        this.trip = {}; this.liveAt = {};
-        for (const k of ["acc", "lat", "spd"]) { const s = mkSphere(k, size); $(`#tr-${k}`).appendChild(s.el); s.level(0); if (k === "lat") s.text("0.0", null, "gal"); this.trip[k] = s; }
-      }
+      const avail = innerHeight - 60 - 70 - 110 - 3 * 44;
+      // 가로 화면: 세 게이지를 옆으로 나란히, 화면 높이에 맞춰 크게 / 플립 커버: 작은 정사각 화면에 나란히 / 폴더블 커버: 세로로 길어 더 크게
+      // 낮은 화면(690 이하)은 게이지 이름을 줄여(CSS) 아래 버튼이 하단 바에 가리지 않게 (2026-12-24)
+      const size = isFlip() ? Math.round(clamp(Math.min((innerWidth - 56 - 8 - 28 - 12) / 3, innerHeight - 160), 60, 130))
+        : isWide() ? Math.round(clamp(Math.min((innerHeight - 260) * 0.95, (innerWidth - 160) / 3.6), 150, 340))
+        : Math.round(clamp((avail - (innerHeight <= 690 ? -24 : 20)) / 3, 76, isFold() ? Math.min(innerWidth - 70, 250) : 176));
+      body.innerHTML = `<div class="triple">${[["acc", "가감속도"], ["lat", "종합 흔들림"], ["spd", "현재 속력"]].map(([k, t], i) =>
+        `<div class="item fade-in" style="animation-delay:${i * 0.1}s"><div class="lbl">${t}</div><div id="tr-${k}"></div></div>`).join("")}</div>`;
+      this.trip = {}; this.liveAt = {};
+      for (const k of ["acc", "lat", "spd"]) { const s = mkSphere(k, size); $(`#tr-${k}`).appendChild(s.el); s.level(0); if (k === "lat") s.text("0.0", null, "gal"); this.trip[k] = s; }
       fitLbls(body);
     } else {
       const stats = `<div class="stat-row fade-in">
@@ -1455,7 +1368,7 @@ const home = {
         body.innerHTML = `<div class="fl-strip" id="flStripH"><section class="fl-pg">${stats}</section>${pg.join("")}</div><div class="fl-dots" id="flDotsH">${"<i></i>".repeat(pg.length + 1)}</div>`;
         flipDots($("#flStripH"), $("#flDotsH"));
       } else body.innerHTML = `${stats}<div class="charts">${SERIES.map(cc).join("")}</div>`;
-      this.liveCharts = SERIES.map(s => new Chart($(`#lc-${s.key}`), { values: [], rate: FS, color: ML.on ? ML.blue : serCol(s), half: s.half, dec: s.dec, unit: s.unit, window: LIVE_WIN }));
+      this.liveCharts = SERIES.map(s => new Chart($(`#lc-${s.key}`), { values: [], rate: FS, color: ML.on ? ML.line() : serCol(s), half: s.half, dec: s.dec, unit: s.unit, window: LIVE_WIN }));
       // 화면 밖 그래프는 그리지 않는다
       if (this.liveIO) this.liveIO.disconnect();
       this.liveIO = new IntersectionObserver(es => es.forEach(e => { const ch = this.liveCharts.find(c => c.c === e.target); if (ch) ch.visible = e.isIntersecting; }));
@@ -1497,7 +1410,6 @@ const home = {
     else if (ctl.mode === "manual" && ctl.state === "idle") { bt = `<button class="pill-btn primary" id="bStart">${ICON.play}측정 시작</button>`; }
     else if (ctl.mode === "manual" && ctl.state === "wait" && !settling) subT = "휴대폰이 1초 동안 안정되면 측정을 시작해요.";
     else if (ctl.needDisturb && ctl.mode === "auto") subT = "휴대폰을 다시 내려놓으면 새 측정을 시작해요.";
-    if (this.detail && !subT) subT = "측정이 시작되면 그래프로 자세히 보여 드려요.";
     let ch = !same;
     if (sub.textContent !== subT) { sub.textContent = subT; ch = true; }
     if (btns.dataset.k !== bt) { ch = true;
@@ -1509,12 +1421,11 @@ const home = {
   },
   renderActions() {
     const measuring = ctl.state === "measure", ph = measuring ? ctl.phase : "";
-    const rp = ctl.replay, k = `${measuring}|${this.detail}|${ctl.mode}|${ph}|${rp ? "r" : ""}`;
+    const rp = ctl.replay, k = `${measuring}|${this.detail}|${ctl.mode}|${ph}|${rp ? "r" : ""}|${isWide()}`;
     const box = $("#homeActions"); if (box.dataset.k === k) return; box.dataset.k = k;
-    const tog = `<button class="tog-text ${this.detail ? "up" : ""}" id="bTog">${ICON.chev}${this.detail ? "접을래요" : "자세히 볼래요"}</button>`;   // 화살표 + 글자만 (2026-11-25)
-    const flat = lowSpec.flat(), tog1 = flat && !measuring ? "" : tog;   // 최소 모드(9:16): 대기 중엔 '자세히'가 할 일이 없어 빼고, 측정 중 정지는 둥근 아이콘으로 줄여 한 줄에 담는다 (2026-12-24)
-    const stop = !measuring ? "" : flat && !rp && ph === "run" ? `<button class="pill-btn danger sq" id="bStop" aria-label="${ctl.mode === "auto" ? "즉시 정지" : "측정 종료"}">${ICON.stop}</button>` : rp ? `<button class="pill-btn danger sq" id="bStop" aria-label="시뮬레이션 정지">${ICON.stop}</button>`
-      : `<button class="pill-btn danger" id="bStop">${ICON.stop}${ctl.mode === "auto" ? "즉시 정지" : "측정 종료"}</button>`;
+    const tog = !measuring ? "" : `<button class="tog-text ${this.detail ? "up" : ""}" id="bTog">${ICON.chev}${this.detail ? "접을래요" : "자세히 볼래요"}</button>`;   // 화살표 + 글자만 (2026-11-25)
+    const end = ctl.mode === "auto" ? "즉시 정지" : "측정 종료", sq = rp || (ph === "run" && !isWide());   // 버튼이 네 개인 좁은 화면에서는 정지를 둥근 아이콘으로 (2026-12-24)
+    const stop = !measuring ? "" : `<button class="pill-btn danger${sq ? " sq" : ""}" id="bStop" aria-label="${rp ? "시뮬레이션 정지" : end}">${ICON.stop}${sq ? "" : end}</button>`;
     const cancel = !measuring && ctl.state === "wait" ? `<button class="pill-btn" id="bCancel">취소</button>` : "";
     if (ML.on) {
       box.innerHTML = ML.actions(ph, rp);
@@ -1523,14 +1434,14 @@ const home = {
       // 일시정지 → 측정 재개 (0.3초 이상 길게 눌렀다 떼기)
       const calib = ph === "calib";
       box.innerHTML = `<div class="pause-note glass" id="pNote">${calib ? "센서를 보정하고 있어요.<br>휴대폰을 그대로 두세요."
-          : flat ? "재개 버튼을 <b>0.3초 이상</b> 눌렀다 떼면 이어서 측정해요." : "측정 재개 버튼을 <b>0.3초 이상</b> 길게 눌렀다 떼면<br>1초간 센서를 보정하고 바로 이어서 측정해요."}</div>
+          : "측정 재개 버튼을 <b>0.3초 이상</b> 길게 눌렀다 떼면<br>1초간 센서를 보정하고 바로 이어서 측정해요."}</div>
         <div class="toggle-wrap act-row"><span class="act-grp"><button class="pill-btn primary hold ${calib ? "calib" : ""}" id="bResume" ${calib ? "disabled" : ""}><i class="fill"></i>${ICON.play}<span>${calib ? "보정 중" : "측정 재개"}</span></button>${stop}</span></div>`;
       if (!calib) this.bindHold($("#bResume"), () => ctl.recalibrate(), () => {
         const n = $("#pNote"); n.classList.remove("nudge"); void n.offsetWidth; n.classList.add("nudge"); });
     } else {
       const pause = !measuring || rp ? "" : `<button class="pill-btn round hold" id="bPause" aria-label="일시정지 (0.3초 이상 길게 누르기)" title="0.3초 이상 길게 눌렀다 떼면 일시정지"><i class="fill"></i>${ICON.pause}</button>`;
       const reset = !measuring || rp ? "" : `<button class="pill-btn round hold" id="bReset" aria-label="리셋 (0.3초 이상 누르고 떼기)" title="0.3초 이상 누르고 떼면 리셋"><i class="fill"></i>${ICON.reset}</button>`;
-      box.innerHTML = `<div class="toggle-wrap act-row">${tog1}${measuring ? `<span class="act-grp">${reset}${pause}${stop}</span>` : cancel}</div>`;
+      box.innerHTML = `<div class="toggle-wrap act-row">${tog}${measuring ? `<span class="act-grp">${reset}${pause}${stop}</span>` : cancel}</div>`;
     }
     if ($("#bTog")) $("#bTog").onclick = () => { this.detail = !this.detail; this.render(); unstick($("#pHome")); };
     if (rp) {                                                    // 시뮬레이션: 정지만 (일시정지·리셋은 타임라인으로 대신)
@@ -1638,7 +1549,7 @@ const finder = {
 };
 
 const records = {
-  selecting: null, sel: new Set(), items: [], all: [], anchor: null,   // selecting: null | "export" | "delete"
+  selecting: false, sel: new Set(), items: [], all: [], anchor: null,   
   searching: false, q: "",
   /** 저장소에서 다시 읽고 그린다 */
   async render() {
@@ -1650,6 +1561,7 @@ const records = {
   draw(anim) {
     const list = $("#recList"), q = this.searching ? this.q.trim().toLowerCase() : "";
     this.items = q ? this.all.filter(m => this.hayOf(m).some(h => finder.find(q, h))) : this.all;
+    $("#btnPick").hidden = !this.all.length;
     if (ML.on) ML.recHead();
     if (!this.all.length) {
       this._key = ""; list.innerHTML = `<div class="empty">아직 측정 기록이 없어요.<br>홈에서 휴대폰을 내려놓으면 측정이 시작돼요.</div>`;
@@ -1666,10 +1578,9 @@ const records = {
       const fitMini = t => (t.length >= 6 ? ' style="font-size:10.5px"' : t.length === 5 ? ' style="font-size:12px"' : "");   // 239.6처럼 긴 숫자는 원 안에 들어가게 줄임
       return `<article class="rec-card glass ${this.sel.has(m.id) ? "sel" : ""} ${this.anchor === k ? "anchor" : ""}" data-id="${esc(m.id)}" data-k="${k}" tabindex="0">
         <div class="rc-head"><span class="check"></span>
-          <div class="t"><div class="rc-name"><span class="nm">${q ? finder.mark(m.name || fmtDate(m.startedAt), finder.find(q, m.name || fmtDate(m.startedAt))) : esc(m.name || fmtDate(m.startedAt))}</span>${m.demo ? '<span class="tag">데모</span>' : ""}${m.imported ? '<span class="tag">가져옴</span>' : ""}</div>
-          <div class="rc-date">${m.name ? (q ? finder.mark(fmtDate(m.startedAt), finder.find(q, fmtDate(m.startedAt))) : fmtDate(m.startedAt)) + " · " : ""}${fmtDur(m.duration)}</div></div>
-          <button class="ic-btn${lowSpec.mid() ? " pop" : ""}" data-act="edit" aria-label="이름 변경">${ICON.edit}</button></div>
-        <div class="rc-body"><div class="minis">${lowSpec.flat() ? recDial(m) : gt.on ? (m.incl ? (() => {
+          <div class="t"><div class="rc-name"><span class="nm">${q ? finder.mark(m.name || fmtDate(m.startedAt), finder.find(q, m.name || fmtDate(m.startedAt))) : esc(m.name || dateShort(m.startedAt))}</span></div>
+          <div class="rc-date">${m.name ? (q ? finder.mark(fmtDate(m.startedAt), finder.find(q, fmtDate(m.startedAt))) : dateShort(m.startedAt)) + " · " : ""}${fmtDur(m.duration)}${m.demo ? " · 데모" : m.imported ? " · 가져옴" : ""}</div></div></div>
+        <div class="rc-body"><div class="minis">${gt.on ? (m.incl ? (() => {
           const I = m.incl, fl = I.lat;
           return tgMini("t", "acc", Math.max(I.accMax, I.decMax) / LEGEND_INC.acc, Math.max(I.accMax, I.decMax).toFixed(2), "m/s²") + tgMini("t", "lat", fl == null ? 0 : fl / LEGEND_INC.vib, fl == null ? "—" : fl.toFixed(1), "gal") + tgMini("t", "spd", I.speedMax / LEGEND_INC.spd, I.speedMax.toFixed(1), "m/min");
         })() : tgMini("c", "acc", lv(m.accPeak, "acc") / 100, Math.max(m.accMax ?? m.accPeak, m.decMax ?? m.accPeak).toFixed(2), "m/s²") + tgMini("c", "lat", m.latP98 == null ? 0 : lv(m.latP98, "vib") / 100, lat, "gal") + tgMini("c", "spd", lv(m.speedMax, "spd") / 100, m.speedMax.toFixed(1), "m/min")) : m.incl ? (() => {
@@ -1689,7 +1600,7 @@ const records = {
     if (anim) stagger(list, 12);
     list.querySelectorAll(".rec-card").forEach(card => {
       const id = card.dataset.id, k = +card.dataset.k;
-      // 길게 누르기(마우스는 오른쪽 클릭): 그 기록의 내보내기·삭제 창
+      // 길게 누르기(마우스는 오른쪽 클릭): 그 기록의 메뉴
       let timer = 0, held = false, sx = 0, sy = 0, pid = 0;
       const cancel = () => { clearTimeout(timer); timer = 0; };
       const hold = () => {
@@ -1701,7 +1612,7 @@ const records = {
       };
       card.onpointerdown = e => {
         held = false; cancel(); pid = e.pointerId; sx = e.clientX; sy = e.clientY;
-        if (this.selecting || e.button > 0 || e.target.closest("[data-act]")) return;
+        if (this.selecting || e.button > 0) return;
         timer = setTimeout(hold, 500);
       };
       card.onpointermove = e => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) cancel(); };
@@ -1710,21 +1621,18 @@ const records = {
       card.onclick = async e => {
         if (held) { held = false; return; }
         if (this.selecting) { this.pick(k); return; }
-        const act = e.target.closest("[data-act]");
-        if (act && act.dataset.act === "edit") return this.renameDlg(id, (this.items.find(x => x.id === id) || {}).name);
         const rec = await store.get(id); if (rec) detail.open(rec, "records");
       };
       card.onkeydown = e => { if (e.key === "Enter") { held = false; card.click(); } };
     });
   },
-  holdMenu(id) {
-    const m = this.items.find(x => x.id === id); if (!m) return;
-    dialog(ML.on ? ML.holdHtml(m) : `<h3>${esc(m.name || fmtDate(m.startedAt))}</h3><p>${esc((m.name ? fmtDate(m.startedAt) + " · " : "") + fmtDur(m.duration))}</p>
-      <div class="acts"><button id="hC">취소</button><button class="warn" id="hDel">삭제</button><button class="solid" id="hExp">내보내기</button></div>`, (b, close) => {
-      b.querySelector("#hC").onclick = close;
-      if (b.querySelector("#hRen")) b.querySelector("#hRen").onclick = () => { close(); this.renameDlg(id, m.name); };
-      b.querySelector("#hExp").onclick = () => { close(); this.exportOne(id); };
-      b.querySelector("#hDel").onclick = () => { close(); this.deleteOne(id); };
+  holdMenu(id) { const m = this.items.find(x => x.id === id); if (m) this.menu(m); },
+  /** 기록 하나의 메뉴: 목록에서 길게 누를 때와 기록 화면의 ⋯ 이 같은 창을 쓴다 (2026-12-24) */
+  menu(m, del = () => this.deleteOne(m.id)) {
+    const row = (id, ic, t, cls = "") => `<button id="${id}" class="${cls}">${ICON[ic]}${t}</button>`;
+    dialog(ML.on ? ML.holdHtml(m) : `<h3>${esc(m.name || dateShort(m.startedAt))}</h3><div class="dlg-menu">${row("hExp", "out", "내보내기")}${row("hRen", "edit", "이름 변경")}${row("hDel", "del", "삭제", "del")}</div><div class="acts"><button id="hC">닫기</button></div>`, (b, close) => {
+      const on = (q, f) => { b.querySelector(q).onclick = () => { close(); f(); }; };
+      on("#hC", () => {}); on("#hRen", () => this.renameDlg(m.id, m.name)); on("#hExp", () => this.exportOne(m.id)); on("#hDel", del);
       // 손을 떼면서 생기는 클릭에 바로 닫히지 않게: 바깥에서 새로 누른 때만 닫는다
       const back = $("#dlgBack"); let down = false;
       back.onpointerdown = e => { down = e.target === back; };
@@ -1784,27 +1692,21 @@ const records = {
     if (!this.selecting) { if (bar) bar.remove(); return; }
     if (!bar) { bar = document.createElement("div"); bar.id = "selBar"; bar.className = "select-bar"; document.body.appendChild(bar); }
     if (ML.on) return ML.selBar(bar);
-    const all = this.items.length && this.sel.size === this.items.length;
-    const del = this.selecting === "delete";
-    const hint = this.anchor === null ? "시작할 기록과 끝 기록을 차례로 눌러 고르세요" : "끝 기록을 눌러 주세요";
-    bar.innerHTML = `<div class="sb-hint">${hint}</div><div class="sb-row">
-      <button class="pill-btn" id="sbCancel">취소</button>
+    const n = this.sel.size, all = n && n === this.items.length;
+    bar.innerHTML = `<div class="sb-hint">${this.anchor !== null ? "끝 기록을 눌러 주세요" : n ? `${n}개를 골랐어요` : "시작할 기록과 끝 기록을 차례로 눌러 고르세요"}</div><div class="sb-row">
       <button class="pill-btn" id="sbAll">${all ? "선택 해제" : "모두 선택"}</button>
-      <button class="pill-btn ${del ? "danger" : "primary"}" id="sbGo" ${this.sel.size ? "" : "disabled"}>${this.sel.size}개 ${del ? "삭제" : "내보내기"}</button></div>`;
-    $("#sbCancel").onclick = () => nav.back();
+      <button class="pill-btn danger" id="sbDel" ${n ? "" : "disabled"}>삭제</button>
+      <button class="pill-btn primary" id="sbExp" ${n ? "" : "disabled"}>내보내기</button></div>`;
     $("#sbAll").onclick = () => { if (all) this.sel.clear(); else this.items.forEach(m => this.sel.add(m.id)); this.anchor = null; this.paint(); this.renderBar(); };
-    $("#sbGo").onclick = () => (del ? this.deleteSelected() : this.exportSelected());
+    $("#sbDel").onclick = () => this.deleteSelected(); $("#sbExp").onclick = () => this.exportSelected();
   },
-  startSelect(kind) {
-    if (!this.items.length) { toast(kind === "delete" ? "삭제할 기록이 없어요." : "내보낼 기록이 없어요."); return; }
-    this.setSelecting(kind);
-    nav.push("select");
-  },
+  /** '선택' ↔ '완료' */
+  toggleSelect() { if (this.selecting) return nav.back(); this.setSelecting(true); nav.push("select"); },
   /** 화면만 바꾼다 (뒤로 가기 기록은 nav가 관리) */
-  setSelecting(kind) {
-    this.selecting = kind; this.sel.clear(); this.anchor = null;
-    $("#recList").classList.toggle("selecting", !!kind);
-    document.body.classList.toggle("rec-selecting", !!kind);
+  setSelecting(on) {
+    this.selecting = on; this.sel.clear(); this.anchor = null;
+    $("#recList").classList.toggle("selecting", on); document.body.classList.toggle("rec-selecting", on);
+    $("#btnPick").textContent = on ? "완료" : "선택";
     this.paint(); this.renderBar();
   },
   async exportSelected() {
@@ -2011,7 +1913,7 @@ const detail = {
     const h = $("#dHead"); if (!h || !this.rec) return;
     const r = this.rec, A = analysisOf(r);
     h.querySelector("h2").textContent = r.name || "측정 기록";
-    const dt = h.querySelector(".tt div"); if (dt) dt.textContent = lowSpec.flat() ? dateShort(r.startedAt) : fmtDate(r.startedAt);
+    const dt = h.querySelector(".tt div"); if (dt) dt.textContent = dateShort(r.startedAt);
   },
   /** 간단히 ↔ 자세히: 자세히는 뒤로 가기 한 단계로 쌓아서, 뒤로 가면 간단히로 돌아온다 */
   setDetail(on) {
@@ -2027,16 +1929,14 @@ const detail = {
         <div class="tt"><h2></h2><div></div></div>
         ${vidOk() ? `<button class="round-btn pop" id="dVid" aria-label="영상 만들기" title="영상 만들기 (2560×1190 · 60프레임 · PC)">${ICON.film}</button>` : ""}
         <button class="round-btn pop" id="dSim" aria-label="시뮬레이션" title="시뮬레이션: 측정 때의 화면을 다시 보여 줘요">${ICON.sim}</button>
-        <button class="round-btn pop" id="dEdit" aria-label="이름 변경">${ICON.edit}</button>
-        <button class="round-btn pop del" id="dDel" aria-label="기록 삭제">${ICON.del}</button></div>
+        <button class="round-btn pop" id="dMore" aria-label="내보내기 · 이름 변경 · 삭제" title="내보내기 · 이름 변경 · 삭제">${ICON.more}</button></div>
       <div class="ai-box glass fade-in"><span class="ai-glow" aria-hidden="true"><i></i></span><span class="ai-chip">${ICON.aiStar}<span class="ai-t">AI 평가</span></span><p>${esc(ev.overall)}</p></div>
       <div id="dBody"></div>
       <div class="toggle-wrap"><button class="tog-text ${this.detail ? "up" : ""}" id="dTog">${ICON.chev}${this.detail ? "접을래요" : "자세히 볼래요"}</button></div>`;
     this.renderHead();
     const ai = box.querySelector(".ai-box"); if (ai) { rainbowColors(ai); deco.watch(ai); }
     $("#dBack").onclick = () => nav.back();
-    $("#dEdit").onclick = () => records.renameDlg(r.id, r.name);
-    $("#dDel").onclick = () => this.remove();
+    $("#dMore").onclick = () => records.menu(r, () => this.remove());
     if ($("#dVid")) $("#dVid").onclick = () => videoMaker.run(r);
     $("#dSim").onclick = () => {
       if (!vidOk()) { ctl.playRecord(r); return; }                 // 주인 + PC: 화면으로 보기 / 영상으로 저장 중에서 고른다 (영상 저장은 숨김 기능)
@@ -2120,7 +2020,6 @@ const detail = {
       { k: "lat", lbl: "종합 흔들림", lv: (vibMean(m) || 0) / LEGEND.vib, n1: vibTxt(m), u: "gal", b: worstVib(ev) },   // 종합 흔들림: 상하·앞뒤·좌우 평균 (2026-12-07)
       { k: "spd", lbl: "속력", lv: m.speedMax / LEGEND.spd, n1: m.speedMax.toFixed(1), u: "m/min", b: ev.speed },
     ];
-    if (lowSpec.flat()) rows.reverse();   // 게이지 오른쪽의 작은 회색 글은 뺌 (2026-11-27 사용자 요청)
     const size = isFlip() ? Math.round(clamp((innerWidth - 36) / 3.4, 66, 104)) : isWide() ? Math.round(clamp(Math.min(innerHeight * 0.4, innerWidth / 5.2), 160, 280)) : Math.round(clamp(innerWidth * 0.36, 120, 160));
     body.innerHTML = `<div class="d-rows">${rows.map((r, i) => `<div class="d-row fade-in" style="animation-delay:${0.1 + i * 0.1}s">
         <div><div class="lbl">${r.lbl}</div><div id="ds-${r.k}"></div></div>
@@ -2141,28 +2040,26 @@ const detail = {
     const NO = "기록이 없어요.";
     const I0 = !!m.incl;
     const gal = (v, g, d = 0) => (v == null ? { v: "—", u: "", e: NO, lv: -1 } : { v: v.toFixed(d), u: "gal", e: g.s, lv: g.lv });
+    const pair = (a, d) => (a === d ? a : `${a} · ${d}`), vib = (l, x, g) => (x && x.n && g ? { l, v: x.pp95.toFixed(1), u: "gal", e: g.s, lv: g.lv } : { l, v: "—", u: "", e: NO, lv: -1 });
+    // 같은 성격끼리 한 줄에 (2026-12-24): 속력·거리 / 가감속·저크 / 흔들림 / 거칠기. w: 여섯 칸 중 차지하는 칸
+    const vibs = [vib("상하 흔들림", m.vibV, ev.vibV), ...(I0 ? [] : [vib("앞뒤 흔들림", m.vibF, ev.vibF)]), vib("좌우 흔들림", m.vibL, ev.vibL)];
     const cards = [
-      m.jerk == null ? { l: "저크", v: "—", u: "", e: NO, lv: -1 } : { l: "저크", v: m.jerk.toFixed(2), u: "m/s³", e: ev.jerk.s, lv: ev.jerk.lv },
-      { l: "가감속도", v2: [["가속", m.accMax.toFixed(2)], ["감속", m.decMax.toFixed(2)]], u: "m/s²", e2: [`가속 ${ev.acc.a}`, `감속 ${ev.acc.d}`], lv: -1 },
-      { l: "속력", v: m.speedMax.toFixed(1), u: "m/min", e: ev.speed.card || (m.speedMax <= 500 ? `${ev.speed.s} 승강기` : ev.speed.s), lv: -1 },
-      { l: "운행 거리", v: m.distance.toFixed(1), u: "m", e: floors >= 1 ? `건물 약 ${floors}층 높이` : "거의 움직이지 않았어요", lv: -1 },
-      { l: "상하 흔들림", ...(m.vibV && m.vibV.n ? { v: m.vibV.pp95.toFixed(1), u: "gal", e: ev.vibV.s, lv: ev.vibV.lv } : { v: "—", u: "", e: NO, lv: -1 }) },
-      ...(!I0 ? [{ l: "앞뒤 흔들림", ...(m.vibF && m.vibF.n && ev.vibF ? { v: m.vibF.pp95.toFixed(1), u: "gal", e: ev.vibF.s, lv: ev.vibF.lv } : { v: "—", u: "", e: NO, lv: -1 }) }] : []),
-      { l: "좌우 흔들림", ...(m.vibL && m.vibL.n ? { v: m.vibL.pp95.toFixed(1), u: "gal", e: ev.vibL.s, lv: ev.vibL.lv } : { v: "—", u: "", e: NO, lv: -1 }) },
-      { l: "출발 거칠기", ...gal(m.start, ev.start) },
-      { l: "가감속 울렁임", ...gal(m.wave, ev.wave) },
-      { l: "도착 거칠기", ...gal(m.arrive, ev.arrive) },
+      { l: "속력", v: m.speedMax.toFixed(1), u: "m/min", e: ev.speed.card || (m.speedMax <= 500 ? `${ev.speed.s} 승강기` : ev.speed.s), lv: -1, w: 3 },
+      { l: "운행 거리", v: m.distance.toFixed(1), u: "m", e: floors >= 1 ? `건물 약 ${floors}층 높이` : "거의 움직이지 않았어요", lv: -1, w: 3 },
+      { l: "가속 · 감속", v: `${m.accMax.toFixed(2)} · ${m.decMax.toFixed(2)}`, u: "m/s²", e: pair(ev.acc.a, ev.acc.d), lv: -1, w: 3 },
+      { l: "저크", w: 3, ...(m.jerk == null ? { v: "—", u: "", e: NO, lv: -1 } : { v: m.jerk.toFixed(2), u: "m/s³", e: ev.jerk.s, lv: ev.jerk.lv }) },
+      ...vibs.map(c => ({ ...c, w: 6 / vibs.length })),
+      { l: "출발 거칠기", w: 2, ...gal(m.start, ev.start) },
+      { l: "도착 거칠기", w: 2, ...gal(m.arrive, ev.arrive) },
+      { l: "가감속 울렁임", w: 2, ...gal(m.wave, ev.wave) },
     ];
     const I = m.incl;
     const series = SERIES.filter(s => (s.key !== "vibL" || m.vibL) && (s.key !== "vibF" || (!I && m.vibF && m.vibF.n))).concat(I ? SERIES_INC : []);
     const comment = { acc: ev.acc.s, jerk: ev.jerk.s, vibV: ev.vibV.s, vibL: ev.vibL ? ev.vibL.s : "", speed: ev.speed.s,
       fa: I ? (ev.fa.a === ev.fa.d ? ev.fa.a : `${ev.fa.a}·${ev.fa.d}`) : "", vibF: ev.vibF ? ev.vibF.s : "", speedF: I && I.changes.length ? "경사 변화 있음" : "" };
     const FULL = lowSpec.full(), MID = lowSpec.mid();
-    const card = (c, i) => `<div class="m6-card glass fade-in"${MID ? ` style="animation-delay:${0.05 + i * 0.04}s"` : ""}>
-        <div class="l">${c.l}</div>
-        ${c.v2 ? `<div class="v2">${c.v2.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("")}</div><div class="u">${c.u}</div>`
-               : `<div class="v"><span class="cn">${c.v}</span><small>${c.u}</small></div>`}
-        <div class="e ${c.e2 ? "two" : ""} ${c.lv >= 0 ? "lv" + c.lv : ""}">${c.e2 ? c.e2.map(x => `<span>${esc(x)}</span>`).join("") : esc(c.e)}</div></div>`;
+    const card = (c, i) => `<div class="m6-card glass fade-in" style="--w:${c.w || 3}${MID ? `;animation-delay:${0.05 + i * 0.04}s` : ""}">
+        <div class="l">${c.l}</div><div class="v"><span class="cn">${c.v}</span>${c.u ? `<small>${c.u}</small>` : ""}</div><div class="e ${c.lv >= 0 ? "lv" + c.lv : ""}">${esc(c.e)}</div></div>`;
     let inclHtml = "", inclCards = [];
     if (I) {
       // 경사형 지표 (2026-11-26 사용자 확정): 경사도, 앞뒤 가감속도·속력·흔들림, 수직·앞뒤 이동거리
@@ -2170,14 +2067,14 @@ const detail = {
       const slope = t => (t < 25 ? "완만한 편이에요" : t < 40 ? "보통 기울기예요" : "가파른 편이에요");
       const ic = [
         { l: "경사도", v: I.changes.length ? `<span class="shrink">${[I.theta, ...I.changes.map(c => c.to)].map(v => v + "°").join("→")}</span>` : `${I.theta}°`, u: "", e: I.changes.length ? `운행 중 ${I.changes.length}번 바뀌었어요` : slope(I.theta), lv: -1 },
-        { l: "앞뒤 가감속도", v2: [["가속", I.accMax.toFixed(2)], ["감속", I.decMax.toFixed(2)]], u: "m/s²", e2: [`가속 ${ev.fa.a}`, `감속 ${ev.fa.d}`], lv: -1 },
+        { l: "앞뒤 가속 · 감속", v: `${I.accMax.toFixed(2)} · ${I.decMax.toFixed(2)}`, u: "m/s²", e: pair(ev.fa.a, ev.fa.d), lv: -1 },
         { l: "앞뒤 속력", v: I.speedMax.toFixed(1), u: "m/min", e: `경사 방향 ${along.toFixed(1)} m/min`, lv: -1 },
-        { l: "앞뒤 흔들림", ...(I.vibF.n ? { v: I.vibF.pp95.toFixed(1), u: "gal", e: ev.vibF.s, lv: ev.vibF.lv } : { v: "—", u: "", e: NO, lv: -1 }) },
+        vib("앞뒤 흔들림", I.vibF, ev.vibF),
         { l: "수직 이동거리", v: I.distV.toFixed(1), u: "m", e: floors >= 1 ? `건물 약 ${floors}층 높이` : "거의 움직이지 않았어요", lv: -1 },
         { l: "앞뒤 이동거리", v: I.distF.toFixed(1), u: "m", e: `경사 방향 ${I.distAlong.toFixed(1)} m`, lv: -1 },
       ];
       inclCards = ic;
-      inclHtml = this.inclHead(I) + `<div class="m6">${ic.map(card).join("")}</div><div class="incl-sec fade-in"><span class="tag">기본 지표</span><span class="s">수직 방향</span></div>`;
+      inclHtml = this.inclHead(I) + `<div class="m6 ic">${ic.map(card).join("")}</div><div class="incl-sec fade-in"><span class="tag">기본 지표</span><span class="s">수직 방향</span></div>`;
     }
     if (isFlip()) {
       // 플립 커버: 지표 카드는 한 쪽에 네 장(2×2), 그래프는 한 쪽에 하나씩. 가로로 넘겨 보고 맨 끝에서 한 번 더 왼쪽으로 쓸면 간단히
@@ -2187,11 +2084,11 @@ const detail = {
       body.innerHTML = `<div class="fl-strip" id="flStrip">${pg.join("")}</div><div class="fl-dots" id="flDots">${"<i></i>".repeat(pg.length)}</div>`;
       box.classList.add("fl-full"); flipDots($("#flStrip"), $("#flDots"));
     } else
-    body.innerHTML = `${inclHtml}<div class="m6" style="--n:${cards.length}">${cards.map((c, i) => card(c, i + (I ? 6 : 0))).join("")}</div>
+    body.innerHTML = `${inclHtml}<div class="m6">${cards.map((c, i) => card(c, i + (I ? 6 : 0))).join("")}</div>
       <div class="charts">${series.map((s, i) => `<div class="chart-card glass fade-in" style="animation-delay:${0.1 + i * 0.08}s">
         <div class="h"><b>${s.title}</b><span>${s.unit}</span><em>${esc(comment[s.key] || "")}</em></div>
         <canvas class="chart" id="dc-${s.key}" style="height:180px"></canvas></div>`).join("")}</div>`;
-    numFx.play([...box.querySelectorAll(".m6-card .cn, .m6-card .v2 b")].map(el => ({ el })));   // 지표 카드 숫자 (2026-11-30)
+    numFx.play([...box.querySelectorAll(".m6-card .cn")].map(el => ({ el })));   // 지표 카드 숫자 (2026-11-30)
     series.forEach(s => new Chart($(`#dc-${s.key}`), { values: S[s.key], rate: r.rate, color: serCol(s), half: s.half, dec: s.dec, unit: s.unit, animate: FULL, lazy: !FULL, tap: true, marks: s.key === "speed" || s.key === "speedF" ? "peak" : true, spans: (s.key === "vibV" || s.key === "vibL" || s.key === "vibF") && A.m.cruise.length ? A.m.cruise : null, pauses: A.m.pauses }));
   },
 };
@@ -2200,42 +2097,47 @@ const detail = {
    설정
    ════════════════════════════════════════════════════════════════ */
 
-/** 설정의 '게이지 테마' 고르기: 카드를 누르면 바로 적용된다 (2026-12-07). 미리보기는 설정 화면을 처음 열 때 그린다 (앱을 켤 때마다 11개를 그리면 느려져서) */
+/** 설정의 '게이지 테마' 고르기: 접힌 줄에는 지금 게이지만 보이고, 누르면 모두 펼쳐진다. 카드를 누르면 바로 적용된다 (2026-12-24).
+    미리보기는 처음 펼칠 때 그린다 (설정을 열 때마다 11개를 그리면 느려져서) */
 const gtPick = {
-  filled: false,
+  filled: false, cur: "",
   init() {
-    const grid = $("#gtGrid"); if (!grid || !window.GT) return;
-    grid.innerHTML = ["base", ...GT.ORDER].map(id => `<button class="gt-card" data-gt="${id}" aria-label="${id === "base" ? "기본" : GT.META[id].name} 테마"
-      style="${id === "base" ? "" : `background:${GT.META[id].page};color:${GT.META[id].ink}`}"><div class="gt-prev"></div></button>`).join("");
+    const grid = $("#gtGrid"), open = $("#gtOpen"); if (!grid || !window.GT) return;
+    grid.innerHTML = ["base", ...GT.ORDER].map(id => `<button class="gt-card" data-gt="${id}" aria-label="${id === "base" ? "기본" : GT.META[id].name} 테마" style="${this.bg(id)}"><div class="gt-prev"></div></button>`).join("");
+    open.onclick = () => { grid.hidden = !grid.hidden; open.setAttribute("aria-expanded", String(!grid.hidden)); this.fill(); };
     grid.onclick = e => {
       const b = e.target.closest(".gt-card"); if (!b) return; const id = b.dataset.gt;
       if (id === gt.id) return;
       if (ctl.state === "measure") { toast("측정 중에는 테마를 바꿀 수 없어요."); return; }
-      gt.set(id); home.layout = ""; home.render(); records._key = ""; records.draw(false); this.mark();
+      gt.set(id); repaint(); this.mark(); this.show();
     };
     this.mark();
   },
-  /** 미리보기 채우기: 설정 화면을 처음 열 때 한 번. 카드마다 따로 그려 한꺼번에 멈추지 않게 */
+  bg: id => (id === "base" ? "" : `background:${GT.META[id].page};color:${GT.META[id].ink}`),
+  draw(box, id) {
+    if (id === "base") { const sp = new Sphere("spd", 88); sp.level(0.6).text("87.4", null, "m/min"); box.appendChild(sp.el); return; }
+    const d = document.createElement("div"); d.className = "tg"; d.style.cssText = "--d:104px"; box.appendChild(d); gtStill(d, id, "c", "spd", 104, 15, 20, "87.4", "m/min");
+  },
+  /** 접힌 줄의 지금 게이지: 설정 화면을 열 때 */
+  show() {
+    const c = $("#gtCur"); if (!c || !window.GT || lowSpec.flat() || this.cur === gt.id) return; this.cur = gt.id;
+    c.style.cssText = this.bg(gt.id); c.innerHTML = '<span class="gt-prev"></span>'; this.draw(c.firstChild, gt.id);
+  },
+  /** 카드마다 따로 그려 한꺼번에 멈추지 않게 */
   fill() {
     if (this.filled || !window.GT) return; this.filled = true;
-    const cards = [...document.querySelectorAll("#gtGrid .gt-card")];
-    cards.forEach((b, n) => setTimeout(() => {
-      const id = b.dataset.gt, box = b.querySelector(".gt-prev");
-      if (id === "base") { const sp = new Sphere("spd", 88); sp.level(0.6).text("87.4", null, "m/min"); box.appendChild(sp.el); }
-      else { const d = document.createElement("div"); d.className = "tg"; d.style.cssText = "--d:104px"; box.appendChild(d); gtStill(d, id, "c", "spd", 104, 15, 20, "87.4", "m/min"); }
-    }, 450 + n * 90));
+    [...document.querySelectorAll("#gtGrid .gt-card")].forEach((b, n) => setTimeout(() => this.draw(b.querySelector(".gt-prev"), b.dataset.gt), 40 + n * 60));
   },
   mark() {
     document.querySelectorAll("#gtGrid .gt-card").forEach(b => { const cur = b.dataset.gt === gt.id; b.classList.toggle("on", cur); b.classList.toggle("cur", cur); });
-    const n = $("#gtNote"); if (n) n.textContent = gt.on ? "화면 밝기는 테마가 정해요. 라이트·다크는 ‘기본’에서 바꿀 수 있어요." : "";
-    const row = $("#themeOpts"); if (row) row.classList.toggle("dim", gt.on);
+    $("#themeNote").textContent = gt.on ? "게이지 테마를 따라요" : ""; $("#themeOpts").classList.toggle("dim", gt.on);
   },
 };
 
 const settings = {
   init() {
     gtPick.init();
-    document.querySelectorAll("#themeOpts .theme-opt").forEach(b => b.onclick = () => theme.set(b.dataset.theme));
+    document.querySelectorAll("#themeOpts button").forEach(b => b.onclick = () => theme.set(b.dataset.theme));
     document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => {
       if (ctl.state === "measure") { toast("측정 중에는 측정 방식을 바꿀 수 없어요."); return; }
       prefs.set("mode", b.dataset.mode); ctl.state = "idle"; ctl.progress = 0; this.renderMode(); home.layout = ""; home.render(); });
@@ -2248,7 +2150,11 @@ const settings = {
       const show = () => ps.querySelectorAll("button").forEach(b => { const on = b.dataset.perf === String(lowSpec.n()); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
       show();
       ps.querySelectorAll("button").forEach(b => b.onclick = () => {
-        const was = lowSpec.flat(); prefs.set("perf", b.dataset.perf); lowSpec.apply(); show(); if (was !== lowSpec.flat()) setTimeout(() => location.reload(), 150);   // 최소 모드 ↔ 그 밖: 화면 구성이 달라 다시 불러온다
+        const was = lowSpec.flat(), page = $("#pSettings"), y = ps.getBoundingClientRect().top;
+        prefs.set("perf", b.dataset.perf); lowSpec.apply(); show(); if (was === lowSpec.flat()) return;
+        // 최소 모드 ↔ 그 밖: 앱을 새로 불러오지 않고 화면만 다시 그린다. 누른 버튼은 손가락 밑에 그대로 둔다 (2026-12-24)
+        applyMode(); gt.apply(); gtPick.mark(); if (isNative()) installer.orient(); stagger(page);
+        page.scrollTop += ps.getBoundingClientRect().top - y;
       });
     }
     // 영상 만들기 장치 (2026-12-08): GPU 인코더 · GPU 합성을 먼저 쓰고 안 되면 CPU. 문제가 있을 때만 CPU만으로
@@ -2283,7 +2189,7 @@ const settings = {
     btns.forEach(b => b.classList.toggle("on", b.dataset.mode === mode));
     const on = btns.find(b => b.dataset.mode === mode), th = seg.querySelector(".thumb");
     requestAnimationFrame(() => { th.style.width = on.offsetWidth + "px"; th.style.transform = `translateX(${on.offsetLeft - 4}px)`; });
-    $("#modeDesc").textContent = mode === "auto" ? "내려놓으면 시작, 가져가면 끝나요" : "버튼으로 시작하고 끝내요";
+    $("#modeDesc").textContent = mode === "auto" ? "내려놓으면 시작, 들면 끝나요" : "버튼으로 시작하고 끝내요";
   },
 };
 
@@ -2345,15 +2251,14 @@ const help = {
         ${[112, 160, 208].map((y, k) => `${ball(124, y, 19, [C.acc, C.lat, C.spd][k], "")}${bar(152, y - 8, 40)}${bar(152, y + 4, 28, .6)}`).join("")}${up(150, 262)}`),
       search: scr(`<rect x="99" y="46" width="102" height="24" rx="12" fill="#fff" stroke="#C9CDDB"/><circle cx="114" cy="57" r="5" fill="none" stroke="#5B627C" stroke-width="2"/><path d="M118 61 l5 5" stroke="#5B627C" stroke-width="2" stroke-linecap="round"/>${T(160, 61, 10, "ㅂㄱ", "#1B2A63", 800)}
         ${card(99, 90, 102, 58)}${bar(108, 102, 44)}${bar(108, 114, 28, .6)}<circle cx="116" cy="134" r="6" fill="${C.acc}"/><circle cx="136" cy="134" r="6" fill="${C.lat}"/><circle cx="156" cy="134" r="6" fill="${C.spd}"/>
-        <path d="M184 102 l8 8 -12 4 z" fill="#5B627C"/>${ring(186, 106, 12)}
+        ${ring(150, 119, 22)}
         ${card(99, 160, 102, 58)}${bar(108, 172, 36, .5)}${bar(108, 184, 24, .35)}`),
       imp: scr(`<circle cx="150" cy="96" r="34" fill="${C.acc}"/><path d="M150 78 v28 m-12 -10 l12 12 l12 -12 M136 116 h28" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
         ${pill(108, 148, 38, 20, "#fff", "CSV", "#1B2A63", 10).replace('fill="#fff"', 'fill="#fff" stroke="#C9CDDB"')}${pill(154, 148, 38, 20, "#fff", "TXT", "#1B2A63", 10).replace('fill="#fff"', 'fill="#fff" stroke="#C9CDDB"')}
         ${card(99, 186, 102, 40)}${bar(108, 198, 46)}${bar(108, 210, 28, .6)}${card(99, 234, 102, 40)}${bar(108, 246, 40, .5)}`),
       sel: scr(`${[48, 98, 148].map((y, k) => `${card(99, y, 102, 42)}<circle cx="114" cy="${y + 21}" r="8" fill="${k < 2 ? "var(--accent)" : "#fff"}" stroke="${k < 2 ? "var(--accent)" : "#C9CDDB"}" stroke-width="1.6"/>${k < 2 ? `<path d="M110 ${y + 21} l3 3 l6 -6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` : ""}${bar(130, y + 12, 52)}${bar(130, y + 24, 34, .6)}`).join("")}
-        ${T(150, 212, 9, "처음과 끝 기록을 눌러요", "#5B627C")}${pill(99, 226, 30, 22, "#fff", "취소", "#1B2A63", 9)}${pill(133, 226, 38, 22, "#fff", "모두", "#1B2A63", 9)}${pill(175, 226, 26, 22, "#D23F47", "2개", "#fff", 9)}`),
-      theme: scr(`<rect x="99" y="48" width="102" height="92" rx="12" fill="#F4F6FB" stroke="#E1E4EF"/>${[0, 1, 2].map(k => ball(120 + k * 30, 94, 11, [C.acc, C.lat, C.spd][k], "")).join("")}${T(150, 130, 9, "라이트", "#5B627C")}
-        <rect x="99" y="150" width="102" height="92" rx="12" fill="#1B2133"/>${[0, 1, 2].map(k => ball(120 + k * 30, 196, 11, [C.acc, C.lat, C.spd][k], "")).join("")}${T(150, 232, 9, "다크", "#C9CDDB")}${pill(124, 250, 52, 18, "#fff", "시스템", "#1B2A63", 9).replace('fill="#fff"', 'fill="#fff" stroke="#C9CDDB"')}`),
+        ${T(150, 212, 9, "처음과 끝 기록을 눌러요", "#5B627C")}${pill(99, 226, 46, 22, "#D23F47", "삭제", "#fff", 9)}${pill(151, 226, 50, 22, "#1B2A63", "내보내기", "#fff", 9)}`),
+      theme: scr(`${card(99, 92, 102, 70)}${T(150, 114, 9, "테마 선택", "#1B2A63")}<rect x="105" y="124" width="90" height="26" rx="13" fill="#E3E9F2"/><rect x="107" y="126" width="30" height="22" rx="11" fill="#1B2A63"/>${T(122, 141, 8, "라이트")}${T(152, 141, 8, "다크", "#5B627C")}${T(178, 141, 8, "시스템", "#5B627C")}${ring(122, 137, 16)}`),
       mode: scr(`${card(99, 46, 102, 64)}${T(150, 66, 9, "측정 방식", "#1B2A63")}<rect x="108" y="74" width="84" height="26" rx="13" fill="#E3E9F2"/><rect x="110" y="76" width="40" height="22" rx="11" fill="#1B2A63"/>${T(130, 91, 9, "자동")}${T(171, 91, 9, "수동", "#5B627C")}
         ${card(99, 122, 102, 64)}${T(150, 142, 9, "데모 측정", "#1B2A63")}${pill(108, 152, 40, 24, "#fff", "일반", "#1B2A63", 9).replace('fill="#fff"', 'fill="#fff" stroke="#C9CDDB"')}${pill(152, 152, 40, 24, "#fff", "경사형", "#1B2A63", 9).replace('fill="#fff"', 'fill="#fff" stroke="#C9CDDB"')}${ring(172, 164, 16)}`),
       perf: scr(`${card(99, 70, 102, 96)}${T(150, 92, 9, "성능 모드", "#1B2A63")}<rect x="112" y="116" width="76" height="4" rx="2" fill="#C9CDDB"/><rect x="112" y="116" width="38" height="4" rx="2" fill="#1B2A63"/>
@@ -2363,7 +2268,6 @@ const help = {
         <rect x="108" y="74" width="84" height="24" rx="12" fill="#fff" stroke="#C9CDDB"/>${T(150, 90, 9, "Google로 로그인", "#1B2A63")}<rect x="108" y="104" width="84" height="24" rx="12" fill="#fff" stroke="#C9CDDB"/>${T(150, 120, 9, "Apple로 로그인", "#1B2A63")}
         <circle cx="130" cy="146" r="9" fill="#E3E9F2"/><path d="M126 146 a4 4 0 1 1 1.4 3 M126 142 v4 h4" fill="none" stroke="#1B2A63" stroke-width="1.6" stroke-linecap="round"/><circle cx="170" cy="146" r="9" fill="#E3E9F2"/><path d="M165.5 143 h9 M167 143 v-2 h6 v2 M166 143 l.7 9 h6.6 l.7 -9" fill="none" stroke="#1B2A63" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
         ${T(150, 190, 9, "지운 기록은 30일 보관", "#5B627C")}`),
-      misc: scr(`${[56, 104, 152].map((y, k) => `${card(99, y, 102, 36)}${T(110, y + 22, 9, ["앱으로 설치하기", "약관", "elMotion 0.16"][k], "#1B2A63", 800, "start")}${k < 2 ? `<path d="M186 ${y + 13} l5 5 -5 5" fill="none" stroke="#5B627C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` : ""}`).join("")}${T(150, 214, 9, "© 로엔", "#9AA0B8")}`),
       qm: scr(`<circle cx="186" cy="52" r="14" fill="#fff" stroke="#C9CDDB"/>${T(186, 58, 16, "?", "#1B2A63", 900)}${ring(186, 52, 18)}
         ${ball(150, 120, 30, C.acc, "")}${bar(118, 170, 64)}${bar(128, 184, 44, .6)}${pill(116, 226, 68, 26, "#1B2A63", "측정", "#fff", 10)}`),
     };
@@ -2372,21 +2276,20 @@ const help = {
       { s: 0, t: "두세요.", h: s1, p: ["휴대폰을 바닥에 내려놓거나 벽에 거치하세요."] },
       { s: 0, t: "보세요.", h: s2, p: ["1초 동안 안정되어 있는 환경에서 자동으로 측정을 시작합니다."] },
       { s: 0, t: "가져가세요.", h: s3, p: ["휴대폰을 가져가면 자동으로 측정이 끝나요.", `혹은 측정 중에 <span class="inline-stop"><i></i>즉시 정지</span> 를 누르면 즉시 정지돼요.`] },
-      { s: 0, t: "측정 화면", h: ill.live, p: ["가감속도·흔들림·속력이 실시간으로 보여요.", "위로 쓸거나 '자세히 볼래요'를 누르면 그래프가 나와요. 경사형 엘리베이터는 경사각이 따로 떠요."] },
+      { s: 0, t: "측정 화면", h: ill.live, p: ["가감속도·흔들림·속력이 실시간으로 보여요.", `${ML.on ? "화면을 위로 쓸면" : "위로 쓸거나 '자세히 볼래요'를 누르면"} 그래프가 나와요. 경사형 엘리베이터는 경사각이 따로 떠요.`] },
       { s: 0, t: "측정 중 버튼", h: ill.btns, p: ["리셋(처음부터 다시)과 일시정지는 0.3초 이상 길게 눌렀다 떼면 동작해요.", "정지(측정 종료)는 한 번 누르면 바로 끝나요."] },
       { s: 0, t: "수동 측정", h: ill.manual, p: ["설정에서 '수동'을 고르면 측정 시작을 누르고, 끝낼 때 측정 종료를 눌러요.", "시작 전에 취소할 수도 있어요."] },
       { s: 1, t: "기록 목록", h: ill.list, p: ["측정이 끝나면 기록이 자동으로 저장돼요.", "카드에서 가감속도·흔들림·속력과 한 줄 평가를 한눈에 보고, 누르면 자세한 결과가 열려요."] },
-      { s: 1, t: "간단히 · 자세히", h: ill.detail, p: ["간단히 화면에서 위로 쓸면 자세히, 자세히에서 맨 아래까지 내려 한 번 더 쓸면 돌아와요.", "'자세히 볼래요' · '접을래요' 버튼으로도 바꿔요."] },
-      { s: 1, t: "이름과 검색", h: ill.search, p: ["연필 버튼으로 이름을 바꾸면 내보내는 파일 이름으로도 써요.", "돋보기로 파일 이름을 찾아요. 한글 초성(ㅂㄱ)만 써도 돼요."] },
+      !ML.on && { s: 1, t: "간단히 · 자세히", h: ill.detail, p: ["간단히 화면에서 위로 쓸면 자세히, 자세히에서 맨 아래까지 내려 한 번 더 쓸면 돌아와요.", "'자세히 볼래요' · '접을래요' 버튼으로도 바꿔요."] },
+      { s: 1, t: "이름과 검색", h: ill.search, p: ["기록을 길게 누르면 이름을 바꿀 수 있어요. 내보내는 파일 이름으로도 써요.", "돋보기로 파일 이름을 찾아요. 한글 초성(ㅂㄱ)만 써도 돼요."] },
       { s: 1, t: "파일 가져오기", h: ill.imp, p: ["CSV·TXT 파일을 여러 개 한꺼번에 가져올 수 있어요.", "이름과 용량이 같은 파일은 한 번만 가져와요."] },
-      { s: 1, t: "내보내기 · 삭제", h: ill.sel, p: ["내보내기나 삭제 버튼을 누르고 시작 기록과 끝 기록을 차례로 누르면 그 사이가 한 번에 골라져요.", "'모두 선택'도 있어요. 삭제한 기록은 되돌릴 수 없어요."] },
+      { s: 1, t: "내보내기 · 삭제", h: ill.sel, p: [ML.on ? "'선택'을 누르고 기록을 골라요. 하나만이면 길게 눌러도 돼요." : "'선택'을 누르고 시작 기록과 끝 기록을 차례로 누르면 그 사이가 한 번에 골라져요. 하나만이면 길게 눌러도 돼요.", "삭제한 기록은 되돌릴 수 없어요."] },
       { s: 2, t: "테마", h: ill.theme, p: ["라이트, 다크, 시스템 설정 따르기 중에서 골라요."] },
       { s: 2, t: "측정 방식 · 데모", h: ill.mode, p: ["측정 방식은 자동(내려놓으면 시작, 가져가면 끝)과 수동(버튼으로 시작·끝)이에요.", "데모 측정은 센서 없이 일반·경사형 신호로 화면을 미리 볼 수 있어요."] },
       { s: 2, t: "성능 모드", h: ill.perf, p: ["최소·낮음·보통·높음·극한 다섯 단계예요.", "화면이 버벅이면 낮추고, 애니메이션을 더 보고 싶으면 높이세요."] },
       { s: 2, t: "로그인과 동기화", h: ill.sync, p: ["Google 또는 Apple로 로그인하면 기기끼리 기록이 맞춰져요.", "새로 고침으로 바로 동기화하고, 지운 기록은 30일 안에 되살릴 수 있어요. 로그아웃도 여기서 해요."] },
-      { s: 2, t: "그 밖에", h: ill.misc, p: ["브라우저에서는 '앱으로 설치하기'로 홈 화면에 설치할 수 있어요.", "약관과 데이터 안내, 앱 버전도 여기 있어요."] },
       { s: -1, t: "도움이 필요하면", h: ill.qm, p: ["측정 화면 오른쪽 위의 ? 버튼을 누르면 이 설명이 언제든 다시 나와요."] },
-    ];
+    ].filter(Boolean);
     this.P = P; this.N = P.length; this.sec = sec;
     const N = P.length, w = `calc(${N * 100}% + ${N * 40}px)`;
     const eyebrow = (k) => { const s = P[k].s; if (s < 0) return ""; const same = P.filter(x => x.s === s), n = same.indexOf(P[k]) + 1; return `<div class="help-eye">${sec[s]} · ${n}/${same.length}</div>`; };
@@ -2434,6 +2337,7 @@ const help = {
   /** 장 이동: 구역이 바뀌면 위쪽 구역 버튼과 점이 함께 바뀐다 (처음 켰을 때는 '다음'만 눌러도 구역이 차례로 넘어간다) */
   go(i) {
     this.i = i; const t = $("#hTrack"); if (!t) return;
+    $("#helpIn").scrollLeft = 0;   // 초점 이동 등으로 옆으로 밀려 있으면 제자리로 (2026-12-24)
     const P = this.P, N = this.N, s = P[i].s;
     t.style.transition = ""; t.style.transform = `translateX(${-i * 100 / N}%)`;
     $("#hTabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", +b.dataset.s === s));
@@ -2559,7 +2463,7 @@ const nav = {
     $("#navSettings").onclick = () => this.go(2);
     $("#btnHelp").onclick = () => help.open();
     // 홈(측정): 아래에서 위로 쓸면 간단히 ↔ 자세히
-    const okHome = e => (!lowSpec.flat() || ctl.state === "measure") && !isFlip() && this.page === 1 && !this.overlay && !e.target.closest("input, .seg, .switch, .hold");
+    const okHome = e => ctl.state === "measure" && !isFlip() && this.page === 1 && !this.overlay && !e.target.closest("input, .seg, .switch, .hold");
     vswipe($("#pHome"), () => { home.detail = !home.detail; home.render(); unstick($("#pHome")); }, okHome, () => home.detail);
     // 기록 보기: 같은 방식 (자세히는 뒤로 가기 기록과 함께)
     vswipe($("#detailIn"), () => { if (!detail.rec) return; if (detail.detail) nav.back(); else { detail.setDetail(true); nav.push("recordfull"); } },
@@ -2603,7 +2507,7 @@ const nav = {
   },
   /** 해시 상태를 화면에 반영 (기록 스택은 건드리지 않는다) */
   apply(h) {
-    if (h !== "select" && records.selecting) records.setSelecting(null);
+    if (h !== "select" && records.selecting) records.setSelecting(false);
     if (records.searching && (h === "" || h === "records" || h === "settings")) records.closeSearch();
     if (h !== "record" && h !== "recordfull" && h !== "help" && this.overlay) this.hideSheet();
     if (h === "" ) return this.showPage(1);
@@ -2637,7 +2541,7 @@ const nav = {
   showPage(i) {
     const changed = i !== this.page;
     if (ctl.replay && i !== 1) ctl.endReplay(false);       // 시뮬레이션 중 다른 화면으로 나가면 멈춘다
-    this.page = i; this.place(); if (ML.on) ML.page(i); if (i === 2) gtPick.fill();
+    this.page = i; this.place(); if (ML.on) ML.page(i); if (i === 2) gtPick.show();
     ["#navRecords", "#navHome", "#navSettings"].forEach((s, k) => $(s).classList.toggle("on", k === i));
     ["#pRecords", "#pHome", "#pSettings"].forEach((s, k) => { const el = $(s); if (el) el.classList.toggle("cur", k === i); });
     this.moveOrb();
@@ -2819,8 +2723,7 @@ const installer = {
   addEventListener("resize", () => { clearTimeout(window._fl); window._fl = setTimeout(() => fitLbls(), 120); });
   requestAnimationFrame(() => { $("#navOrb").classList.add("ready"); nav.moveOrb(); });
   $("#fileIn").onchange = e => { const f = [...e.target.files]; e.target.value = ""; records.importFiles(f); };
-  $("#btnExport").onclick = () => (records.selecting ? nav.back() : records.startSelect("export"));
-  $("#btnDelete").onclick = () => (records.selecting ? nav.back() : records.startSelect("delete"));
+  $("#btnPick").onclick = () => records.toggleSelect();
   if (prefs.get("tut.seen", "0") !== "1") setTimeout(() => { if (!nav.overlay && nav.page === 1) help.open(true); }, 900);   // 처음 켰을 때만 튜토리얼 (건너뛰기 가능)
   ctl.dirty = true;   // 첫 그리기 (그 뒤로는 dirty가 켜질 때만 한 프레임 예약)
 })();

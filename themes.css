@@ -144,6 +144,7 @@
 
 /* 공통: 게이지 제목·숫자 글꼴은 테마가 정한다 */
 :root[data-gt] .triple .lbl, :root[data-gt] .incl .item .lbl, :root[data-gt] .d-row .lbl { font-weight: var(--gt-tw); letter-spacing: var(--gt-ls); color: var(--gt-lab); }
-:root[data-gt="D1"] .m6-card .cn, :root[data-gt="D4"] .m6-card .cn, :root[data-gt="D1"] .m6-card .v2 b, :root[data-gt="D4"] .m6-card .v2 b, :root[data-gt="D1"] .stat .v, :root[data-gt="D4"] .stat .v, :root[data-gt="D1"] .live-pill, :root[data-gt="D4"] .live-pill { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .02em; }
+:root[data-gt="D1"] .m6-card .cn, :root[data-gt="D4"] .m6-card .cn, :root[data-gt="D1"] .stat .v, :root[data-gt="D4"] .stat .v, :root[data-gt="D1"] .live-pill, :root[data-gt="D4"] .live-pill { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .02em; }
+:root[data-gt="D1"] .m6-card .cn, :root[data-gt="D4"] .m6-card .cn { word-spacing: -.62em; letter-spacing: -.03em; }   /* 고정폭 숫자: "가속 · 감속"이 카드를 넘지 않게 */
 :root[data-gt] .tg { background: none; }
 
