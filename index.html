@@ -146,14 +146,14 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 :root.flat .rec-card.glass { padding: 14px 10px 14px 12px; border-radius: 20px; border: 1px solid var(--line); background: var(--surface); box-shadow: none; }
 :root.flat .rec-card .rc-body { margin-top: 4px; padding-top: 0; border-top: 0; }
 :root.flat .top h2 { font-weight: 300; }
-:root.flat[data-ui] .pill-btn, :root.flat[data-ui] .ai-chip, :root.flat[data-ui] .round-btn:not(.del) { background: var(--surface-2) !important; color: var(--ink) !important; border: 1px solid var(--line-hi) !important; }
-:root.flat[data-ui] .pill-btn.primary { background: var(--accent) !important; color: var(--on-accent) !important; border-color: var(--accent) !important; }
-:root.flat[data-ui] .pill-btn.danger { background: var(--danger) !important; color: #fff !important; border-color: rgba(255,255,255,.28) !important; }
+:root.flat.flat[data-ui="dark"] .pill-btn, :root.flat.flat[data-ui="dark"] .ai-chip, :root.flat.flat[data-ui="dark"] .round-btn:not(.del) { background: var(--surface-2) !important; color: var(--ink) !important; border: 1px solid var(--line-hi) !important; }
+:root.flat.flat[data-ui="dark"] .pill-btn.primary { background: var(--accent) !important; color: var(--on-accent) !important; border-color: var(--accent) !important; }
+:root.flat.flat[data-ui="dark"] .pill-btn.danger { background: var(--danger) !important; color: #fff !important; border-color: rgba(255,255,255,.28) !important; }
 :root.flat .d-row .lbl, :root.flat .incl .item .lbl { font-size: 15px; font-weight: 500; color: var(--ink-2); letter-spacing: .2px; }
 :root.flat .d-row .ev b { font-size: 16px; font-weight: 600; }
 :root.flat .incl .item:nth-child(2) .lbl { font-size: 15px; }
 :root.flat .glass { border-radius: 14px; }
-:root.flat #themeCard, :root.flat #gtCard { display: none; }
+:root.flat #gtCard { display: none; }
 /* 하단 바: 글자 없이 선 아이콘, 현재 탭 위에 짧은 선 */
 :root.flat .nav.glass { margin: 0; height: calc(58px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--bg); box-shadow: none; justify-content: space-around; }
 :root.flat .nav button { width: auto; flex: 1; height: 58px; display: grid; place-items: center; color: var(--ink-3); position: relative; }
@@ -880,7 +880,7 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.flat body, :root.flat .sheet .bgfill { background: var(--bg); }
 :root.flat .glass, :root.flat .round-btn { border-color: transparent; box-shadow: var(--fl-sh); }
 :root.flat .glass, :root.flat .round-btn:not(.del) { background: var(--fl-card); }
-:root.flat .pill-btn, :root.flat .ai-chip, :root.flat[data-ui] .ai-box .ai-chip { background: var(--accent) !important; color: var(--on-accent) !important; box-shadow: var(--fl-sh) !important; text-shadow: none !important; }
+:root.flat[data-ui="dark"] .pill-btn, :root.flat[data-ui="dark"] .ai-chip, :root.flat.flat[data-ui="dark"] .ai-box .ai-chip { background: var(--accent) !important; color: var(--on-accent) !important; box-shadow: var(--fl-sh) !important; text-shadow: none !important; }
 :root.flat .ai-box.glass { background: var(--fl-card); }
 :root.flat .ai-box.glass::before, :root.flat .ai-glow, :root.flat .ai-box .ai-chip::before, :root.flat .ai-box .ai-chip::after { display: none !important; }
 :root.flat .seg button.on, :root.flat #perfSeg button.on, :root.flat #vdevSeg button.on { background: var(--accent); color: var(--on-accent); box-shadow: none; }
@@ -946,6 +946,7 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.ui-flip .sim-bar input { writing-mode: vertical-lr; width: 36px; height: auto; min-height: 0; }
 </style>
 <link rel="stylesheet" href="themes.css">
+<link rel="stylesheet" href="minlight.css">
 <style>
 #splash { position: fixed; inset: 0; z-index: 99999; display: flex; align-items: center; justify-content: center; background: linear-gradient(180deg, #1E2E76 0%, #081030 100%); transition: opacity .35s ease; }
 #splash img { width: min(40vw, 190px); height: auto; }
@@ -1078,6 +1079,7 @@ body.selecting #recList { padding-bottom: 150px; }
 <script src="core.js"></script>
 <script src="firebase-config.js"></script>
 <script src="sync.js"></script>
+<script src="minlight.js"></script>
 <script src="app.js"></script>
 <script src="render.js"></script>
 <script src="sim.js"></script>

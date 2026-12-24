@@ -185,12 +185,13 @@ function stagger(root, max = 14) {
 const theme = {
   mq: window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null,
   get pref() { return prefs.get("theme", "system"); },
-  resolved() { if (lowSpec.flat()) return "dark"; if (typeof gt !== "undefined" && gt.on) return GT.META[gt.id].dark ? "dark" : "light"; const p = this.pref; return p === "system" ? (this.mq && this.mq.matches ? "dark" : "light") : p; },
+  resolved() { if (typeof gt !== "undefined" && gt.on) return GT.META[gt.id].dark ? "dark" : "light"; const p = this.pref; return p === "system" ? (this.mq && this.mq.matches ? "dark" : "light") : p; },
   apply() {
     const r = this.resolved();
-    document.documentElement.dataset.ui = r; cssVarC.clear();   // 바로 아래 다시 그리기가 새 색을 읽도록
+    document.documentElement.dataset.ui = r; ML.sync(); cssVarC.clear();   // 바로 아래 다시 그리기가 새 색을 읽도록
     const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = gt.on ? GT.META[gt.id].base : r === "dark" ? "#0A0E1B" : "#E9EDF5";
     document.querySelectorAll("#themeOpts .theme-opt").forEach(b => b.classList.toggle("on", b.dataset.theme === this.pref));
+    if (ML.on) ML.page(nav.overlay ? 0 : nav.page);
     charts.redrawAll();
     if (typeof bgFx !== "undefined") bgFx.apply();
   },
@@ -824,7 +825,7 @@ class Chart {
     const [va, vb] = o.window ? [0, Math.max(o.window - 1, 1)] : this.range();
     const span = Math.max(vb - va, 1), ia = Math.max(0, Math.floor(va)), ib = Math.min(n - 1, Math.ceil(vb));
     let mx = 0; for (let i = ia; i <= ib; i++) { const a = Math.abs(v[i]); if (a > mx && !Number.isNaN(a)) mx = a; }
-    const half = Math.max(o.half, mx * 1.12);
+    const half = Math.max(o.half, mx * (o.room || 1.12));
     const y = val => T + (1 - (val + half) / (2 * half)) * ph, x = i => L + (i - va) / span * pw;
     const ink3 = cssVar("--ink-3"), line = cssVar("--line");
     g.font = `600 10px ${cssVar("--font-num") || "sans-serif"}`;
@@ -1223,6 +1224,7 @@ const ctl = {
       if (this.phase === "calib") return this.onRecal(x, y, z);
       return;                                    // 일시정지 중에는 기록하지 않음
     }
+    if (ML.on) ML.raw(x, y, z);
     const jumps = this.stab.jumps;
     const r = this.stab.push(x, y, z);
     if (this.stab.jumps !== jumps) this.needDisturb = false;     // 한 번 움직였으면 다시 자동 시작 가능
@@ -1239,6 +1241,7 @@ const ctl = {
     this.live = { acc: [], jerk: [], vibV: [], vibF: [], vibL: [], speed: [] };   // vibF: 앞뒤 흔들림 (둘째 수평축이 없으면 NaN)
     this.o = null; this.startedAt = Date.now();
     this.inclReset(true);
+    if (ML.on) ML.begin();
     this.lockScreen();
     home.render();
   },
@@ -1260,7 +1263,8 @@ const ctl = {
     L.acc.push(o.acc); L.jerk.push(o.jerk); L.vibV.push(o.vibV); L.vibF.push(o.vibF); L.vibL.push(o.vibL); L.speed.push(o.speed);
     if (L.acc.length > LIVE_WIN * 2) for (const k in L) L[k].splice(0, LIVE_WIN);
     this.o = o;
-    if (this.vert.length % 4 === 0) this.dirty = true;
+    if (ML.on) ML.vib(o.vibV);
+    if (this.vert.length % (ML.on ? ML.step : 4) === 0) this.dirty = true;
   },
   /** 일시정지: 0.3초 이상 눌렀다 떼면 멈추고, 버튼을 누르기 시작한 때(at)의 0.2초 전까지만 남긴다 */
   pause(at) {
@@ -1363,7 +1367,7 @@ const home = {
     document.querySelector(".app").classList.toggle("replaying", !!ctl.replay);
     if (relay()) return;                                              // 4:3 폴더블: 자세히 ↔ 간단히 배치 전환
     const st = ctl.state, measuring = st === "measure";
-    const want = measuring ? (this.detail ? "live-detail" : ctl.incl ? "live-incl" : "live-simple") : "single";
+    const want = ML.on ? ML.want() : measuring ? (this.detail ? "live-detail" : ctl.incl ? "live-incl" : "live-simple") : "single";
     $("#livePill").hidden = !measuring || !!ctl.replay;                // 시뮬레이션에는 '측정 중' 표시를 뺀다
     const ip = $("#inclPill"); ip.hidden = !(measuring && ctl.incl); if (!ip.hidden) ip.textContent = `경사 ${ctl.incl.deg}°`;
     const held = measuring && ctl.phase !== "run";
@@ -1385,12 +1389,14 @@ const home = {
     $("#homeBody").classList.toggle("paused", held);
     this.updateSingle();
     this.renderActions();
+    if (ML.on) ML.head();
     ctl.dirty = true;
   },
   build(kind) {
     const body = $("#homeBody"); charts.clear(body); body.innerHTML = "";
     bgFx.sync(); bgFx.pulseBlur();
     this.big = this.trip = this.lift = this.tris = null; this.liftOpen = false; clearTimeout(this.msgT); this.liveCharts = []; this.liveAt = {};
+    if (ML.on && ML.build(body, kind)) return;                         // 최소 모드 라이트 (minlight.js)
     if (kind === "single") {
       // 측정 대기·안정화: 원형 게이지 없이 글자만 화면 한가운데에 (2026-11-25 사용자 요청)
       body.innerHTML = `<div class="single fade-in"><div class="cap-wrap" id="capWrap"><div class="lift" id="lift"><img src="assets/lift-frame.webp" alt=""><div class="clip"><img class="dl" src="assets/lift-leafL.webp" alt=""><img class="dr" src="assets/lift-leafR.webp" alt=""></div></div><div class="caption" id="cap"></div><div class="sub" id="capSub"></div><div id="capBtns" class="home-actions"></div></div></div>`;
@@ -1450,7 +1456,7 @@ const home = {
         body.innerHTML = `<div class="fl-strip" id="flStripH"><section class="fl-pg">${stats}</section>${pg.join("")}</div><div class="fl-dots" id="flDotsH">${"<i></i>".repeat(pg.length + 1)}</div>`;
         flipDots($("#flStripH"), $("#flDotsH"));
       } else body.innerHTML = `${stats}<div class="charts">${SERIES.map(cc).join("")}</div>`;
-      this.liveCharts = SERIES.map(s => new Chart($(`#lc-${s.key}`), { values: [], rate: FS, color: serCol(s), half: s.half, dec: s.dec, unit: s.unit, window: LIVE_WIN }));
+      this.liveCharts = SERIES.map(s => new Chart($(`#lc-${s.key}`), { values: [], rate: FS, color: ML.on ? ML.blue : serCol(s), half: s.half, dec: s.dec, unit: s.unit, window: LIVE_WIN }));
       // 화면 밖 그래프는 그리지 않는다
       if (this.liveIO) this.liveIO.disconnect();
       this.liveIO = new IntersectionObserver(es => es.forEach(e => { const ch = this.liveCharts.find(c => c.c === e.target); if (ch) ch.visible = e.isIntersecting; }));
@@ -1459,6 +1465,7 @@ const home = {
   },
   /** 경사형 알림: '경사형 엘리베이터네요.' 또는 '경사각이 변화했어요.' + 알약. 1초 뒤 사라진다 (2026-11-26 사용자 확정) */
   inclMsg() {
+    if (ML.on) return ML.incline();
     const box = $("#inclMsg"), I = ctl.incl; if (!box || !I || !I.msg) return;
     $("#inclPill").textContent = `경사 ${I.deg}°`;                              // '측정 중' 옆 경사 알약은 계속 보인다 (2026-11-26)
     const left = 1000 - (performance.now() - I.msg.at);                          // 알림은 1초 (2026-11-26 사용자 확정)
@@ -1509,7 +1516,10 @@ const home = {
     const stop = !measuring ? "" : rp ? `<button class="pill-btn danger sq" id="bStop" aria-label="시뮬레이션 정지">${ICON.stop}</button>`
       : `<button class="pill-btn danger" id="bStop">${ICON.stop}${ctl.mode === "auto" ? "즉시 정지" : "측정 종료"}</button>`;
     const cancel = !measuring && ctl.state === "wait" ? `<button class="pill-btn" id="bCancel">취소</button>` : "";
-    if (measuring && ph !== "run") {
+    if (ML.on) {
+      box.innerHTML = ML.actions(ph, rp);
+      if ($("#bResume") && ph === "pause") this.bindHold($("#bResume"), () => ctl.recalibrate(), () => toast("0.3초 이상 길게 눌렀다 떼 주세요."));
+    } else if (measuring && ph !== "run") {
       // 일시정지 → 측정 재개 (0.3초 이상 길게 눌렀다 떼기)
       const calib = ph === "calib";
       box.innerHTML = `<div class="pause-note glass" id="pNote">${calib ? "센서를 보정하고 있어요.<br>휴대폰을 그대로 두세요."
@@ -1555,6 +1565,7 @@ const home = {
   },
   tick() {
     if (!ctl.dirty) return; ctl.dirty = false;
+    if (ML.on && ML.tick()) return;
     if (ctl.state !== "measure") { if (this.big) this.updateSingle(true); return; }
     const o = ctl.o, sec = ctl.vert.length / FS;
     const lbl = ctl.phase === "pause" ? "일시정지" : ctl.phase === "calib" ? "보정 중" : "측정 중";
@@ -1639,6 +1650,7 @@ const records = {
   draw(anim) {
     const list = $("#recList"), q = this.searching ? this.q.trim().toLowerCase() : "";
     this.items = q ? this.all.filter(m => this.hayOf(m).some(h => finder.find(q, h))) : this.all;
+    if (ML.on) ML.recHead();
     if (!this.all.length) {
       this._key = ""; list.innerHTML = `<div class="empty">아직 측정 기록이 없어요.<br>홈에서 휴대폰을 내려놓으면 측정이 시작돼요.</div>`;
       return;
@@ -1648,7 +1660,7 @@ const records = {
       return;
     }
     list.classList.toggle("selecting", !!this.selecting);
-    const html = this.items.map((m, k) => {
+    const html = ML.on ? this.items.map((m, k) => ML.row(m, k, q)).join("") : this.items.map((m, k) => {
       const lv = (v, key) => (v > 0 ? clamp(v / LEGEND[key], 0.06, 1) : 0) * 100;
       const lat = m.latP98 == null ? "—" : m.latP98.toFixed(1);
       const fitMini = t => (t.length >= 6 ? ' style="font-size:10.5px"' : t.length === 5 ? ' style="font-size:12px"' : "");   // 239.6처럼 긴 숫자는 원 안에 들어가게 줄임
@@ -1707,9 +1719,10 @@ const records = {
   },
   holdMenu(id) {
     const m = this.items.find(x => x.id === id); if (!m) return;
-    dialog(`<h3>${esc(m.name || fmtDate(m.startedAt))}</h3><p>${esc((m.name ? fmtDate(m.startedAt) + " · " : "") + fmtDur(m.duration))}</p>
+    dialog(ML.on ? ML.holdHtml(m) : `<h3>${esc(m.name || fmtDate(m.startedAt))}</h3><p>${esc((m.name ? fmtDate(m.startedAt) + " · " : "") + fmtDur(m.duration))}</p>
       <div class="acts"><button id="hC">취소</button><button class="warn" id="hDel">삭제</button><button class="solid" id="hExp">내보내기</button></div>`, (b, close) => {
       b.querySelector("#hC").onclick = close;
+      if (b.querySelector("#hRen")) b.querySelector("#hRen").onclick = () => { close(); this.renameDlg(id, m.name); };
       b.querySelector("#hExp").onclick = () => { close(); this.exportOne(id); };
       b.querySelector("#hDel").onclick = () => { close(); this.deleteOne(id); };
       // 손을 떼면서 생기는 클릭에 바로 닫히지 않게: 바깥에서 새로 누른 때만 닫는다
@@ -1751,6 +1764,7 @@ const records = {
   },
   /** 범위 선택: 시작 기록과 끝 기록을 차례로 누르면 그 사이가 모두 선택(이미 모두 선택돼 있으면 해제) */
   pick(k) {
+    if (ML.on) { const id = this.items[k].id; if (!this.sel.delete(id)) this.sel.add(id); this.paint(); this.renderBar(); return; }   // 라이트: 하나씩 고른다
     if (this.anchor === null) { this.anchor = k; this.paint(); this.renderBar(); return; }
     const a = Math.min(this.anchor, k), b = Math.max(this.anchor, k);
     const ids = this.items.slice(a, b + 1).map(m => m.id);
@@ -1769,6 +1783,7 @@ const records = {
     document.body.classList.toggle("selecting", !!this.selecting);
     if (!this.selecting) { if (bar) bar.remove(); return; }
     if (!bar) { bar = document.createElement("div"); bar.id = "selBar"; bar.className = "select-bar"; document.body.appendChild(bar); }
+    if (ML.on) return ML.selBar(bar);
     const all = this.items.length && this.sel.size === this.items.length;
     const del = this.selecting === "delete";
     const hint = this.anchor === null ? "시작할 기록과 끝 기록을 차례로 눌러 고르세요" : "끝 기록을 눌러 주세요";
@@ -1996,7 +2011,7 @@ const detail = {
     const h = $("#dHead"); if (!h || !this.rec) return;
     const r = this.rec, A = analysisOf(r);
     h.querySelector("h2").textContent = r.name || "측정 기록";
-    h.querySelector(".tt div").textContent = fmtDate(r.startedAt);
+    const dt = h.querySelector(".tt div"); if (dt) dt.textContent = fmtDate(r.startedAt);
   },
   /** 간단히 ↔ 자세히: 자세히는 뒤로 가기 한 단계로 쌓아서, 뒤로 가면 간단히로 돌아온다 */
   setDetail(on) {
@@ -2007,6 +2022,7 @@ const detail = {
   render() {
     const r = this.rec, A = analysisOf(r), ev = A.m.eval, box = $("#detailIn");
     charts.clear(box); box.classList.remove("fl-full");
+    if (ML.on) return ML.rideView(box, r, A);
     box.innerHTML = `<div class="top${owner.on ? " own" : ""}" id="dHead"><button class="round-btn pop" id="dBack" aria-label="뒤로">${ICON.back}</button>
         <div class="tt"><h2></h2><div></div></div>
         ${vidOk() ? `<button class="round-btn pop" id="dVid" aria-label="영상 만들기" title="영상 만들기 (2560×1190 · 60프레임 · PC)">${ICON.film}</button>` : ""}
@@ -2543,11 +2559,11 @@ const nav = {
     $("#navSettings").onclick = () => this.go(2);
     $("#btnHelp").onclick = () => help.open();
     // 홈(측정): 아래에서 위로 쓸면 간단히 ↔ 자세히
-    const okHome = e => !isFlip() && this.page === 1 && !this.overlay && !e.target.closest("input, .seg, .switch, .hold");
+    const okHome = e => !ML.on && !isFlip() && this.page === 1 && !this.overlay && !e.target.closest("input, .seg, .switch, .hold");
     vswipe($("#pHome"), () => { home.detail = !home.detail; home.render(); unstick($("#pHome")); }, okHome, () => home.detail);
     // 기록 보기: 같은 방식 (자세히는 뒤로 가기 기록과 함께)
     vswipe($("#detailIn"), () => { if (!detail.rec) return; if (detail.detail) nav.back(); else { detail.setDetail(true); nav.push("recordfull"); } },
-      e => !isFlip() && !e.target.closest("input, button"), () => detail.detail);
+      e => !ML.on && !isFlip() && !e.target.closest("input, button"), () => detail.detail);
     // 플립 커버: 왼쪽으로 쓸면 자세히, 자세히의 맨 끝에서 다시 왼쪽(또는 처음에서 오른쪽)으로 쓸면 간단히
     hswipe($("#pHome"), () => $("#flStripH"), () => { if (ctl.state === "measure" && !home.detail) { home.detail = true; home.render(); } },
       () => { home.detail = false; home.render(); },
@@ -2621,7 +2637,7 @@ const nav = {
   showPage(i) {
     const changed = i !== this.page;
     if (ctl.replay && i !== 1) ctl.endReplay(false);       // 시뮬레이션 중 다른 화면으로 나가면 멈춘다
-    this.page = i; this.place(); if (i === 2) gtPick.fill();
+    this.page = i; this.place(); if (ML.on) ML.page(i); if (i === 2) gtPick.fill();
     ["#navRecords", "#navHome", "#navSettings"].forEach((s, k) => $(s).classList.toggle("on", k === i));
     ["#pRecords", "#pHome", "#pSettings"].forEach((s, k) => { const el = $(s); if (el) el.classList.toggle("cur", k === i); });
     this.moveOrb();
