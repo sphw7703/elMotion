@@ -1284,7 +1284,7 @@
        힘을 주는 시간 1.4초 이상 '슬며시', 0.55초 이하 '엣지 있게' / 힘을 빼는 시간 1.5초 이상 '슬며시', 0.5초 이하 '딱 끊어'
        흔들림의 결: 3 Hz 이하 출렁, 그 위 툭툭, 평소의 2.5배 넘게 한두 번만 튀면 '한 번 툭'
      속력: ~70 저속, ~130 중속, ~250 고속, ~500 초고속, 그 이상 '초고속의 초월' */
-  const EVAL_VER = 46;   // 42: 기록 목록 미리보기 흔들림을 3축 최댓값(종합 흔들림)으로 변경 (2026-12-14). 41: 속력 카드 '정격 속력에 닿기 전에 멈췄어요' 문구 삭제 (2026-12-11)
+  const EVAL_VER = 47;   // 47: 평가 글을 문장 모음(phrases.js)으로 (2026-12-24). 42: 기록 목록 미리보기 흔들림을 3축 최댓값(종합 흔들림)으로 변경 (2026-12-14). 41: 속력 카드 '정격 속력에 닿기 전에 멈췄어요' 문구 삭제 (2026-12-11)
   // 38: 흔들림 3축(상하·앞뒤·좌우) ISO 8041 가중 p-p A95, 10·15·20·25 gal (2026-11-27)
   const GRADE = ["아주 좋음", "좋음", "보통", "나쁨", "매우 나쁨"];
   const TH = { jerk: [0.8, 1.0, 1.4, 1.8], vibV: [10, 15, 20, 25], vibL: [10, 15, 20, 25], vibF: [10, 15, 20, 25], wave: [15, 30, 45, 60], start: [15, 30, 45, 67.5], arrive: [20, 40, 60, 90], hit: [1, 2, 4, 8] };
@@ -1313,158 +1313,41 @@
     return { t: "초고속의 초월", s: "초고속의 초월" };
   }
 
-  /* AI 평가 말뭉치: 지표마다·단계마다 5개씩 (같은 기록은 늘 같은 문장이 나오도록 기록 값으로 고른다) */
+  /* 평가 글은 phrases.js의 문장 모음에서 고른다 (2026-12-24, 단어 조합 대신 통째로 쓴 문장) */
+  const Phrases = typeof module !== "undefined" && module.exports ? require("./phrases.js") : root.Phrases;
   const WORDS = {
-    open: [
-      ["아주 좋아요.", "아주 편안해요.", "훌륭해요.", "아주 쾌적해요.", "흠잡기 어려워요."],
-      ["좋아요.", "편안해요.", "꽤 괜찮아요.", "만족스러워요.", "기분 좋게 타요."],
-      ["나쁘지 않아요.", "무난해요.", "보통이에요.", "그럭저럭 괜찮아요.", "평범해요."],
-      ["아쉬워요.", "별로예요.", "참을 만해요.", "조금 불편해요.", "아쉬운 점이 많아요."],
-      ["불편해요.", "많이 거칠어요.", "끔찍해요.", "그냥 놀이기구예요.", "점검이 필요해 보여요."],
-    ],
-    perfect: ["완벽해요, 나무랄 데 없어요.", "흠잡을 데가 없어요.", "더할 나위 없이 훌륭해요.", "티 하나 없이 완벽해요.", "이보다 좋을 순 없어요."],
-    // 출발 (꾸밈말 + '출발에')
-    start: [
-      ["깔끔한", "매끄러운", "충격 없는", "사뿐한", "조용한"],
-      ["살짝 들썩이는", "살짝 울컥하는", "가볍게 톡 치는", "살짝 덜컥하는", "조금 들뜨는"],
-      ["덜컹거리는", "울컥하는", "툭 치는", "덜컥하는", "들썩이는"],
-      ["퉁 하고 튀는", "요동치는", "쿵 하는", "크게 덜컹이는", "거칠게 튀는"],
-      ["우당탕하는", "쾅 하고 치는", "심하게 요동치는", "내동댕이치는 듯한", "놀이기구 같은"],
-    ],
-    // 도착 (꾸밈말 + '도착')
-    arrive: [
-      ["깔끔한", "사뿐한", "부드러운", "매끄러운", "조용한"],
-      ["살짝 출렁이는", "살짝 울컥하는", "가볍게 톡 하는", "살짝 들썩이는", "살짝 덜컥하는"],
-      ["덜컹하는", "툭 내려앉는", "울컥하는", "덜컥하는", "들썩이는"],
-      ["퉁 하고 내려앉는", "쿵 하는", "크게 덜컹이는", "요동치는", "털썩 내려앉는"],
-      ["쾅 하고 내려앉는", "우당탕하는", "심하게 요동치는", "내동댕이치는 듯한", "쿵쾅거리는"],
-    ],
-    // 가감속 중 울렁임: 0단계는 어찌씨(~없이), 나머지는 꾸밈말
-    wave: [
-      ["울렁임 없이", "출렁임 없이", "흔들림 없이", "매끈하게 이어지는", "고르게 이어지는"],
-      ["살짝 울렁이는", "살짝 출렁이는", "가볍게 일렁이는", "살짝 물결치는", "조금 일렁이는"],
-      ["울렁대는", "출렁이는", "일렁이는", "물결치는", "울렁울렁하는"],
-      ["크게 울렁대는", "출렁출렁 요동치는", "심하게 일렁이는", "크게 물결치는", "울렁거림이 심한"],
-      ["놀이기구처럼 출렁이는", "심하게 요동치는", "멀미 나는", "크게 휘청이는", "거세게 출렁이는"],
-    ],
-    // 가감속 중 흔들림이 빠르면(4.5 Hz 넘게) '울렁' 대신 '떨림'
-    shake: [
-      ["떨림 없이", "흔들림 없이", "매끈하게 이어지는", "고르게 이어지는", "잔떨림 없이"],
-      ["살짝 떨리는", "가볍게 떨리는", "잘게 떨리는", "살짝 파르르한", "조금 떨리는"],
-      ["덜덜 떨리는", "파르르 떨리는", "진동하는", "부르르 떨리는", "잘게 흔들리는"],
-      ["크게 떨리는", "덜덜거리는", "부르르 크게 떨리는", "요란하게 떨리는", "거세게 진동하는"],
-      ["심하게 덜덜거리는", "요란하게 진동하는", "거세게 떨리는", "드르륵 떨리는", "덜컹덜컹 떨리는"],
-    ],
-    // 저크: 속력을 부드럽게 바꾸는가, 치듯이 바꾸는가
-    jerk: [
-      ["부드러운", "매끄러운", "미끄러지는 듯한", "사뿐한", "물 흐르는 듯한"],
-      ["무난한", "차분한", "자연스러운", "깔끔한", "단정한"],
-      ["각진", "살짝 급한", "서두르는", "다부진", "딱딱한"],
-      ["치고 나가는", "급한", "거친", "덜컥이는", "잡아끄는 듯한"],
-      ["잡아채는 듯한", "몹시 거친", "몹시 급한", "내동댕이치는 듯한", "거칠기 짝이 없는"],
-    ],
-    // 흔들림 (방향 + 말): 결과 단계마다
-    // 톡톡·툭툭은 단계마다 한 개만 (2026-11-25 사용자 요청: 너무 자주 나옴)
-    tap: [["살짝 사르르", "잔물결처럼 살짝", "미세하게 자글자글", "아주 가볍게 톡톡", "잔잔하게 사르르"],
-          ["가볍게 자글자글", "잘게 드르르", "가끔 툭툭", "살짝 덜덜", "조금씩 들썩"],
-          ["덜덜", "자꾸 툭툭", "들썩들썩", "투둑투둑", "드르르 잘게"],
-          ["툭툭 거칠게", "쿵쿵", "덜컹덜컹", "투둑투둑 거칠게", "자꾸 덜컹"],
-          ["쿵쿵 세게", "덜컹덜컹 세게", "쾅쾅", "요란하게 덜컹", "쉴 새 없이 쿵쿵"]],
-    sway: [["살짝 일렁", "잔잔하게 일렁", "가볍게 출렁", "살며시 일렁", "은은하게 출렁"],
-           ["살짝 출렁", "출렁", "일렁일렁", "살짝 울렁", "느긋하게 출렁"],
-           ["울렁울렁", "출렁출렁", "일렁일렁 크게", "넘실넘실", "물결치듯 출렁"],
-           ["크게 울렁울렁", "크게 출렁출렁", "휘청휘청", "멀미 나게 울렁", "크게 넘실"],
-           ["놀이기구처럼 출렁", "심하게 휘청", "배처럼 울렁", "크게 휘청휘청", "거세게 출렁"]],
-    single: [["한 번 살짝 들썩", "딱 한 번 톡", "한두 번 살짝", "가끔 한 번 들썩", "한 번 살짝 덜컥"],
-             ["한 번 툭", "딱 한 번 덜컥", "한두 번 들썩", "가끔 한 번 덜컥", "한 번 크게 들썩"],
-             ["한 번 쿵", "한 번 덜컹", "한두 번 쿵", "한 번 크게 툭", "한 번 덜컥"],
-             ["한 번 크게 쿵", "한 번 크게 덜컹", "한두 번 쿵", "한 번 쾅", "크게 한 번 툭"],
-             ["한 번 쾅", "크게 한 번 쾅", "한두 번 쾅", "한 번 크게 쾅", "한 번 요란하게 쿵"]],
-    calm: ["위아래도 좌우도 잔잔해요.", "어느 쪽으로도 흔들림 없이 잔잔해요.", "위아래도 좌우도 고요하고 잔잔해요.", "흔들림 없이 잔잔하고 차분해요.", "물컵을 올려 둬도 될 만큼 잔잔해요."],
-    // 상하 흔들림 '아주 좋음'이면 '잔잔하다' 문구 (2026-11-25 사용자 확정)
-    calmH: ["좌우로 잔잔해요.", "좌우 흔들림 없이 잔잔해요.", "좌우로 고요하고 잔잔해요.", "좌우로 물결 없이 잔잔해요.", "좌우로 차분하게 잔잔해요."],
-    calmV: ["위아래로 잔잔해요.", "위아래 흔들림 없이 잔잔해요.", "위아래로 고요하고 잔잔해요.", "위아래로 물결 없이 잔잔해요.", "위아래로 차분하게 잔잔해요."],
-    // 성격: 힘을 주는 방식·빼는 방식
-    riseSoft: ["슬며시 힘을 주며 출발해요.", "천천히 힘을 실으며 나아가요.", "스르르 힘을 더해 가요.", "조심스럽게 속력을 올려요.", "살며시 밀어 주듯 출발해요."],
-    riseEdge: ["망설임 없이 힘을 실어요.", "단번에 힘을 주며 나아가요.", "엣지 있게 치고 나가요.", "시원시원하게 속력을 올려요.", "또렷하게 힘을 줘요."],
-    relSoft: ["멈출 땐 슬며시 힘을 빼요.", "스르르 힘을 풀며 멈춰요.", "천천히 브레이크를 풀며 서요.", "여유 있게 힘을 빼며 도착해요.", "살며시 내려놓듯 멈춰요."],
-    relEdge: ["멈출 땐 딱 끊어 서요.", "단호하게 멈춰 서요.", "망설임 없이 딱 멈춰요.", "칼같이 멈춰요.", "깔끔하게 끊어 멈춰요."],
-  };
-  // 성격: 가감속 세기 (간단히 화면의 한 줄 평)
-  WORDS.strength = {   // 2026-12-11: 게이지 아래 글은 짧게 ('부드럽게, 미끄러지듯.')
-    "아주 강함": ["아주 강하게, 힘껏.", "힘차게, 박력 있게.", "세게, 확 밀어붙이듯.", "강하게, 몸이 쏠리게.", "아주 힘차게, 거침없이."],
-    "조금 강함": ["힘 있게, 쭉.", "또렷하게, 든든하게.", "조금 강하게, 시원시원하게.", "힘 있게, 시원하게.", "든든하게, 힘 있게."],
-    "부드러움": ["부드럽게, 미끄러지듯.", "알맞게, 부드럽게.", "편안하게, 따라가듯.", "포근하게, 밀어 주듯.", "부담 없이, 부드럽게."],
-    "조금 약함": ["살살, 조심스럽게.", "조금 약하게, 느긋하게.", "천천히, 여유 있게.", "느긋하게, 살며시.", "힘을 아끼듯, 조금 약하게."],
-    "느끼기 힘들 만큼 약함": ["거의 느껴지지 않게.", "움직이는지 모르게, 스르르.", "아주 살며시, 조용히.", "숨죽인 듯, 조용히.", "출발했는지도 모르게."],
-  };
-  const ACC_ADV = { "아주 강함": "아주 강하게", "조금 강함": "조금 강하게", "부드러움": "부드럽게", "조금 약함": "조금 약하게", "느끼기 힘들 만큼 약함": "거의 안 느껴지게" };
-  // 성격: 흔들림의 결 (간단히 화면의 한 줄 평, 앞에 '위아래로'·'좌우로')
-  WORDS.feel = {
-    none: ["잔잔해요", "고요하게 잔잔해요", "흔들림 없이 잔잔해요", "물컵도 잔잔할 만큼 조용해요", "잔잔하고 차분해요"],
-    sway: ["천천히 출렁여요", "물결치듯 넘실거려요", "배를 탄 듯 일렁여요", "느릿하게 울렁거려요", "그네처럼 출렁여요"],
-    tap: ["자글자글 떨려요", "잔걸음처럼 톡톡 튀어요", "잘게 덜덜 떨려요", "자갈길처럼 투둑거려요", "잘게 들썩여요"],
-    single: ["한 번씩 들썩여요", "가끔 한 번 툭 쳐요", "딱 한 번 덜컥해요", "잔잔하다가 한 번 들썩해요", "이음매를 지나듯 한 번 튀어요"],
+    // 성격: 흔들림의 결 (간단히 화면의 한 줄 평, 앞에 '위아래로'·'좌우로')
+    feel: {
+      none: ["잔잔해요", "고요하게 잔잔해요", "흔들림 없이 잔잔해요", "물컵도 잔잔할 만큼 조용해요", "잔잔하고 차분해요"],
+      sway: ["천천히 출렁여요", "물결치듯 넘실거려요", "배를 탄 듯 일렁여요", "느릿하게 울렁거려요", "그네처럼 출렁여요"],
+      tap: ["자글자글 떨려요", "잔걸음처럼 톡톡 튀어요", "잘게 덜덜 떨려요", "자갈길처럼 투둑거려요", "잘게 들썩여요"],
+      single: ["한 번씩 들썩여요", "가끔 한 번 툭 쳐요", "딱 한 번 덜컥해요", "잔잔하다가 한 번 들썩해요", "이음매를 지나듯 한 번 튀어요"],
+    },
   };
   const RISE_SOFT = 1.4, RISE_EDGE = 0.55, REL_SOFT = 1.5, REL_EDGE = 0.5;
   const seedOf = m => Math.floor(((m.distance || 0) * 7.3 + (m.accPeak || 0) * 131 + (m.duration || 0) * 3.1 + (m.vibV ? m.vibV.p98 : 0) * 17) * 97) >>> 0;
   const pickBy = (arr, seed, k = 0) => arr[((seed >>> 4) + k * 7) % arr.length];
 
-  /** AI 평가 문장 만들기 */
+  /** 가감속 세기 한 줄 (게이지 아래): 같으면 짧은 글, 다르면 '가속은 …, 감속은 ….' */
+  const accLine = (a, d, seed) => a === d ? pickBy(Phrases.strength[a], seed) : `가속은 ${pickBy(Phrases.adv[a], seed)}, 감속은 ${pickBy(Phrases.adv[d], seed, 1)}.`;
+  /** AI 평가 글: 측정값을 문장 모음의 표시(phrases.js)로 바꿔 맞는 문장을 고른다. 같은 기록은 늘 같은 글 */
   function aiText(m, L, overall, perfect) {
-    let seed = seedOf(m);
-    // 같은 말(앞 두 글자)이 한 평 안에 겹치지 않게 고른다
-    const used = new Set();
-    const stems = w => w.split(/\s+/).filter(t => t.length >= 2).map(t => t.slice(0, 2));
-    const mark = w => { stems(w).forEach(x => used.add(x)); return w; };
-    const pick = arr => {
-      const ok = arr.filter(w => !stems(w).some(x => used.has(x))), from = ok.length ? ok : arr;
-      seed = (seed * 1103515245 + 12345) >>> 0;
-      return mark(from[(seed >>> 8) % from.length]);
-    };
+    const moved = m.accMax > 0.05 || m.decMax > 0.05, on = v => (moved && v != null ? v : null);
     const fast = m.waveFreq != null && m.waveFreq > 4.5;
     // 평가엔 들지 않을 만큼 작아도, 가감속에 비해 큰 울렁임(예: 아주 약한 가감속의 잔물결)은 말로는 짚어 준다
     const mild = L.wave === 0 && !fast && m.wave != null && m.accPeak > 0.05 && m.wave / (m.accPeak * 100) >= 0.3;
-    const out = [perfect && !mild ? pick(WORDS.perfect) : pick(WORDS.open[overall])];
-    // 1) 출발 · 가감속 · 도착
-    if (m.accMax > 0.05 || m.decMax > 0.05) {
-      const xA = accLv(m.accMax), xD = accLv(m.decMax);
-      const style = m.riseA == null ? null : m.riseA >= RISE_SOFT ? "soft" : m.riseA <= RISE_EDGE ? "edge" : null;
-      const W = mild ? 1 : L.wave, wav = fast ? WORDS.shake : WORDS.wave;
-      const startW = L.start != null ? pick(WORDS.start[L.start]) : null;
-      mark(xA[3]); mark(xD[3]);
-      let d2 = null, usedStyle = false;
-      if (W != null && W >= 2) d2 = pick(wav[W]);
-      else if (L.jerk != null && L.jerk >= 2) d2 = pick(WORDS.jerk[L.jerk]);
-      else if (W === 1) d2 = pick(wav[1]);
-      else if (style) { d2 = pick(style === "soft" ? ["슬며시 힘 주는", "천천히 힘을 싣는", "스르르 밀어 주는", "살며시 힘 주는", "느긋하게 힘 주는"] : ["엣지 있는", "또렷한", "시원시원한", "단단한", "망설임 없는"]); usedStyle = true; }
-      const calm = W === 0 ? pick(wav[0]) + " " : "";
-      const body = xA === xD
-        ? (d2 ? `${xA[3]} ${d2} 가감속` : `${calm}${xA[2]} 가감속`)
-        : `${d2 ? d2 + " " : calm}${xA[2]} 가속과 ${xD[2]} 감속`;
-      let s1 = startW ? `${startW} 출발에 ${body}` : body;
-      if (L.arrive != null && (L.arrive >= 2 || (L.arrive === 0 && L.start != null && L.start >= 2))) s1 += `, ${pick(WORDS.arrive[L.arrive])} 도착`;
-      out.push(s1 + ".");
-      // 성격: 힘을 주고 빼는 방식 (거친 출발·저크가 앞서면 말하지 않는다)
-      const relS = m.relD == null ? null : m.relD >= REL_SOFT ? "soft" : m.relD <= REL_EDGE ? "edge" : null;
-      const plain = (L.start == null || L.start < 3) && (L.jerk == null || L.jerk < 2);
-      if (plain && style && !usedStyle) out.push(pick(style === "soft" ? WORDS.riseSoft : WORDS.riseEdge));
-      else if (plain && relS && (L.arrive == null || L.arrive < 2)) out.push(pick(relS === "soft" ? WORDS.relSoft : WORDS.relEdge));
-    }
-    // 2) 흔들림
-    const dirWord = (t, lv) => { const k = vibKind(t); return k === "none" ? null : pick(WORDS[k][lv]); };
-    // 상하 흔들림 등급이 '아주 좋음'이면 위아래는 잔잔한 것으로 말한다 (결이 톡톡이어도)
-    const kV = !L.noV && m.vibV && m.vibV.n && L.vibVg !== 0 ? vibKind(m.vibV) : "none", kL = m.vibL && m.vibL.n ? vibKind(m.vibL) : "none";
-    if (kV !== "none" && kL !== "none" && kV === kL && L.vibV === L.vibL) out.push(`위아래, 좌우로도 ${dirWord(m.vibV, L.vibV)}.`);
-    else {
-      const wV = kV !== "none" ? dirWord(m.vibV, L.vibV) : null, wL = kL !== "none" ? dirWord(m.vibL, L.vibL) : null;
-      if (L.noV) out.push(wL ? `좌우로 ${wL}.` : pick(WORDS.calmH));   // 경사형: 위아래는 말하지 않는다 (2026-11-27)
-      else if (!wV && !wL) out.push(pick(m.vibL ? WORDS.calm : WORDS.calmV));
-      else if (wV && wL) out.push(`위아래로 ${wV}, 좌우로는 ${wL}.`);
-      else if (wV) out.push(m.vibL ? `좌우는 잔잔하고 위아래로 ${wV}.` : `위아래로 ${wV}.`);
-      else out.push(`위아래는 잔잔하고 좌우로 ${wL}.`);
-    }
-    return out.join(" ");
+    const acc = v => ACC_LV.indexOf(accLv(v)), KIND = { sway: "s", tap: "t", single: "o" };
+    const vib = (t, lv) => { if (!t || !t.n || lv == null) return null; const k = vibKind(t); return k === "none" ? ["n", 0] : [KIND[k], lv]; };
+    // 위아래: 등급이 '아주 좋음'이면 잔잔한 것으로, 세기는 약한데 툭툭 튀어 등급이 나쁘면 따로 둔 문장("h")으로. 경사형은 말하지 않는다
+    const hits = L.vibVg >= 2 && L.vibV <= 1;
+    const V = L.noV ? null : L.vibVg === 0 ? (m.vibV && m.vibV.n ? ["n", 0] : null) : hits ? ["h", 1] : vib(m.vibV, Math.max(L.vibV || 0, 1));
+    return Phrases.write({
+      O: overall, perfect: perfect && !mild, S: on(L.start), R: on(L.arrive), J: on(L.jerk), W: on(mild ? 1 : L.wave), fast,
+      A: on(acc(m.accMax)), D: on(acc(m.decMax)),
+      U: !moved || m.riseA == null ? null : m.riseA >= RISE_SOFT ? "s" : m.riseA <= RISE_EDGE ? "e" : null,
+      L: !moved || m.relD == null ? null : m.relD >= REL_SOFT ? "s" : m.relD <= REL_EDGE ? "e" : null,
+      V, H: vib(m.vibL, L.vibL), want: V && V[0] !== "n" && L.vibVg >= 2 ? "V" : null,
+    }, seedOf(m));
   }
   /** 흔들림 한 줄 (간단히 화면) */
   function vibLine(t, vertical, seed, calm) {
@@ -1501,7 +1384,7 @@
     if (useF) text = text.replace(/좌우/g, "앞뒤");
     return {
       ver: EVAL_VER, overall: text, level: overall, levels: L,
-      acc: { s: xA === xD ? xA[1] : `${xA[1]}·${xD[1]}`, t: xA === xD ? pickBy(WORDS.strength[xA[1]], seed) : `가속은 ${ACC_ADV[xA[1]]}, 감속은 ${ACC_ADV[xD[1]]}.`,
+      acc: { s: xA === xD ? xA[1] : `${xA[1]}·${xD[1]}`, t: accLine(xA[1], xD[1], seed),
         detail: `가속은 ${xA[3]} 감속${xA === xD ? "도" : "은"} ${xD[4]}`, a: xA[1], d: xD[1] },
       jerk: g("jerk"), wave: g("wave"), start: g("start"), arrive: g("arrive"),
       vibV: { ...g("vibV"), line: vibLine(m.vibV, true, seed, L.vibV === 0) },
@@ -1529,7 +1412,7 @@
     const shortVib = t => t.replace(/ · 약 [\d.]+ Hz$/, "").replace(/ 떨려요$/, "").replace(/톡톡 튀어요$/, "톡톡").replace(/튀어요$/, "튐")
       .replace(/(출렁|일렁|들썩|넘실|울렁|투둑)(여요|거려요|해요)$/, "$1").replace(/(덜컥|조용|잔잔)해요$/, "$1").replace(/툭 쳐요$/, "툭");
     r.brief = {
-      acc: r.fa.a === r.fa.d ? pickBy(WORDS.strength[r.fa.a], seedOf(m)) : `가속은 ${ACC_ADV[r.fa.a]}, 감속은 ${ACC_ADV[r.fa.d]}.`,   // 일반 승강기와 같은 짧은 말투 (2026-12-11)
+      acc: accLine(r.fa.a, r.fa.d, seedOf(m)),   // 일반 승강기와 같은 짧은 말투 (2026-12-11)
       vib: [r.vibF && r.vibF.line, r.vibL && r.vibL.line].filter(Boolean).map(shortVib),
     };
     // 경사형 속력 등급 (2026-11-26 사용자 확정): 경사 방향 분속 35 m까지 저속, 그 위로 중속

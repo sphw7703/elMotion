@@ -1,6 +1,6 @@
 /* elMotion 서비스 워커: 온라인이면 항상 최신 파일, 신호가 끊기면(엘리베이터 안 등) 저장해 둔 파일로 실행 */
-const CACHE = "elmotion-v181";
-const FILES = ["./", "index.html", "themes.js", "themes.css", "app.js", "core.js", "render.js", "sim.js", "sync.js", "firebase-config.js", "manifest.webmanifest", "manifest-desktop.webmanifest",
+const CACHE = "elmotion-v182";
+const FILES = ["./", "index.html", "themes.js", "themes.css", "app.js", "phrases.js", "core.js", "render.js", "sim.js", "sync.js", "firebase-config.js", "manifest.webmanifest", "manifest-desktop.webmanifest",
   "assets/glass.webp", "assets/glass-dark.webp", "assets/fonts/NanumSquareNeo-Variable.woff",
   "assets/splash-logo.png", "assets/ic-measure.png", "assets/ic-records.png", "assets/ic-settings.png",
   "assets/lift-frame.webp", "assets/lift-leafL.webp", "assets/lift-leafR.webp",
