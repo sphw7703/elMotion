@@ -15,7 +15,7 @@
 ## 항상 지킬 규칙
 - 한국어로 짧게. 코드를 고치면 바뀐 코드를 답에 보여 주고 아티팩트 테스트본을 자동으로 제시.
 - 디자인 변경은 미리보기로 먼저 승인. 푸시는 사용자가 말할 때만.
-- 배포마다 APP_VERSION(app.js)·CACHE(sw.js), 평가가 바뀌면 EVAL_VER. 배율·게인 보정 금지. README.md 수정 금지.
+- 배포마다 APP_VERSION(app.js)·CACHE(sw.js), 평가가 바뀌면 EVAL_VER. 배율·게인 보정 금지(예외: 2026-12-25 사용자 승인, 측정 후 속력·거리만 중력 크기로 눈금 맞춤 `gravityScale`). README.md 수정 금지.
 - 수정 3번마다 인수인계. 글꼴은 원형 그대로. 시안부터 제시하라고 하면 이미지 시안 먼저(로컬 서버 금지, file:// + playwright).
 - 테마 게이지 숫자: `main`(가속)·`main2`(감속)를 주면 원형은 두 줄(themes.js `digits`, app.js ThemeGauge.text, render.js sphere→TG.draw). 경사형은 두 줄이 아니라 한 줄로 2초마다 가속도↔감속도 전환(app.js simpleIncl altS · render.js gauges[0].alt; 글자·수치·게이지 높이 같이). 두 줄 숫자는 안쪽 도형 여백 2까지 최대 크기, 단위는 숫자 밑(themes.js digits·T).
 - 경사형 결과: 게이지 3개를 2초마다 하나씩(앱 simpleIncl STEP, 영상 render.js GSTEP·SEQ=4초, 영상 길이 +4초).

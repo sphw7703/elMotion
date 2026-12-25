@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.18.50";
+const APP_VERSION = "0.18.51";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -896,7 +896,8 @@ function analysisOf(rec) {
   // 가속도 센서만으로 계산 (출발 직전 영점 + 전체 적분 + 정지 시점 되짚기)
   const k = rec.id + ":" + rec.vert.length + ":" + (rec.segs ? rec.segs.join(".") : "");
   if (!cache.has(k)) {
-    const A = Core.analyze(rec.vert, rec.lat, rec.rate, rec.segs, rec.lon);
+    if (rec.g == null) rec.g = rec.demo ? 0 : Core.findGravity(rec.vert, rec.lat, rec.lon, rec.segs);   // 중력 크기를 저장하기 전(0.18.50까지)의 기록: 한 번만 되찾아 기록에 남긴다 (못 찾으면 0)
+    const A = Core.analyze(rec.vert, rec.lat, rec.rate, rec.segs, rec.lon, rec.g);
     cache.set(k, A);
   }
   return cache.get(k);
@@ -1157,7 +1158,7 @@ const ctl = {
   },
   begin(cal) {
     this.state = "measure"; this.phase = "run"; this.cal = cal; this.progress = 0;
-    this.segs = [0]; this.distOff = 0;
+    this.segs = [0]; this.distOff = 0; this.g0 = cal.g || 0;
     this.abn = this.mode === "auto" && !this.replay ? new Core.AbnormalDetector(cal, FS) : null;
     this.an = new Core.RideAnalyzer(FS);
     this.vert = []; this.lat = []; this.lon = [];
@@ -1229,6 +1230,7 @@ const ctl = {
     if (this.rb.length < RECAL_N) return;
     const m = [0, 0, 0]; for (const p of this.rb) for (let i = 0; i < 3; i++) m[i] += p[i] / this.rb.length;
     this.cal = new Core.Calibration(m[0], m[1], m[2]);
+    if (!this.vert.length) this.g0 = this.cal.g;     // 리셋 뒤 처음부터 다시 잴 때만 (재개는 첫 보정 값을 그대로)
     this.abn = this.mode === "auto" ? new Core.AbnormalDetector(this.cal, FS) : null;
     this.distOff += this.o ? this.o.dist : 0;
     this.an = new Core.RideAnalyzer(FS); this.o = null;
@@ -1253,6 +1255,7 @@ const ctl = {
     if (reason === "abnormal") { toast("비정상적인 흔들림이 감지되어 측정을 종료했어요.", 4200); try { navigator.vibrate && navigator.vibrate(60); } catch (e) { /* 무시 */ } }
     const rec = { id: `ride_${this.startedAt}_${Math.random().toString(36).slice(2, 6)}`, name: demo ? "데모 측정" : "", startedAt: this.startedAt, rate: FS, demo,
       vert: Float32Array.from(this.vert.slice(0, n)), lat: Float32Array.from(this.lat.slice(0, n)), lon: Float32Array.from(this.lon.slice(0, n)), updatedAt: Date.now() };
+    rec.g = demo ? 0 : this.g0;                    // 출발 전 멈춰 있을 때 잰 중력 크기 (속력 눈금 맞춤용)
     if (segs.length > 1) rec.segs = segs;
     try { await store.put(rec); } catch (e) { toast("기록을 저장하지 못했어요."); }
     records.render();
@@ -1757,7 +1760,7 @@ const records = {
         const name = f.name.replace(/\.(csv|txt)$/i, "");
         const startedAt = imp.startedAt || f.lastModified || Date.now();
         const rec = { id: `ride_${startedAt}_${Math.random().toString(36).slice(2, 7)}`, name, startedAt, rate: imp.rate, imported: true,
-          vert: imp.vert, lat: imp.lat, ...(imp.lon ? { lon: imp.lon } : {}), updatedAt: Date.now(), src: { name: f.name, size: f.size }, srcKey };
+          vert: imp.vert, lat: imp.lat, ...(imp.lon ? { lon: imp.lon } : {}), ...(imp.g ? { g: imp.g } : {}), updatedAt: Date.now(), src: { name: f.name, size: f.size }, srcKey };
         if (imp.segs) rec.segs = imp.segs;
         if (imp.zOnly) rec.zOnly = true;
         await store.put(rec); have.add(srcKey); ok++;

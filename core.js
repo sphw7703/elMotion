@@ -569,7 +569,55 @@
     return out;
   }
 
-  function analyze(vert, lat, fs = FS, segs, lon) {
+  /* 중력 눈금 맞춤 (2026-12-25 사용자 확정: 속력·거리에만 예외로 허용, 가감속도·저크·흔들림은 센서 값 그대로)
+     휴대폰마다 가속도를 몇 % 크거나 작게 읽는다. 출발 전 멈춰 있을 때 잰 중력 크기 g가 실제(한국 9.80)와 다른 만큼 속력·거리를 맞춘다.
+     5% 넘게 다르면 눈금이 아니라 다른 문제로 보고 맞추지 않는다. */
+  const G_KR = 9.80;
+  const gravityScale = g => { const k = g > 0 ? G_KR / g : 1; return Math.abs(k - 1) <= 0.05 ? k : 1; };
+  /** 중력 크기를 함께 저장하지 않은 예전 기록에서 되찾는다. 못 찾으면 0.
+      웹뷰는 센서 값을 0.1 m/s² 단위로 끊어 주므로, 기록(상하·좌우·앞뒤)을 휴대폰의 X·Y·Z로 되돌렸을 때 모두 0.1의 배수가 되는 기울기와 중력은 하나뿐이다.
+      X = (g+상하)·gx + 좌우·√(1−gx²) 라서 gx를 먼저, 그다음 gy를 한 줄로 찾는다. */
+  function findGravity(vert, lat, lon, segs) {
+    if (!lat || !lon || lat.length !== vert.length || lon.length !== vert.length) return 0;
+    let s = 0, e = vert.length;                       // 일시정지로 나뉜 기록은 구간마다 기울기가 다르므로 첫 구간만
+    if (segs && segs.length > 1) e = segs[1];
+    if (e - s < 5 * FS) return 0;
+    const Q = 0.1, T = 2 * Math.PI, M = new Map();
+    for (let i = s; i < e; i++) { const k = `${vert[i].toFixed(3)},${lat[i].toFixed(3)},${lon[i].toFixed(3)}`, o = M.get(k); if (o) o[3]++; else M.set(k, [vert[i], lat[i], lon[i], 1]); }
+    let rep = 0; for (const o of M.values()) if (o[3] > 1) rep += o[3];
+    if (rep < 0.1 * (e - s)) return 0;                // 값이 거의 되풀이되지 않으면 끊기지 않은 센서
+    const pts = [...M.values()].sort((a, b) => b[3] - a[3]).slice(0, 200); let W = 0;
+    for (const p of pts) W += p[3] = Math.min(20, p[3]);
+    // f(표본)이 0.1 간격으로 모이는 정도 [0~1, 어긋난 양]
+    const coh = (a, b, c) => { let x = 0, y = 0; for (const p of pts) { const r = T * (p[0] * a + p[1] * b + p[2] * c) / Q; x += p[3] * Math.cos(r); y += p[3] * Math.sin(r); } return [Math.hypot(x, y) / W, Math.atan2(y, x) / T * Q]; };
+    const peak = (f, top) => {
+      const st = 0.0008, L = [], o = []; for (let x = -0.5; x <= 0.5; x += st) L.push([f(x), x]);
+      for (let i = 1; i < L.length - 1; i++) if (L[i][0] >= L[i - 1][0] && L[i][0] > L[i + 1][0]) o.push(L[i]);
+      return o.sort((a, b) => b[0] - a[0]).slice(0, top).map(([v, x]) => {
+        for (let h = st / 2; h > 1e-7; h /= 2) { const a = f(x - h), b = f(x + h); if (a > v) { v = a; x -= h; } else if (b > v) { v = b; x += h; } }
+        return [v, x];
+      });
+    };
+    let best = null, next = 0;
+    for (const [sx, gx] of peak(x => coh(x, Math.sqrt(1 - x * x), 0)[0], 2)) {
+      if (sx < 0.6) continue;
+      const r = Math.sqrt(1 - gx * gx);
+      const yz = gy => { const gz = Math.sqrt(Math.max(0, 1 - gx * gx - gy * gy)); return [coh(gy, -gx * gy / r, gz / r), coh(gz, -gx * gz / r, -gy / r), gz]; };
+      for (const [syz, gy] of peak(y => { const o = yz(y); return o[0][0] * o[1][0]; }, 2)) {
+        const c = sx * syz;
+        if (best && c <= best.c) { next = Math.max(next, c); continue; }
+        if (best) next = Math.max(next, best.c);
+        const o = yz(gy); best = { c, d: [[gx, coh(gx, r, 0)[1]], [gy, o[0][1]], [o[2], o[1][1]]] };
+      }
+    }
+    if (!best || best.c < 0.45 || next > 0.75 * best.c) return 0;
+    let g = 0, er = 1, er2 = 1; const R = [];
+    for (let q = 9.3; q <= 10.3; q += 0.0005) { let t = 0; for (const [d, h] of best.d) { const x = (q * d + h) / Q, y = (x - Math.round(x)) * Q; t += y * y; } t = Math.sqrt(t); R.push([t, q]); if (t < er) { er = t; g = q; } }
+    for (const [t, q] of R) if (Math.abs(q - g) > 0.05 && t < er2) er2 = t;
+    return er < 0.0015 && er2 > 2.5 * er ? Math.round(g * 1e4) / 1e4 : 0;
+  }
+
+  function analyze(vert, lat, fs = FS, segs, lon, g) {
     const n = vert.length;
     // 좌우 값이 없거나 대부분 0이면(예: 상하만 기록하는 측정기에서 옮긴 파일) 좌우 흔들림은 '기록 없음'.
     // 실제 휴대폰 센서 값은 잡음 때문에 정확히 0이 거의 나오지 않는다
@@ -788,19 +836,27 @@
         }
       }
       const L = r - a;
-      const fw = new Float64Array(L); { let v = 0; for (let k = a; k < r; k++) { v += (vert[k] - b0) / fs; fw[k - a] = v * 60; } }
+      const fw0 = new Float64Array(L); { let v = 0; for (let k = a; k < r; k++) { v += (vert[k] - b0) / fs; fw0[k - a] = v * 60; } }
       const tryTrip = (ph, tol, strict) => {
         const em = Math.min(r, ph.em), z1End = Math.min(post, em + Math.round(fs));
         const hasPost = z1End - em >= Math.round(0.3 * fs);
         const b1 = hasPost ? med(em, z1End) : b0;                 // 멈춘 직후 기록이 없으면 도착 구간도 출발 직전 영점으로
         // 뒤에서 적분: 움직임이 끝난 순간(em) 속력 0
-        const bw = new Float64Array(L); { let v = 0; for (let k = r - 1; k >= a; k--) { bw[k - a] = v * 60; if (k < em) v -= (vert[k] - b1) / fs; } }
+        const back = z => { const o = new Float64Array(L); let v = 0; for (let k = r - 1; k >= a; k--) { o[k - a] = v * 60; if (k < em) v -= (vert[k] - z) / fs; } return o; };
+        let fw = fw0, bw = back(b1);
         if (strict && Math.abs(b1 - b0) > 0.04) return false;      // 멈춘 뒤가 조용하지 않았으면(문·사람) 도착 구간을 믿지 않는다
         const i1 = ph.p1 - a, i2 = ph.p2 - a, ie = em - a;
-        const Va = fw[i1], Vd = bw[i2];
+        let Va = fw[i1], Vd = bw[i2];
         // 기록이 정지 무렵에 끝났으면: 감속으로 줄어든 속력이 출발 때 붙은 속력의 80%에 못 미치면 감속 도중에 끝난 것 → 도착 구간은 못 쓴다
         const decOk = !endCut || (hasPre && Math.abs(Vd) >= 0.8 * Math.abs(Va));
         const both = hasPre && decOk;
+        // 2026-12-25: 멈춰 있을 때는 센서 값이 한 눈금에 달라붙어 영점이 틀어진다(분속 480 m 기록: 출발 전 +0.013, 정속 중 -0.004 → 가속 483·감속 460으로 갈림).
+        // 정속 중에는 가속도가 0이고 흔들림이 눈금 사이를 고르게 오가므로, 정속이 5초 이상이면 그 평균을 가속·감속 두 구간의 영점으로 쓴다
+        const e1 = i1 + Math.round(0.5 * fs), e2 = i2 - Math.round(0.5 * fs);
+        if (both && i2 - i1 >= 5 * fs) {
+          let bz = 0; for (let k = e1; k < e2; k++) bz += vert[a + k]; bz /= e2 - e1;
+          if (Math.abs(bz - b0) < 0.04) { fw = fw0.map((v, k) => v + (b0 - bz) * (k + 1) / fs * 60); bw = back(bz); Va = fw[i1]; Vd = bw[i2]; }
+        }
         const ok = both ? Math.abs(Va - Vd) <= tol * Math.max(Math.abs(Va), Math.abs(Vd)) : true;
         const V = both ? (Va + Vd) / 2 : hasPre ? Va : Vd;
         if (ok && (hasPre || decOk) && Math.sign(V) === ph.sgn) {
@@ -824,12 +880,12 @@
       if (ph && tryTrip(ph, 0.25, false)) return;
       // 보통 방식이 안 될 때만: 착상 직전의 작은 흔들림이 마지막 감속으로 잡힌 경우를 바로잡아 다시 (멈춘 뒤 영점이 출발 전과 0.04 안으로 맞을 때만 받는다)
       { const ph2 = phases(a, r, b0, true, endCut); if (ph2 && (!ph || ph2.p2 !== ph.p2) && tryTrip(ph2, 0.25, true)) return; }
-      let pk = 0; for (let k = 0; k < L; k++) if (Math.abs(fw[k]) > Math.abs(pk)) pk = fw[k];
+      let pk = 0; for (let k = 0; k < L; k++) if (Math.abs(fw0[k]) > Math.abs(pk)) pk = fw0[k];
       // 기록이 정지 무렵에 끝났지만 속력이 거의 0으로 돌아왔으면: 정속 구간 없는 짧은 운행으로 본다
-      if (endCut && !ph && hasPre && Math.abs(fw[L - 1]) < 0.3 * Math.abs(pk)) endCut = false;
+      if (endCut && !ph && hasPre && Math.abs(fw0[L - 1]) < 0.3 * Math.abs(pk)) endCut = false;
       if (endCut) {
         if (hasPre && !ph) {                                      // 감속 전에 기록이 끝남: 가속 구간만으로 (가속 끝을 못 찾으면 속력 최고값)
-          const p1 = accelEnd(a, r, b0), v = p1 > 0 ? fw[p1 - a] : pk;
+          const p1 = accelEnd(a, r, b0), v = p1 > 0 ? fw0[p1 - a] : pk;
           if (Math.abs(v) > 6) { tripV.push({ v, ref: true, short: false }); return; }
         }
         tripV.push({ v: null, ref: true, short: false }); return;
@@ -837,8 +893,8 @@
       // 정속 구간이 없는 짧은 운행이나 2단 감속 등: 예전 방식 (전체 적분 + 정지 시점 되짚기)
       tripV.push({ v: null, ref: !hasPre, short: !ph });
       if (!hasPre) { for (let k = a; k < r; k++) S.speed[k] -= vres * 60 * (k - a + 1) / L; return; }
-      const res = fw[L - 1];
-      for (let k = a; k < r; k++) S.speed[k] = fw[k - a] - res * (k - a + 1) / L;
+      const res = fw0[L - 1];
+      for (let k = a; k < r; k++) S.speed[k] = fw0[k - a] - res * (k - a + 1) / L;
     };
     let prevEnd = -1;
     for (let zi = 0; zi < zupt.length; zi++) {
@@ -960,7 +1016,13 @@
         m.speedShort = tripV.length > 0 && tripV.every(t => t.short || t.v == null) && tripV.some(t => t.short);   // 정격 속력에 닿기 전에 감속
       }
     }
-    if (hasLat && lon && lon.length === n) inclineInto({ vert, lat, lon, S, mot, moving, bounds, levMask, vMask, fs, m });
+    const gk = gravityScale(g);
+    if (gk !== 1) {
+      for (let i = 0; i < n; i++) { S.speed[i] *= gk; S.dist[i] *= gk; }
+      for (const t of tripV) if (t.v != null) t.v *= gk;
+      for (const k of ["speedUp", "speedDown", "speedMax", "speedPeak", "distance"]) m[k] *= gk;
+    }
+    if (hasLat && lon && lon.length === n) inclineInto({ vert, lat, lon, S, mot, moving, bounds, levMask, vMask, fs, m, gk });
     m.eval = evaluate(m);
     return { series: S, m, spans: zupt.map(([a, r]) => [a, r]) };
   }
@@ -1026,7 +1088,7 @@
 
   /** 기록에서 경사형 엘리베이터 찾기 → m.incl 과 앞뒤 그래프(S.fa, S.vibF, S.speedF, S.distF).
       경사형이면 좌우 흔들림은 앞뒤에 직각인 수평 방향으로 다시 잰다. */
-  function inclineInto({ vert, lat, lon, S, mot, moving, bounds, levMask, vMask, fs, m }) {
+  function inclineInto({ vert, lat, lon, S, mot, moving, bounds, levMask, vMask, fs, m, gk = 1 }) {
     const n = vert.length, evs = [], segInfo = [];
     let prev = null;
     for (const [s, e] of bounds) {
@@ -1063,7 +1125,7 @@
       const h = new Float32Array(g.e - g.s);
       for (let i = g.s; i < g.e; i++) h[i - g.s] = (lat[i] - g.b[0]) * u1[i] + (lon[i] - g.b[1]) * u2[i];
       const v = inclineSpeed(vert.subarray(g.s, g.e), h, th.subarray(g.s, g.e), fs);
-      if (v) { vs.set(v, g.s); kinOk = true; }
+      if (v) { for (let i = 0; i < v.length; i++) vs[g.s + i] = v[i] * gk; kinOk = true; }
       else for (let i = g.s; i < g.e; i++) vs[i] = S.speed[i] / 60 / Math.sin(th[i] * Math.PI / 180);
     }
     if (kinOk) {
@@ -1284,7 +1346,7 @@
        힘을 주는 시간 1.4초 이상 '슬며시', 0.55초 이하 '엣지 있게' / 힘을 빼는 시간 1.5초 이상 '슬며시', 0.5초 이하 '딱 끊어'
        흔들림의 결: 3 Hz 이하 출렁, 그 위 툭툭, 평소의 2.5배 넘게 한두 번만 튀면 '한 번 툭'
      속력: ~70 저속, ~130 중속, ~250 고속, ~500 초고속, 그 이상 '초고속의 초월' */
-  const EVAL_VER = 47;   // 47: 평가 글을 문장 모음(phrases.js)으로 (2026-12-24). 42: 기록 목록 미리보기 흔들림을 3축 최댓값(종합 흔들림)으로 변경 (2026-12-14). 41: 속력 카드 '정격 속력에 닿기 전에 멈췄어요' 문구 삭제 (2026-12-11)
+  const EVAL_VER = 48;   // 48: 속력·거리를 정속 중 영점과 중력 눈금으로 (2026-12-25). 47: 평가 글을 문장 모음(phrases.js)으로 (2026-12-24). 42: 기록 목록 미리보기 흔들림을 3축 최댓값(종합 흔들림)으로 변경 (2026-12-14). 41: 속력 카드 '정격 속력에 닿기 전에 멈췄어요' 문구 삭제 (2026-12-11)
   // 38: 흔들림 3축(상하·앞뒤·좌우) ISO 8041 가중 p-p A95, 10·15·20·25 gal (2026-11-27)
   const GRADE = ["아주 좋음", "좋음", "보통", "나쁨", "매우 나쁨"];
   const TH = { jerk: [0.8, 1.0, 1.4, 1.8], vibV: [10, 15, 20, 25], vibL: [10, 15, 20, 25], vibF: [10, 15, 20, 25], wave: [15, 30, 45, 60], start: [15, 30, 45, 67.5], arrive: [20, 40, 60, 90], hit: [1, 2, 4, 8] };
@@ -1505,6 +1567,8 @@
     let startedAt = null;
     const r2 = rows[1] || [];
     if (String(r2[0] || "").startsWith("# started_at")) { const d = Date.parse(String(r2[1]).replace(" ", "T")); if (!Number.isNaN(d)) startedAt = d; }
+    // 측정 때 휴대폰이 잰 중력 크기 (0.18.51부터 함께 내보냄)
+    const gc = r2.findIndex(c => String(c).trim() === "gravity_m_s2"), g = gc >= 0 ? num(r2[gc + 1]) : NaN;
     let segs = null;
     if (sg.length) {
       const st = [0];
@@ -1512,7 +1576,7 @@
       if (st.length > 1) segs = st;
     }
     const lon = lN && lo.length === t.length && lo.some(v => !Number.isNaN(v)) ? Float32Array.from(interp(lo.map(v => (Number.isNaN(v) ? 0 : v)))) : null;
-    return { vert: vN.data, lat: lN ? lN.data : null, lon, rate: FS, startedAt, segs, info: { srcRate, vertUnit: vN.unit, latUnit: lN ? lN.unit : null } };
+    return { vert: vN.data, lat: lN ? lN.data : null, lon, rate: FS, startedAt, segs, ...(g > 0 ? { g } : {}), info: { srcRate, vertUnit: vN.unit, latUnit: lN ? lN.unit : null } };
   }
 
   /** 상하 가속도만 있는 .txt (LiftTest 형식: 첫 줄 'Time  Acceleration', 그 아래 '초  m/s²' 두 열, 중력 제거됨).
@@ -1551,7 +1615,7 @@
     const when = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
     const lines = [
       `# name,"${(rec.name || "").replace(/"/g, '""')}"`,
-      `# started_at,${when},sample_rate_hz,${rec.rate}`,
+      `# started_at,${when},sample_rate_hz,${rec.rate}${rec.g > 0 ? `,gravity_m_s2,${rec.g.toFixed(4)}` : ""}`,
       "time_s,vertical_accel_m_s2,accel_m_s2,jerk_m_s3,lateral_accel_m_s2,vertical_vib_gal,lateral_vib_gal,speed_m_min,distance_m,segment,lon_accel_m_s2",
     ];
     const bd = segBounds(n, rec.segs);
@@ -1652,7 +1716,7 @@
 
   const Core = {
     FS, P, Biquad, Resampler, StabilityDetector, Calibration, AbnormalDetector, PeakToPeak, RideAnalyzer, InclineDetector, AxisChannel, INC, IsoWeight, weighArr,
-    analyze, segBounds, accLv, evaluate, aiText, vibKind, GRADE, TH, WORDS, _dbg: { zp, texture, rideQuality }, EVAL_VER, ppStats, percentile, parseCsv, importCsv, importTxt, TXT_BAD, exportCsv, DemoSignal,
+    analyze, findGravity, segBounds, accLv, evaluate, aiText, vibKind, GRADE, TH, WORDS, _dbg: { zp, texture, rideQuality }, EVAL_VER, ppStats, percentile, parseCsv, importCsv, importTxt, TXT_BAD, exportCsv, DemoSignal,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = Core;
   else root.Core = Core;
