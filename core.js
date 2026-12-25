@@ -574,6 +574,13 @@
      5% 넘게 다르면 눈금이 아니라 다른 문제로 보고 맞추지 않는다. */
   const G_KR = 9.80;
   const gravityScale = g => { const k = g > 0 ? G_KR / g : 1; return Math.abs(k - 1) <= 0.05 ? k : 1; };
+  /* 속력 재는 방식 고르기 (2026-12-25 사용자 확정): 기록마다 두 방식으로 재서 정격 속력(m/min)에 더 가까운 쪽을 쓴다. 정격으로 값을 끌어다 맞추지는 않는다.
+     · 가: 출발 전·멈춘 뒤 영점 (0.18.50까지)   · 나: 정속 중 영점 + 중력 눈금 (0.18.51)
+     모의 운행 약 2만 건(정격 16종, 실제 속력은 정격의 ±2%) 검증에서 정격과의 차이 평균: 가만 1.91%, 나만 1.27%, 골라 쓰기 1.01%.
+     둘 다 어느 정격과도 6% 넘게 다르거나(목록에 없는 속력) 비긴 때는 오차가 더 작은 나를 쓴다 */
+  const RATED = [45, 60, 90, 105, 120, 150, 180, 210, 240, 300, 360, 420, 480, 540, 600, 1010];
+  const RATED_NEAR = 0.06;
+  const ratedGap = v => RATED.reduce((m, r) => Math.min(m, Math.abs(v - r) / r), RATED_NEAR);
   /** 중력 크기를 함께 저장하지 않은 예전 기록에서 되찾는다. 못 찾으면 0.
       웹뷰는 센서 값을 0.1 m/s² 단위로 끊어 주므로, 기록(상하·좌우·앞뒤)을 휴대폰의 X·Y·Z로 되돌렸을 때 모두 0.1의 배수가 되는 기울기와 중력은 하나뿐이다.
       X = (g+상하)·gx + 좌우·√(1−gx²) 라서 gx를 먼저, 그다음 gy를 한 줄로 찾는다. */
@@ -853,7 +860,7 @@
         // 2026-12-25: 멈춰 있을 때는 센서 값이 한 눈금에 달라붙어 영점이 틀어진다(분속 480 m 기록: 출발 전 +0.013, 정속 중 -0.004 → 가속 483·감속 460으로 갈림).
         // 정속 중에는 가속도가 0이고 흔들림이 눈금 사이를 고르게 오가므로, 정속이 5초 이상이면 그 평균을 가속·감속 두 구간의 영점으로 쓴다
         const e1 = i1 + Math.round(0.5 * fs), e2 = i2 - Math.round(0.5 * fs);
-        if (both && i2 - i1 >= 5 * fs) {
+        if (useCruise && both && i2 - i1 >= 5 * fs) {
           let bz = 0; for (let k = e1; k < e2; k++) bz += vert[a + k]; bz /= e2 - e1;
           if (Math.abs(bz - b0) < 0.04) { fw = fw0.map((v, k) => v + (b0 - bz) * (k + 1) / fs * 60); bw = back(bz); Va = fw[i1]; Vd = bw[i2]; }
         }
@@ -896,26 +903,40 @@
       const res = fw0[L - 1];
       for (let k = a; k < r; k++) S.speed[k] = fw0[k - a] - res * (k - a + 1) / L;
     };
-    let prevEnd = -1;
-    for (let zi = 0; zi < zupt.length; zi++) {
-      const [a, r, vres, gs, rStop, cut] = zupt[zi];
-      const z0 = Math.max(gs, prevEnd, a - Math.round(fs));
-      prevEnd = cut ? rStop : r;      // 뒤 운행에 자리를 내주려고 줄인 흔들림은 실제로 멈춘 순간까지만 쓴 것으로 (그 뒤 조용한 구간은 다음 운행의 출발 전 영점으로)
-      const g = plan.groups.find(G => a >= G.s && a < G.e), gEnd = g ? g.e : n;
-      const nextA = zi + 1 < zupt.length && zupt[zi + 1][0] < gEnd ? zupt[zi + 1][0] : gEnd;
-      measure(a, r, z0, nextA, false, vres);
-    }
-    // 측정이 끝날 때까지 '정지'로 판정되지 못한 마지막 운행 (기록이 정지 전후에 끝남)
-    {
-      const lastG = plan.groups[plan.groups.length - 1];
-      // 마지막으로 움직인 곳이 어느 정지 판정에도 들어가지 않았으면 (기록이 정지 무렵에 끝나 정지 판정을 못 받은 운행)
-      let lm = -1; if (lastG) for (let k = lastG.e - 1; k >= lastG.s; k--) if (moving[k] || Math.abs(S.speed[k]) > 1) { lm = k; break; }
-      if (lm > lastG.s && !zupt.some(z => z[0] <= lm && z[1] >= lm)) {
-        let a = lm; while (a > lastG.s && (moving[a - 1] || Math.abs(S.speed[a - 1]) > 1)) a--;
-        while (a > lastG.s && S.speed[a - 1] !== 0) a--;
-        measure(a, lastG.e, Math.max(lastG.s, prevEnd, a - Math.round(fs)), lastG.e, true, 0);
+    /** 운행 [a, r) 하나를 재고, 정속은 있었지만 가속·감속을 맞춰 보지 못한 운행은 속력 곡선의 최고값(pk)을 남긴다 (방식 고르기용) */
+    const run = (a, r, ...o) => {
+      const k = tripV.length; measure(a, r, ...o);
+      const t = tripV[k]; if (t && t.v == null && !t.short && !t.ref) { t.pk = 0; for (let i = a; i < r; i++) t.pk = Math.max(t.pk, Math.abs(S.speed[i])); }
+    };
+    let useCruise = false;
+    const base = S.speed.slice(), gAll = gravityScale(g);
+    const pass = on => {
+      useCruise = on; tripV.length = 0; S.speed.set(base);
+      let prevEnd = -1;
+      for (let zi = 0; zi < zupt.length; zi++) {
+        const [a, r, vres, gs, rStop, cut] = zupt[zi];
+        const z0 = Math.max(gs, prevEnd, a - Math.round(fs));
+        prevEnd = cut ? rStop : r;      // 뒤 운행에 자리를 내주려고 줄인 흔들림은 실제로 멈춘 순간까지만 쓴 것으로 (그 뒤 조용한 구간은 다음 운행의 출발 전 영점으로)
+        const g = plan.groups.find(G => a >= G.s && a < G.e), gEnd = g ? g.e : n;
+        const nextA = zi + 1 < zupt.length && zupt[zi + 1][0] < gEnd ? zupt[zi + 1][0] : gEnd;
+        run(a, r, z0, nextA, false, vres);
       }
-    }
+      // 측정이 끝날 때까지 '정지'로 판정되지 못한 마지막 운행 (기록이 정지 전후에 끝남)
+      {
+        const lastG = plan.groups[plan.groups.length - 1];
+        // 마지막으로 움직인 곳이 어느 정지 판정에도 들어가지 않았으면 (기록이 정지 무렵에 끝나 정지 판정을 못 받은 운행)
+        let lm = -1; if (lastG) for (let k = lastG.e - 1; k >= lastG.s; k--) if (moving[k] || Math.abs(S.speed[k]) > 1) { lm = k; break; }
+        if (lm > lastG.s && !zupt.some(z => z[0] <= lm && z[1] >= lm)) {
+          let a = lm; while (a > lastG.s && (moving[a - 1] || Math.abs(S.speed[a - 1]) > 1)) a--;
+          while (a > lastG.s && S.speed[a - 1] !== 0) a--;
+          run(a, lastG.e, Math.max(lastG.s, prevEnd, a - Math.round(fs)), lastG.e, true, 0);
+        }
+      }
+      const k = on ? gAll : 1, e = tripV.map(t => t.v ?? t.pk).filter(v => v).map(v => ratedGap(Math.abs(v) * k));
+      return { on, k, speed: S.speed.slice(), trips: tripV.slice(), gap: e.length ? e.reduce((p, q) => p + q, 0) / e.length : RATED_NEAR };
+    };
+    const rest = pass(false), crz = pass(true), pick = rest.gap < crz.gap ? rest : crz;
+    S.speed.set(pick.speed); tripV.length = 0; tripV.push(...pick.trips);
     if (zupt.length || tripV.length) { let d = 0; for (let i = 0; i < n; i++) { d += Math.abs(S.speed[i]) / 60 / fs; S.dist[i] = d; } }
 
     // 운행 구간 (경계 0~3 근사): moving 구간 + 앞뒤 0.5초 (일시정지 경계는 넘지 않음)
@@ -1016,13 +1037,13 @@
         m.speedShort = tripV.length > 0 && tripV.every(t => t.short || t.v == null) && tripV.some(t => t.short);   // 정격 속력에 닿기 전에 감속
       }
     }
-    const gk = gravityScale(g);
+    const gk = pick.k; m.speedBy = pick.on ? "cruise" : "rest";
     if (gk !== 1) {
       for (let i = 0; i < n; i++) { S.speed[i] *= gk; S.dist[i] *= gk; }
       for (const t of tripV) if (t.v != null) t.v *= gk;
       for (const k of ["speedUp", "speedDown", "speedMax", "speedPeak", "distance"]) m[k] *= gk;
     }
-    if (hasLat && lon && lon.length === n) inclineInto({ vert, lat, lon, S, mot, moving, bounds, levMask, vMask, fs, m, gk });
+    if (hasLat && lon && lon.length === n) inclineInto({ vert, lat, lon, S, mot, moving, bounds, levMask, vMask, fs, m, gk: gAll });
     m.eval = evaluate(m);
     return { series: S, m, spans: zupt.map(([a, r]) => [a, r]) };
   }
@@ -1346,7 +1367,7 @@
        힘을 주는 시간 1.4초 이상 '슬며시', 0.55초 이하 '엣지 있게' / 힘을 빼는 시간 1.5초 이상 '슬며시', 0.5초 이하 '딱 끊어'
        흔들림의 결: 3 Hz 이하 출렁, 그 위 툭툭, 평소의 2.5배 넘게 한두 번만 튀면 '한 번 툭'
      속력: ~70 저속, ~130 중속, ~250 고속, ~500 초고속, 그 이상 '초고속의 초월' */
-  const EVAL_VER = 48;   // 48: 속력·거리를 정속 중 영점과 중력 눈금으로 (2026-12-25). 47: 평가 글을 문장 모음(phrases.js)으로 (2026-12-24). 42: 기록 목록 미리보기 흔들림을 3축 최댓값(종합 흔들림)으로 변경 (2026-12-14). 41: 속력 카드 '정격 속력에 닿기 전에 멈췄어요' 문구 삭제 (2026-12-11)
+  const EVAL_VER = 49;   // 49: 속력을 두 방식으로 재서 정격에 가까운 쪽으로 (2026-12-25). 48: 속력·거리를 정속 중 영점과 중력 눈금으로 (2026-12-25). 47: 평가 글을 문장 모음(phrases.js)으로 (2026-12-24). 42: 기록 목록 미리보기 흔들림을 3축 최댓값(종합 흔들림)으로 변경 (2026-12-14). 41: 속력 카드 '정격 속력에 닿기 전에 멈췄어요' 문구 삭제 (2026-12-11)
   // 38: 흔들림 3축(상하·앞뒤·좌우) ISO 8041 가중 p-p A95, 10·15·20·25 gal (2026-11-27)
   const GRADE = ["아주 좋음", "좋음", "보통", "나쁨", "매우 나쁨"];
   const TH = { jerk: [0.8, 1.0, 1.4, 1.8], vibV: [10, 15, 20, 25], vibL: [10, 15, 20, 25], vibF: [10, 15, 20, 25], wave: [15, 30, 45, 60], start: [15, 30, 45, 67.5], arrive: [20, 40, 60, 90], hit: [1, 2, 4, 8] };
