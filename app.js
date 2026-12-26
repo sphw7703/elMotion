@@ -1457,12 +1457,13 @@ const home = {
     if (ch || !tick) this.centerCaption();
   },
   renderActions() {
+    const BI = n => (!ML.on && gt.on && GT.btn(gt.id, n)) || ICON[n];
     const measuring = ctl.state === "measure", ph = measuring ? ctl.phase : "";
-    const rp = ctl.replay, k = `${measuring}|${this.detail}|${ctl.mode}|${ph}|${rp ? "r" : ""}|${isWide()}`;
+    const rp = ctl.replay, k = `${measuring}|${this.detail}|${ctl.mode}|${ph}|${rp ? "r" : ""}|${isWide()}|${gt.on ? gt.id : ""}`;
     const box = $("#homeActions"); if (box.dataset.k === k) return; box.dataset.k = k;
     const tog = !measuring ? "" : `<button class="tog-text ${this.detail ? "up" : ""}" id="bTog">${ICON.chev}${this.detail ? "접을래요" : "자세히 볼래요"}</button>`;   // 화살표 + 글자만 (2026-11-25)
     const end = ctl.mode === "auto" ? "즉시 정지" : "측정 종료", sq = rp || (ph === "run" && !isWide());   // 버튼이 네 개인 좁은 화면에서는 정지를 둥근 아이콘으로 (2026-12-24)
-    const stop = !measuring ? "" : `<button class="pill-btn danger${sq ? " sq" : ""}" id="bStop" aria-label="${rp ? "시뮬레이션 정지" : end}">${ICON.stop}${sq ? "" : end}</button>`;
+    const stop = !measuring ? "" : `<button class="pill-btn danger${sq ? " sq" : ""}" id="bStop" aria-label="${rp ? "시뮬레이션 정지" : end}">${BI("stop")}${sq ? "" : end}</button>`;
     const cancel = !measuring && ctl.state === "wait" ? `<button class="pill-btn" id="bCancel">취소</button>` : "";
     if (ML.on) {
       box.innerHTML = ML.actions(ph, rp);
@@ -1476,8 +1477,8 @@ const home = {
       if (!calib) this.bindHold($("#bResume"), () => ctl.recalibrate(), () => {
         const n = $("#pNote"); n.classList.remove("nudge"); void n.offsetWidth; n.classList.add("nudge"); });
     } else {
-      const pause = !measuring || rp ? "" : `<button class="pill-btn round hold" id="bPause" aria-label="일시정지 (0.3초 이상 길게 누르기)" title="0.3초 이상 길게 눌렀다 떼면 일시정지"><i class="fill"></i>${ICON.pause}</button>`;
-      const reset = !measuring || rp ? "" : `<button class="pill-btn round hold" id="bReset" aria-label="리셋 (0.3초 이상 누르고 떼기)" title="0.3초 이상 누르고 떼면 리셋"><i class="fill"></i>${ICON.reset}</button>`;
+      const pause = !measuring || rp ? "" : `<button class="pill-btn round hold" id="bPause" aria-label="일시정지 (0.3초 이상 길게 누르기)" title="0.3초 이상 길게 눌렀다 떼면 일시정지"><i class="fill"></i>${BI("pause")}</button>`;
+      const reset = !measuring || rp ? "" : `<button class="pill-btn round hold" id="bReset" aria-label="리셋 (0.3초 이상 누르고 떼기)" title="0.3초 이상 누르고 떼면 리셋"><i class="fill"></i>${BI("reset")}</button>`;
       box.innerHTML = `<div class="toggle-wrap act-row">${tog}${measuring ? `<span class="act-grp">${reset}${pause}${stop}</span>` : cancel}</div>`;
     }
     if ($("#bTog")) $("#bTog").onclick = () => { this.detail = !this.detail; this.render(); unstick($("#pHome")); };

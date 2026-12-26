@@ -757,6 +757,31 @@ const PEN = {
 };
 const bitPen = (rows, c, e, on) => { const n = rows.length, q = 48 / (n + 1), o = q / 2; let s = ''; rows.forEach((r, y) => [...r].forEach((b, x) => { if (b === '0') return; const f = on ? (b === '2' ? e : mix('#ffffff', c, .1 + .75 * y / n)) : '#fff', op = on ? 1 : b === '2' ? .9 : .68;
   s += `<rect x="${F(o + x * q + q * .06)}" y="${F(o + y * q + q * .06)}" width="${F(q * .88)}" height="${F(q * .88)}" rx="${F(q * .12)}" fill="${f}" opacity="${op}"/>`; })); return s; };
+/* ---------- 측정 버튼 그림 (리셋·일시정지·정지): 하단 메뉴와 같은 붓으로 그린다 ---------- */
+const RSQ = (a, b, r) => { const p = [], q = [[b - r, a + r, -90], [b - r, b - r, 0], [a + r, b - r, 90], [a + r, a + r, 180]]; for (const [x, y, t] of q) p.push(...IC.arc(x, y, r, t, t + 90, 8)); p.push(p[0]); return p.flatMap((v, i) => i ? IC.line(p[i - 1][0], p[i - 1][1], v[0], v[1], 3).slice(1) : [v]); };
+const BSHAPE = {
+  reset: () => [[IC.arc(24, 25, 13.5, 8, 318), 1], [[...IC.line(36.6, 7.6, 36.6, 16.6, 8), ...IC.line(36.6, 16.6, 27.6, 16.6, 8).slice(1)], 1, 'k']],
+  pause: () => [[IC.line(17, 12.5, 17, 35.5), 1.5], [IC.line(31, 12.5, 31, 35.5), 1.5]],
+  stop: () => [[RSQ(12.5, 35.5, 6), 1.1]],
+};
+Object.assign(BITS, {
+  reset: ['00011111002', '00100000102', '01000000012', '10000000002', '10000002222', '10000000000', '10000000000', '10000000001', '01000000010', '00100000100', '00011111000'],
+  pause: ['00000000000', '00110001100', '00110001100', '00110001100', '00110001100', '00110001100', '00110001100', '00110001100', '00110001100', '00110001100', '00000000000'],
+  stop: ['00000000000', '00000000000', '00111111100', '00122222100', '00122222100', '00122222100', '00122222100', '00122222100', '00111111100', '00000000000', '00000000000'],
+});
+const BCOL = { G1: [['#7a52f4', '#7a52f4'], ['#ff4f93', '#ff4f93']], L2: [['#8574ff', '#8574ff'], ['#ff5f94', '#ff5f94']], D2: [['#a57bff', '#6fe3ff'], ['#ff6a3d', '#ff8a5e']] };
+function btnIcon(id, name) {
+  if (!BCOL[id]) return '';
+  const st = name === 'stop', [c, e] = BCOL[id][st ? 1 : 0], f = uid('b');
+  if (id === 'D2') return svgBox(48, 48, `<g filter="url(#${f})" opacity=".5">${bitPen(BITS[name], c, e, true)}</g>` + bitPen(BITS[name], c, e, true), blur(f, 1.8));
+  if (id === 'G1' && st) { const g = uid('g'); return svgBox(48, 48, `<rect x="12" y="12" width="24" height="24" rx="7.5" fill="url(#${g})" stroke="#fff" stroke-width="2"/><path d="M17 17.2h11" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".55"/>`, `<linearGradient id="${g}" x1="0" y1="0" x2=".7" y2="1"><stop stop-color="#ff9cc4"/><stop offset="1" stop-color="#ff3f86"/></linearGradient>`); }
+  if (id === 'L2' && name !== 'reset') {   // 자운: 바깥 테두리가 밝고 안쪽으로 잠기는 덩어리 (작은 크기에서도 또렷하게)
+    const g = uid('g'), g2 = uid('g'), hi = mix(c, '#fff', .72), lo = mix(c, '#000', .28), box = (x, w, y, h, r, F2) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="url(#${F2})" stroke="${hi}" stroke-width="1.5"/>`;
+    const shp = st ? box(13, 22, 13, 22, 6, g) : box(13, 8.4, 12, 24, 4, g) + box(26.6, 8.4, 12, 24, 4, g2), lin = (i, a, b) => `<linearGradient id="${i}"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
+    return svgBox(48, 48, `<g filter="url(#${f})" opacity=".75">${shp}</g>` + shp, blur(f, 1.8) + (st ? `<radialGradient id="${g}" r=".72"><stop stop-color="${lo}"/><stop offset="1" stop-color="${mix(c, '#fff', .35)}"/></radialGradient>` : lin(g, mix(c, '#fff', .3), lo) + lin(g2, lo, mix(c, '#fff', .3))));
+  }
+  return svgBox(48, 48, PEN[id](BSHAPE[name](), c, e, true, id === 'L2' ? 1.45 : 1.05, f), blur(f, 1.8));
+}
 /** 그림 색: c 몸, e 강조. 테마의 버튼 색과 게이지 색에서 고른다 */
 const ICOL = { A4: ['#2b2c2f', '#ff4b2b'], G1: ['#9a79ff', '#ff5fa2'], G3: ['#33445f', '#33445f'], N3: ['#ffb02e', '#ff3868'], L1: ['#b89cff', '#ffb36b'], L2: ['#6b5bff', '#ff7ab0'], D2: ['#a57bff', '#6fe3ff'] };
 const svgBox = (w, h, body, defs = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w * 4}" height="${h * 4}">${defs ? `<defs>${defs}</defs>` : ''}${body}</svg>`;
@@ -775,5 +800,5 @@ function paint(id, svg) {
     .replace(/fill="#fff" stroke="#(E1E4EF|C9CDDB|C9C6F2)"/g, `fill="${W(.09)}" stroke="${W(.24)}"`).replace(/stroke="#1B2A63"/g, 'stroke="#fff"').replace(/#5B627C/g, W(.78)).replace(/#9AA0B8/g, W(.55)).replace(/#C9CDDB/g, W(.28)).replace(/#E3E9F2/g, W(.14));
   return svg.replace(/#1B2A63/g, b);
 }
-window.GT = { tone, paint, icon: themeIcon, layer: gaugeLayer, svg: gaugeSvg, body: gaugeBody, texts: gaugeTexts, VB, META, ORDER, DATA, TUNE, NUMF, numK, fontsOf, SNAP, retune: () => TT.clear() };
+window.GT = { tone, paint, icon: themeIcon, btn: btnIcon, layer: gaugeLayer, svg: gaugeSvg, body: gaugeBody, texts: gaugeTexts, VB, META, ORDER, DATA, TUNE, NUMF, numK, fontsOf, SNAP, retune: () => TT.clear() };
 })();

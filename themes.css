@@ -184,3 +184,27 @@
 /* 떠 있는 카드(대화상자·경사 안내): 뒤의 글자가 비치지 않게 테마 색으로 채운다 */
 :root[data-gt] .dlg, :root[data-gt] .incl-msg > div { background: var(--pop) !important; }
 :root[data-gt] .help-eye { color: var(--eye, var(--accent)); }
+/* ---------- 측정 버튼(리셋·일시정지·정지): 하단 메뉴 가운데 버튼과 같은 원판. 하늬서리·자운·달무리 (2026-12-26) ---------- */
+@property --hp { syntax: "<number>"; inherits: true; initial-value: 0; }
+:root:is([data-gt="G1"],[data-gt="L2"],[data-gt="D2"]) #homeActions :is(#bReset,#bPause,#bStop) { --c: var(--bn); position: relative; overflow: visible; border: 0; isolation: isolate; transition: transform .16s; }
+:root:is([data-gt="G1"],[data-gt="L2"],[data-gt="D2"]) #homeActions #bStop { --c: var(--bs); }
+:root:is([data-gt="G1"],[data-gt="L2"],[data-gt="D2"]) #homeActions :is(#bReset,#bPause,#bStop):active { transform: scale(.95); }
+:root:is([data-gt="G1"],[data-gt="L2"],[data-gt="D2"]) #homeActions :is(#bReset,#bPause,#bStop) svg { width: 27px; height: 27px; opacity: 1; position: relative; }
+:root:is([data-gt="G1"],[data-gt="L2"],[data-gt="D2"]) #homeActions #bStop:not(.sq) { gap: 5px; padding: 0 18px 0 13px; font-weight: 800; }
+/* 꾹 누르면 테두리가 게이지처럼 차오른다 */
+:root:is([data-gt="G1"],[data-gt="L2"],[data-gt="D2"]) #homeActions .round .fill { --hp: 0; inset: -1px; border-radius: 50%; transform: none; background: conic-gradient(from 0deg, var(--c) calc(var(--hp) * 1turn), transparent 0);
+  -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px), #000 calc(100% - .5px), transparent); mask: radial-gradient(closest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px), #000 calc(100% - .5px), transparent); }
+:root:is([data-gt="G1"],[data-gt="L2"],[data-gt="D2"]) #homeActions .round.holding .fill { --hp: 1; transform: none; transition: --hp .3s linear; }
+/* 다 차면 바깥에 고리가 하나 더 생긴다: 이때 손을 떼면 된다 */
+:root:is([data-gt="G1"],[data-gt="L2"],[data-gt="D2"]) #homeActions .round.ready::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid var(--c); opacity: .45; pointer-events: none; }
+/* 접는 폰: 버튼이 작아지는 만큼 그림도 줄인다 */
+:root.ui-fold:is([data-gt="G1"],[data-gt="L2"],[data-gt="D2"]) #homeActions :is(#bReset,#bPause) svg { width: 24px; height: 24px; }
+:root.ui-flip:is([data-gt="G1"],[data-gt="L2"],[data-gt="D2"]) #homeActions :is(#bReset,#bPause,#bStop) svg { width: 21px; height: 21px; }
+:root[data-gt="G1"] { --bn: #8f6bff; --bs: #ff4f93; } :root[data-gt="L2"] { --bn: #8574ff; --bs: #ff5f94; } :root[data-gt="D2"] { --bn: #a57bff; --bs: #ff6a3d; }
+:root[data-gt="G1"] #homeActions :is(#bReset,#bPause,#bStop) { background: linear-gradient(160deg, #fff, #f1ecff); box-shadow: 0 0 0 1px #fff, 0 6px 16px rgba(120,95,215,.28), inset 0 -3px 7px rgba(169,140,255,.16); color: #5a3fc0; }
+:root[data-gt="G1"] #homeActions #bStop { background: linear-gradient(160deg, #fff, #ffe9f2); box-shadow: 0 0 0 1px #fff, 0 6px 16px rgba(230,70,130,.26), inset 0 -3px 7px rgba(255,95,162,.18); color: #c41f62; }
+:root[data-gt="L2"] #homeActions :is(#bReset,#bPause,#bStop) { background: radial-gradient(circle at 50% 50%, #04050a 46%, #241c78); box-shadow: inset 0 0 0 1px rgba(150,135,255,.65), 0 0 16px rgba(107,75,255,.42); color: #e4e0ff; }
+:root[data-gt="L2"] #homeActions #bStop { background: radial-gradient(circle at 50% 50%, #0a0407 46%, #6a1838); box-shadow: inset 0 0 0 1px rgba(255,130,170,.7), 0 0 16px rgba(255,80,140,.4); color: #ffe0ea; }
+:root[data-gt="L2"] #homeActions #bStop:not(.sq) { background: radial-gradient(ellipse 58% 90% at 50% 50%, #0a0407 40%, #6a1838); }
+:root[data-gt="D2"] #homeActions :is(#bReset,#bPause,#bStop) { background: radial-gradient(circle at 50% 32%, #33215f, #110a26 78%); box-shadow: inset 0 0 0 1px rgba(200,175,255,.6), 0 0 14px rgba(165,123,255,.36); color: #efe6ff; }
+:root[data-gt="D2"] #homeActions #bStop { background: radial-gradient(circle at 50% 32%, #6a2714, #250d07 78%); box-shadow: inset 0 0 0 1px rgba(255,170,140,.62), 0 0 14px rgba(255,106,61,.34); color: #ffe6dd; }
