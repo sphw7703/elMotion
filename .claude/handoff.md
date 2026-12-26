@@ -15,7 +15,7 @@
   - A4는 표식이 또렷해 이웃 단계를 섞지 않음(`GT.SNAP`, 앱 `GTS.LVS` 96단계 · 영상 `TG.vg` 480칸). 두 줄 숫자 간격은 digits 옵션 `u2`.
   - 테마 디자인 아티팩트(가로·세로로 모두 보기 + 편집): https://claude.ai/artifact/9yerdcVuDDqVzoTo3FzHuM (slug 48b216fd-d683-434e-8deb-b3e0ad7a6ba4). 일곱 테마의 `c`·`c2`·`t`(숫자·단위)와 세로 제목 값은 앱에 다 넣었음(themes.js `TUNE`, themes.css `--gt-tw/ls/tf/ts/dy/tri/tx/ty`, `edits` 모음 base r2까지). 지금 편집 바탕은 `base: "r3"`. 새 값의 `w.c`·`w.c2`·`w.t`가 가로 화면(1280×800 px 기준): 제목 `ts`(%)·`tx`·`ty`, 게이지 `gs`(%)·`gy`(제목·평가까지 함께)·`gap`(바깥 두 게이지를 벌리는 거리). 아직 앱에는 가로 전용 값이 없으므로, 사용자가 다 고쳤다고 하면 `:root.wide` 변수로 옮긴다. 제목 글꼴·자간과 숫자·단위는 가로·세로가 같은 값을 쓴다. 앱에 넣은 뒤에는 편집 화면의 `BASE`를 올릴 것.
     `ttl`의 `size`·`dy`는 원형 제목, `ts`·`tx`·`ty`는 경사형 제목(휴대폰 393폭 px 기준: 기본 32px, 칸 너비 170, 게이지 166).
-  - 게이지 테마의 경사 측정 화면은 왼쪽 제목 칸 + 오른쪽 게이지 칸(app.js `side`, index.html `.incl.side`, 제목 크기는 `fitLbls`가 칸에 맞춤). 기본 테마(옆에 숫자가 있음)·플립 커버·기록 화면·영상은 예전 배치 그대로.
+  - 게이지 테마의 경사 측정 화면: 세로는 왼쪽 제목 칸 + 오른쪽 게이지 칸(app.js `side`, index.html `.incl.side`, 제목 크기는 `fitLbls`가 칸에 맞춤). 가로는 일반 엘리베이터와 같은 크기·자리로 제목을 게이지 위에(`.incl.top`, 지름은 둘 다 `wideDial()`, 2026-12-26 사용자 요청). 기본 테마(옆에 숫자가 있음)·플립 커버·기록 화면·영상은 예전 배치 그대로.
   - 눌러 보는 테스트본: https://claude.ai/artifact/6k9iCuvXVoaTYAtEyFXNoJ
 - 푸시된 것 0.18.21 (CACHE v155, EVAL_VER 40). 영상·시뮬레이션: 카드 흰색 +30%p(render.js GLASS_UP .3), 게이지 안 글자를 뺀 모든 글자에 흰 외곽선 30%(OUTL: 획 두께 기준, make()가 켜고 sphere·triGauge·TG.draw 안은 제외), 기본 구슬 두 줄 숫자 간격·단위. 하늬서리(G1)는 카드 흰색·외곽선 둘 다 제외(render.js lookFor). 아티팩트 테스트본도 0.18.21.
 - L1·L2 원형은 겹 그림을 실제로 회전(app.js `ROT`, `GT.layer`), 경사형만 모음 사진. L2 모양: 360° 고리 + 아래 '어둠에 잠김' (`.claude/handoff-L2.md`).

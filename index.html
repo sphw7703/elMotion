@@ -207,12 +207,11 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 /* 세로 화면 (2026-11-26): 제목은 왼쪽 위로 빼고, 게이지는 오른쪽으로 비켜 놓는다 */
 .incl:not(.row) .item .lbl { position: absolute; z-index: 2; top: 0; left: 0; margin: 0; white-space: nowrap; }
 .incl:not(.row) .item .g { padding-left: 112px; }
-/* 게이지 테마의 경사 화면 (2026-12-26): 왼쪽 칸은 제목, 오른쪽 칸은 게이지. 칸이 나뉘어 있어 제목이 커져도 겹치지 않는다. 제목 크기는 fitLbls가 '종합 흔들림'이 칸에 들어가는 만큼으로 맞춘다 */
+/* 게이지 테마의 세로 경사 화면 (2026-12-26): 왼쪽 칸은 제목, 오른쪽 칸은 게이지. 칸이 나뉘어 있어 제목이 커져도 겹치지 않는다. 제목 크기는 fitLbls가 '종합 흔들림'이 칸에 들어가는 만큼으로 맞춘다 */
 :root .incl.side.side .item { display: grid; grid-template-columns: var(--cw) var(--d); column-gap: var(--cg); align-items: center; width: auto; }
 :root .incl.side.side .item .lbl { position: static; margin: 0; width: auto; align-self: center; text-align: left; white-space: nowrap; }
 :root .incl.side.side .item .g { padding: 0; }
-:root .incl.side.side:not(.row) .tris { gap: 14px; }
-:root .incl.side.side.row .tris { gap: var(--ig); align-items: center; }
+:root .incl.side.side .tris { gap: 14px; }
 .home-actions { display: flex; justify-content: center; gap: 8px; padding: 8px 0 6px; flex-wrap: wrap; }
 
 /* 숫자·그래프 */
@@ -673,6 +672,11 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.wide .incl .item { width: calc(var(--d) * 1.25); align-items: flex-start; }
 :root.wide .incl .item .lbl { align-self: flex-start; margin-left: calc(var(--d) * .24); width: var(--d); text-align: center; }
 :root.wide .incl .item .g { padding: 0 0 40px calc(var(--d) * .24); }
+/* 게이지 테마의 가로 경사 화면 (2026-12-26): 일반 엘리베이터의 .triple과 같은 자리. 제목은 게이지 위 가운데 */
+:root.wide .incl.top .tris { gap: 5vw; align-items: center; }
+:root.wide .incl.top .item { width: auto; align-items: center; gap: 4px; }
+:root.wide .incl.top .item .lbl { position: relative; top: var(--gt-dy, 0px); align-self: center; width: auto; margin: 0 0 8px; font-size: calc(38px * var(--gt-ts, 1)); line-height: 1.12; }
+:root.wide .incl.top .item .g { padding: 0; }
 :root.wide #homeBody .stat-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 :root.wide .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 :root.wide canvas.chart { height: 200px; }

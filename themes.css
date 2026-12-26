@@ -130,7 +130,6 @@
 :root[data-gt]:not(.ui-flip) .nav button.mid img { width: 44px; height: 44px; }
 :root[data-gt] .nav button.on img { transform: translateY(-21px) scale(1.02); }
 :root[data-gt].ui-flip .nav button.on img { transform: translateX(-13px) scale(1.02); }
-/* 대기 화면 엘리베이터: 정면 그림. 문 두 장은 문틀 안에서만 보인다 */
 /* 사진 배경 위 글자 */
 :root[data-gt] .triple .lbl, :root[data-gt] .d-row .lbl { white-space: nowrap; }
 :root[data-gt][data-ui="dark"] .single .caption, :root[data-gt][data-ui="dark"] .single .sub, :root[data-gt][data-ui="dark"] .triple .lbl, :root[data-gt][data-ui="dark"] .incl .item .lbl, :root[data-gt][data-ui="dark"] .d-row .lbl, :root[data-gt][data-ui="dark"] .d-row .ev { text-shadow: 0 1px 12px rgba(0,0,0,.5); }
