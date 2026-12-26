@@ -2,7 +2,7 @@
 :root[data-gt="G1"] {
   --page-bg: radial-gradient(60% 18% at 22% 7%,rgba(255,255,255,0.9),transparent 70%),radial-gradient(48% 16% at 88% 15%,rgba(255,255,255,0.75),transparent 70%),radial-gradient(42% 22% at 12% 34%,rgba(169,140,255,0.45),transparent 72%),radial-gradient(40% 20% at 92% 44%,rgba(110,214,186,0.4),transparent 72%),radial-gradient(46% 18% at 30% 70%,rgba(169,140,255,0.35),transparent 72%),radial-gradient(40% 16% at 85% 70%,rgba(255,95,162,0.38),transparent 72%),linear-gradient(180deg,#b7d1ee 0%,#eef2f8 46%,#e2e0f9 100%);
   --bg: #eef2f8; --surface: rgba(255,255,255,.52); --surface-2: rgba(255,255,255,0.6); --sheet: #eef2f8;
-  --ink: #262a35; --ink-2: rgba(38,42,53,.62); --ink-3: rgba(38,42,53,.4); --line: rgba(38,42,53,0.12);
+  --ink: #262a35; --ink-2: rgba(38,42,53,.76); --ink-3: rgba(38,42,53,.56); --line: rgba(38,42,53,0.12);
   --accent: #a98cff; --on-accent: #fff; --hi: #a98cff;
   --navy-grad: linear-gradient(135deg,#d4c6ff,#a98cff);
   --glass-border: rgba(255,255,255,.9); --glass-shadow: 0 6px 22px rgba(60,80,120,.14);
@@ -16,7 +16,7 @@
 :root[data-gt="G3"] {
   --page-bg: radial-gradient(60% 18% at 22% 7%,rgba(255,255,255,0.9),transparent 70%),radial-gradient(48% 16% at 88% 15%,rgba(255,255,255,0.75),transparent 70%),radial-gradient(42% 22% at 12% 34%,rgba(157,183,255,0.45),transparent 72%),radial-gradient(40% 20% at 92% 44%,rgba(110,214,186,0.4),transparent 72%),radial-gradient(46% 18% at 30% 70%,rgba(157,183,255,0.35),transparent 72%),radial-gradient(40% 16% at 85% 70%,rgba(255,226,122,0.38),transparent 72%),linear-gradient(180deg,#a4c1e2 0%,#aebdd0 46%,#bdcadb 100%);
   --bg: #aebdd0; --surface: rgba(255,255,255,.52); --surface-2: rgba(255,255,255,0.6); --sheet: #aebdd0;
-  --ink: #262a35; --ink-2: rgba(38,42,53,.62); --ink-3: rgba(38,42,53,.4); --line: rgba(38,42,53,0.12);
+  --ink: #262a35; --ink-2: rgba(38,42,53,.76); --ink-3: rgba(38,42,53,.56); --line: rgba(38,42,53,0.12);
   --accent: #6d84a8; --on-accent: #575e68; --hi: #9db7ff;
   --navy-grad: #ffffff;
   --glass-border: rgba(255,255,255,.9); --glass-shadow: 0 6px 22px rgba(60,80,120,.14);
@@ -30,22 +30,22 @@
 :root[data-gt="G3"] .pill-btn, :root[data-gt="G3"] .round-btn, :root[data-gt="G3"] .rec-search { border-radius: 16px; } :root[data-gt="G3"] .glass { border-radius: 22px; }
 :root[data-gt="N1"] {
   --page-bg: url(assets/themes/N1-p.webp) center/cover no-repeat,#071022;
-  --bg: #071022; --surface: rgba(255,255,255,.07); --surface-2: rgba(255,255,255,0.12); --sheet: #050c1a;
-  --ink: #ffffff; --ink-2: rgba(255,255,255,.62); --ink-3: rgba(255,255,255,.4); --line: rgba(255,255,255,0.12);
-  --accent: #4b8dff; --on-accent: #fff; --hi: #4b8dff;
-  --navy-grad: radial-gradient(circle at 35% 30%,#8ab5ff,#4b8dff 60%,#3361b2);
+  --bg: #071022; --surface: rgba(20,9,11,.5); --surface-2: rgba(255,255,255,0.12); --sheet: #050c1a;
+  --ink: #ffffff; --ink-2: rgba(255,255,255,.8); --ink-3: rgba(255,255,255,.58); --line: rgba(255,255,255,0.12);
+  --accent: #ff9a5c; --on-accent: #2b1206; --hi: #ff9a5c;
+  --navy-grad: linear-gradient(135deg,#ffd3b0,#ff9a5c 60%,#d8713c);
   --glass-border: rgba(255,255,255,.14); --glass-shadow: none;
   --gt-r: 999px; --gt-tw: 800; --gt-ls: -.01em; --gt-lab: #ffffff;
   --gt-acc: #4b8dff; --gt-lat: #ff7a2f; --gt-spd: #3ee08a;
 }
 :root[data-gt="N1"].wide { --page-bg: url(assets/themes/N1-w.webp) center/cover no-repeat,#071022; }
 :root[data-gt="N1"].ui-flip { --page-bg: url(assets/themes/N1-f.webp) center/cover no-repeat,#071022; }
-:root[data-gt="N1"] .pill-btn:not(.danger):not(.round) { background:radial-gradient(circle at 35% 30%,#8ab5ff,#4b8dff 60%,#3361b2);color:#fff;box-shadow:0 0 22px rgba(75,141,255,0.55),0 6px 18px rgba(0,0,0,.4); }
-:root[data-gt="N1"] .glass { background: rgba(255,255,255,.07); }
+:root[data-gt="N1"] .pill-btn:not(.danger):not(.round) { background:linear-gradient(135deg,#ffd3b0,#ff9a5c 60%,#d8713c);color:#2b1206;box-shadow:0 0 20px rgba(255,140,80,.38),0 6px 18px rgba(0,0,0,.4); }
+:root[data-gt="N1"] .glass { background: rgba(20,9,11,.5); }
 :root[data-gt="N2"] {
   --page-bg: url(assets/themes/N2-p.webp) center/cover no-repeat,#0a0f2a;
-  --bg: #0a0f2a; --surface: rgba(255,255,255,.07); --surface-2: rgba(255,255,255,0.12); --sheet: #080b20;
-  --ink: #ffffff; --ink-2: rgba(255,255,255,.62); --ink-3: rgba(255,255,255,.4); --line: rgba(255,255,255,0.12);
+  --bg: #0a0f2a; --surface: rgba(6,12,30,.52); --surface-2: rgba(255,255,255,0.12); --sheet: #080b20;
+  --ink: #ffffff; --ink-2: rgba(255,255,255,.8); --ink-3: rgba(255,255,255,.58); --line: rgba(255,255,255,0.12);
   --accent: #3f7bff; --on-accent: #fff; --hi: #3f7bff;
   --navy-grad: linear-gradient(135deg,#a9c4ff,#3f7bff 60%,#2f5bbf);
   --glass-border: rgba(255,255,255,.14); --glass-shadow: none;
@@ -55,25 +55,25 @@
 :root[data-gt="N2"].wide { --page-bg: url(assets/themes/N2-w.webp) center/cover no-repeat,#0a0f2a; }
 :root[data-gt="N2"].ui-flip { --page-bg: url(assets/themes/N2-f.webp) center/cover no-repeat,#0a0f2a; }
 :root[data-gt="N2"] .pill-btn:not(.danger):not(.round) { background:linear-gradient(135deg,#a9c4ff,#3f7bff 60%,#2f5bbf);color:#fff;box-shadow:0 0 22px rgba(63,123,255,0.55),0 6px 18px rgba(0,0,0,.4); }
-:root[data-gt="N2"] .glass { background: rgba(255,255,255,.07); }
+:root[data-gt="N2"] .glass { background: rgba(6,12,30,.52); }
 :root[data-gt="N3"] {
   --page-bg: url(assets/themes/N3-p.webp) center/cover no-repeat,#04121c;
-  --bg: #04121c; --surface: rgba(69,200,255,0.06); --surface-2: rgba(255,255,255,0.12); --sheet: #030e15;
-  --ink: #ffffff; --ink-2: rgba(255,255,255,.62); --ink-3: rgba(255,255,255,.4); --line: rgba(255,255,255,0.12);
-  --accent: #45c8ff; --on-accent: #8fdeff; --hi: #45c8ff;
-  --navy-grad: rgba(69,200,255,0.14);
-  --glass-border: rgba(69,200,255,0.45); --glass-shadow: none;
-  --gt-r: 999px; --gt-tw: 300; --gt-ls: .18em; --gt-lab: #74d6ff;
+  --bg: #04121c; --surface: rgba(17,14,13,.52); --surface-2: rgba(255,255,255,0.12); --sheet: #030e15;
+  --ink: #ffffff; --ink-2: rgba(255,255,255,.8); --ink-3: rgba(255,255,255,.58); --line: rgba(255,255,255,0.12);
+  --accent: #ffbe5c; --on-accent: #ffdca6; --hi: #ffbe5c;
+  --navy-grad: rgba(255,190,92,.16);
+  --glass-border: rgba(255,200,120,.36); --glass-shadow: none;
+  --gt-r: 999px; --gt-tw: 300; --gt-ls: .03em; --gt-lab: #ffe3b8;
   --gt-acc: #45c8ff; --gt-lat: #ff4fd8; --gt-spd: #ffb02e;
 }
 :root[data-gt="N3"].wide { --page-bg: url(assets/themes/N3-w.webp) center/cover no-repeat,#04121c; }
 :root[data-gt="N3"].ui-flip { --page-bg: url(assets/themes/N3-f.webp) center/cover no-repeat,#04121c; }
-:root[data-gt="N3"] .pill-btn:not(.danger):not(.round) { background:rgba(69,200,255,0.14);border:1px solid #45c8ff;color:#8fdeff;box-shadow:0 0 22px rgba(69,200,255,0.55),0 6px 18px rgba(0,0,0,.4); }
-:root[data-gt="N3"] .glass { background: rgba(69,200,255,0.06); }
+:root[data-gt="N3"] .pill-btn:not(.danger):not(.round) { background:rgba(48,30,8,.55);border:1px solid #ffbe5c;color:#ffdca6;box-shadow:0 0 18px rgba(255,180,80,.32),0 6px 18px rgba(0,0,0,.4); }
+:root[data-gt="N3"] .glass { background: rgba(17,14,13,.52); }
 :root[data-gt="L1"] {
   --page-bg: radial-gradient(circle at 8% 36%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(255,150,60,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(255,200,120,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(255,70,60,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(255,186,90,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(255,150,60,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(255,200,120,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(255,70,60,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(255,186,90,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(184,156,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(122,215,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,179,107,0.16),transparent 70%),linear-gradient(180deg,#0c0f1d 0%,#04040a 52%,#020206 100%);
-  --bg: #04040a; --surface: rgba(184,156,255,0.06); --surface-2: rgba(255,255,255,0.12); --sheet: #030308;
-  --ink: #ffffff; --ink-2: rgba(255,255,255,.62); --ink-3: rgba(255,255,255,.4); --line: rgba(255,255,255,0.12);
+  --bg: #04040a; --surface: rgba(9,6,22,.46); --surface-2: rgba(255,255,255,0.12); --sheet: #030308;
+  --ink: #ffffff; --ink-2: rgba(255,255,255,.8); --ink-3: rgba(255,255,255,.58); --line: rgba(255,255,255,0.12);
   --accent: #b89cff; --on-accent: #d4c4ff; --hi: #b89cff;
   --navy-grad: rgba(184,156,255,0.14);
   --glass-border: rgba(184,156,255,0.45); --glass-shadow: none;
@@ -83,11 +83,11 @@
 :root[data-gt="L1"].wide { --page-bg: radial-gradient(circle at 8% 36%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(255,150,60,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(255,200,120,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(255,70,60,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(255,186,90,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(255,150,60,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(255,200,120,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(255,70,60,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(255,186,90,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(184,156,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(122,215,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,179,107,0.16),transparent 70%),linear-gradient(180deg,#0c0f1d 0%,#04040a 52%,#020206 100%); }
 :root[data-gt="L1"].ui-flip { --page-bg: radial-gradient(circle at 8% 36%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(255,150,60,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(255,200,120,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(255,70,60,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(255,186,90,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(255,150,60,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(255,200,120,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(255,70,60,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(255,186,90,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(184,156,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(122,215,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,179,107,0.16),transparent 70%),linear-gradient(180deg,#0c0f1d 0%,#04040a 52%,#020206 100%); }
 :root[data-gt="L1"] .pill-btn:not(.danger):not(.round) { background:rgba(184,156,255,0.14);border:1px solid #b89cff;color:#d4c4ff;box-shadow:0 0 22px rgba(184,156,255,0.55),0 6px 18px rgba(0,0,0,.4); }
-:root[data-gt="L1"] .glass { background: rgba(184,156,255,0.06); }
+:root[data-gt="L1"] .glass { background: rgba(9,6,22,.46); }
 :root[data-gt="L2"] {
   --page-bg: radial-gradient(circle at 8% 36%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(178,132,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(208,170,255,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(120,92,255,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(190,150,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(178,132,255,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(208,170,255,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(120,92,255,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(190,150,255,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(107,75,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(56,208,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,106,158,0.16),transparent 70%),linear-gradient(180deg,#111623 0%,#0b0e14 52%,#07080c 100%);
-  --bg: #0b0e14; --surface: rgba(255,255,255,.07); --surface-2: rgba(255,255,255,0.12); --sheet: #080a0f;
-  --ink: #ffffff; --ink-2: rgba(255,255,255,.62); --ink-3: rgba(255,255,255,.4); --line: rgba(255,255,255,0.12);
+  --bg: #0b0e14; --surface: rgba(8,9,26,.5); --surface-2: rgba(255,255,255,0.12); --sheet: #080a0f;
+  --ink: #ffffff; --ink-2: rgba(255,255,255,.8); --ink-3: rgba(255,255,255,.58); --line: rgba(255,255,255,0.12);
   --accent: #6b4bff; --on-accent: #fff; --hi: #6b4bff;
   --navy-grad: radial-gradient(circle at 35% 30%,#9f8aff,#6b4bff 60%,#4936ad);
   --glass-border: rgba(255,255,255,.14); --glass-shadow: none;
@@ -97,11 +97,11 @@
 :root[data-gt="L2"].wide { --page-bg: radial-gradient(circle at 8% 36%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(178,132,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(208,170,255,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(120,92,255,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(190,150,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(178,132,255,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(208,170,255,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(120,92,255,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(190,150,255,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(107,75,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(56,208,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,106,158,0.16),transparent 70%),linear-gradient(180deg,#111623 0%,#0b0e14 52%,#07080c 100%); }
 :root[data-gt="L2"].ui-flip { --page-bg: radial-gradient(circle at 8% 36%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(178,132,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(208,170,255,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(120,92,255,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(190,150,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(178,132,255,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(208,170,255,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(120,92,255,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(190,150,255,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(107,75,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(56,208,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,106,158,0.16),transparent 70%),linear-gradient(180deg,#111623 0%,#0b0e14 52%,#07080c 100%); }
 :root[data-gt="L2"] .pill-btn:not(.danger):not(.round) { background:radial-gradient(circle at 35% 30%,#9f8aff,#6b4bff 60%,#4936ad);color:#fff;box-shadow:0 0 22px rgba(107,75,255,0.55),0 6px 18px rgba(0,0,0,.4); }
-:root[data-gt="L2"] .glass { background: rgba(255,255,255,.07); }
+:root[data-gt="L2"] .glass { background: rgba(8,9,26,.5); }
 :root[data-gt="D1"], :root[data-gt="D4"] {
   --page-bg: url(assets/themes/D1-p.webp) center/cover no-repeat,#050607;
   --bg: #050607; --surface: #0b0d0e; --surface-2: rgba(255,255,255,0.12); --sheet: #040405;
-  --ink: #ffffff; --ink-2: rgba(255,255,255,.62); --ink-3: rgba(255,255,255,.4); --line: rgba(255,255,255,0.12);
+  --ink: #ffffff; --ink-2: rgba(255,255,255,.8); --ink-3: rgba(255,255,255,.58); --line: rgba(255,255,255,0.12);
   --accent: #ffffff; --on-accent: #050607; --hi: #9db7ff;
   --navy-grad: #ffffff;
   --glass-border: rgba(255,255,255,.12); --glass-shadow: inset 0 1px 0 rgba(255,255,255,.06);
@@ -115,8 +115,8 @@
 :root[data-gt="D1"] .pill-btn, :root[data-gt="D4"] .pill-btn, :root[data-gt="D1"] .round-btn, :root[data-gt="D4"] .round-btn, :root[data-gt="D1"] .rec-search, :root[data-gt="D4"] .rec-search { border-radius: 8px; } :root[data-gt="D1"] .glass, :root[data-gt="D4"] .glass { border-radius: 14px; }
 :root[data-gt="D2"] {
   --page-bg: url(assets/themes/D2-p.webp) center/cover no-repeat,#120a26;
-  --bg: #120a26; --surface: rgba(255,255,255,.07); --surface-2: rgba(255,255,255,0.12); --sheet: #0e081c;
-  --ink: #ffffff; --ink-2: rgba(255,255,255,.62); --ink-3: rgba(255,255,255,.4); --line: rgba(255,255,255,0.12);
+  --bg: #120a26; --surface: rgba(9,12,38,.5); --surface-2: rgba(255,255,255,0.12); --sheet: #0e081c;
+  --ink: #ffffff; --ink-2: rgba(255,255,255,.8); --ink-3: rgba(255,255,255,.58); --line: rgba(255,255,255,0.12);
   --accent: #a57bff; --on-accent: #fff; --hi: #a57bff;
   --navy-grad: linear-gradient(135deg,#d6c4ff,#a57bff 60%,#7959be);
   --glass-border: rgba(255,255,255,.14); --glass-shadow: none;
@@ -126,11 +126,11 @@
 :root[data-gt="D2"].wide { --page-bg: url(assets/themes/D2-w.webp) center/cover no-repeat,#120a26; }
 :root[data-gt="D2"].ui-flip { --page-bg: url(assets/themes/D2-f.webp) center/cover no-repeat,#120a26; }
 :root[data-gt="D2"] .pill-btn:not(.danger):not(.round) { background:linear-gradient(135deg,#d6c4ff,#a57bff 60%,#7959be);color:#fff;box-shadow:0 0 22px rgba(165,123,255,0.55),0 6px 18px rgba(0,0,0,.4); }
-:root[data-gt="D2"] .glass { background: rgba(255,255,255,.07); }
+:root[data-gt="D2"] .glass { background: rgba(9,12,38,.5); }
 :root[data-gt="D3"] {
   --page-bg: radial-gradient(40% 20% at 15% 30%,rgba(167,123,255,0.55),transparent 72%),radial-gradient(38% 18% at 90% 55%,rgba(255,95,138,0.45),transparent 72%),radial-gradient(45% 20% at 15% 72%,rgba(53,200,255,0.45),transparent 72%),linear-gradient(180deg,#1a0d3f 0%,#291462 55%,#170b38 100%);
-  --bg: #3a1c8c; --surface: rgba(255,255,255,.07); --surface-2: rgba(255,255,255,0.12); --sheet: #2c1569;
-  --ink: #ffffff; --ink-2: rgba(255,255,255,.62); --ink-3: rgba(255,255,255,.4); --line: rgba(255,255,255,0.12);
+  --bg: #3a1c8c; --surface: rgba(20,16,76,.46); --surface-2: rgba(255,255,255,0.12); --sheet: #2c1569;
+  --ink: #ffffff; --ink-2: rgba(255,255,255,.8); --ink-3: rgba(255,255,255,.58); --line: rgba(255,255,255,0.12);
   --accent: #a77bff; --on-accent: #fff; --hi: #a77bff;
   --navy-grad: radial-gradient(circle at 35% 30%,#dccaff,#a77bff 55%,#7b55d1);
   --glass-border: rgba(255,255,255,.14); --glass-shadow: none;
@@ -140,11 +140,43 @@
 :root[data-gt="D3"].wide { --page-bg: radial-gradient(40% 20% at 15% 30%,rgba(167,123,255,0.55),transparent 72%),radial-gradient(38% 18% at 90% 55%,rgba(255,95,138,0.45),transparent 72%),radial-gradient(45% 20% at 15% 72%,rgba(53,200,255,0.45),transparent 72%),linear-gradient(180deg,#1a0d3f 0%,#291462 55%,#170b38 100%); }
 :root[data-gt="D3"].ui-flip { --page-bg: radial-gradient(40% 20% at 15% 30%,rgba(167,123,255,0.55),transparent 72%),radial-gradient(38% 18% at 90% 55%,rgba(255,95,138,0.45),transparent 72%),radial-gradient(45% 20% at 15% 72%,rgba(53,200,255,0.45),transparent 72%),linear-gradient(180deg,#1a0d3f 0%,#291462 55%,#170b38 100%); }
 :root[data-gt="D3"] .pill-btn:not(.danger):not(.round) { background:radial-gradient(circle at 35% 30%,#dccaff,#a77bff 55%,#7b55d1);color:#fff;box-shadow:0 0 22px rgba(167,123,255,0.55),0 6px 18px rgba(0,0,0,.4); }
-:root[data-gt="D3"] .glass { background: rgba(255,255,255,.07); }
+:root[data-gt="D3"] .glass { background: rgba(20,16,76,.46); }
 
 /* 공통: 게이지 제목·숫자 글꼴은 테마가 정한다 */
 :root[data-gt] .triple .lbl, :root[data-gt] .incl .item .lbl, :root[data-gt] .d-row .lbl { font-weight: var(--gt-tw); letter-spacing: var(--gt-ls); color: var(--gt-lab); }
-:root[data-gt="D1"] .m6-card .cn, :root[data-gt="D4"] .m6-card .cn, :root[data-gt="D1"] .stat .v, :root[data-gt="D4"] .stat .v, :root[data-gt="D1"] .live-pill, :root[data-gt="D4"] .live-pill { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .02em; }
-:root[data-gt="D1"] .m6-card .cn, :root[data-gt="D4"] .m6-card .cn { word-spacing: -.62em; letter-spacing: -.03em; }   /* 고정폭 숫자: "가속 · 감속"이 카드를 넘지 않게 */
 :root[data-gt] .tg { background: none; }
 
+/* ───── 테마 그림과 하단 메뉴 (2026-12-26) ─────
+   그림은 themes.js(GT.icon·GT.lift)가 게이지와 같은 그림체로 그린다. 고른 탭의 원은 그 테마의 게이지 원판처럼: 어두운 판 + 색 테두리 */
+:root[data-gt] { --orb: radial-gradient(circle at 50% 32%, #232a3c, #0a0d16 78%); --orb-rim: rgba(255,255,255,.3); --orb-glow: rgba(0,0,0,0); }
+:root[data-gt="G1"] { --pop: rgba(248,247,255,.95); --eye: #6b46d8; --orb: linear-gradient(160deg, #fff, #f1ecff); --orb-rim: #fff; --orb-glow: rgba(140,110,230,.3); }
+:root[data-gt="G3"] { --pop: rgba(240,245,251,.95); --eye: #33445f; --orb: linear-gradient(160deg, #fff, #dfe8f3); --orb-rim: #fff; --orb-glow: rgba(70,95,135,.3); }
+:root[data-gt="N1"] { --orb-a: #3a1d14; --pop: rgba(33,17,14,.95); --orb: radial-gradient(circle at 50% 32%, #3a1d14, #140807 78%); --orb-rim: rgba(255,154,92,.6); --orb-glow: rgba(255,130,70,.35); }
+:root[data-gt="N2"] { --orb-a: #17275e; --pop: rgba(12,20,50,.95); --eye: #9dbdff; --orb: radial-gradient(circle at 50% 32%, #17275e, #070b1f 78%); --orb-rim: rgba(110,155,255,.6); --orb-glow: rgba(63,123,255,.42); }
+:root[data-gt="N3"] { --orb-a: #33230c; --pop: rgba(31,25,18,.95); --orb: radial-gradient(circle at 50% 32%, #33230c, #110b05 78%); --orb-rim: rgba(255,190,92,.6); --orb-glow: rgba(255,170,60,.32); }
+:root[data-gt="L1"] { --orb-a: #1d1733; --pop: rgba(20,15,38,.95); --orb: radial-gradient(circle at 50% 32%, #1d1733, #06050c 78%); --orb-rim: rgba(184,156,255,.5); --orb-glow: rgba(160,125,255,.34); }
+:root[data-gt="L2"] { --orb-a: #241c78; --pop: rgba(18,17,50,.95); --eye: #b9adff; --orb: radial-gradient(circle at 50% 50%, #04050a 46%, #241c78); --orb-rim: rgba(150,135,255,.65); --orb-glow: rgba(107,75,255,.45); }
+:root[data-gt="D1"], :root[data-gt="D4"] { --orb-a: #171b1d; --pop: rgba(18,21,22,.95); --orb: radial-gradient(circle at 50% 32%, #171b1d, #040505 78%); --orb-rim: rgba(255,255,255,.34); --orb-glow: rgba(255,255,255,.12); }
+:root[data-gt="D2"] { --orb-a: #33215f; --pop: rgba(26,20,60,.95); --eye: #d3beff; --orb: radial-gradient(circle at 50% 32%, #33215f, #110a26 78%); --orb-rim: rgba(200,175,255,.6); --orb-glow: rgba(165,123,255,.4); }
+:root[data-gt="D3"] { --orb-a: #4b2bab; --pop: rgba(40,24,104,.95); --eye: #e0d2ff; --orb: radial-gradient(circle at 50% 32%, #4b2bab, #2c1470 78%); --orb-rim: rgba(215,195,255,.75); --orb-glow: rgba(167,123,255,.45); }
+:root[data-gt] .nav-orb, :root[data-gt].has-theme-bg .nav-orb { background: var(--orb) !important; border: 1.2px solid var(--orb-rim); box-shadow: 0 0 22px var(--orb-glow), 0 8px 18px -6px rgba(0,0,0,.4); }
+:root[data-gt] .nav img, :root[data-gt] .nav button.on img { filter: none; opacity: 1; }
+:root[data-gt]:not(.ui-flip) .nav button.mid img { width: 44px; height: 44px; }
+:root[data-gt] .nav button.on img { transform: translateY(-21px) scale(1.02); }
+:root[data-gt].ui-flip .nav button.on img { transform: translateX(-13px) scale(1.02); }
+/* 대기 화면 엘리베이터: 정면 그림. 문 두 장은 문틀 안에서만 보인다 */
+:root[data-gt] .lift { aspect-ratio: 200 / 212; }
+:root[data-gt] .lift .clip { clip-path: inset(31.13% 28% 16.98% 28% round 2.6%); }
+:root[data-gt] .lift .dl { transform: translateX(calc(-20.6% * var(--o))); }
+:root[data-gt] .lift .dr { transform: translateX(calc(20.6% * var(--o))); }
+/* 사진 배경 위 글자 */
+:root[data-gt] .triple .lbl, :root[data-gt] .d-row .lbl { white-space: nowrap; }
+:root[data-gt][data-ui="dark"] .single .caption, :root[data-gt][data-ui="dark"] .single .sub, :root[data-gt][data-ui="dark"] .triple .lbl, :root[data-gt][data-ui="dark"] .incl .item .lbl, :root[data-gt][data-ui="dark"] .d-row .lbl, :root[data-gt][data-ui="dark"] .d-row .ev { text-shadow: 0 1px 12px rgba(0,0,0,.5); }
+/* 배경 사진이 밝은 테마는 살짝 어둡게: 빛줄기 위의 글자가 읽히게 (흐림 필터에 얹어 층을 늘리지 않는다) */
+:root[data-gt="N1"].has-theme-bg #bg { filter: blur(5px) brightness(.8); }
+:root[data-gt="N2"].has-theme-bg #bg, :root[data-gt="N3"].has-theme-bg #bg, :root[data-gt="D2"].has-theme-bg #bg { filter: blur(5px) brightness(.74); }
+:root[data-gt="L2"].has-theme-bg #bg { filter: blur(5px) brightness(.62); }
+:root[data-gt="D3"].has-theme-bg #bg { filter: blur(5px) brightness(.56); }
+/* 떠 있는 카드(대화상자·경사 안내): 뒤의 글자가 비치지 않게 테마 색으로 채운다 */
+:root[data-gt] .dlg, :root[data-gt] .incl-msg > div { background: var(--pop) !important; }
+:root[data-gt] .help-eye { color: var(--eye, var(--accent)); }

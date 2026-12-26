@@ -86,7 +86,7 @@ const videoMaker = (() => {
    *  두께 = 글자 획 두께(NanumSquareNeo 세로획: 200→.06em, 400→.085em, 800→.145em)의 30%. 테두리는 글자 위치에서 안팎 반씩 번지므로 선 굵기는 2배로 긋고 글자를 그 위에 덮는다 */
   const OUTL = { k: .3, on: false, n: 0 };
   /** 영상·시뮬레이션의 글자 외곽선·카드 흰색 +30%p를 켜고 끈다. 하늬서리(G1) 테마는 이 둘을 적용하지 않는다 (2026-12-11 사용자 요청) */
-  const lookOn = on => { OUTL.on = on; GLASS.up = on ? .3 : 0; OUTL.k = on && gt.on && (gt.id === "L1" || gt.id === "L2") ? .1 : .3; };   // 새벽별·자운은 흰 글자라 외곽선이 글자를 뚱뚱하게 해서 .1로 얇게 (2026-12-16)
+  const lookOn = on => { OUTL.on = on; GLASS.up = on ? .3 : 0; OUTL.k = on && gt.on && GT.META[gt.id].dark ? .1 : .3; };   // 흰 글자 테마는 외곽선이 글자를 뭉개서 .1로 얇게 (2026-12-16 새벽별·자운 → 2026-12-26 어두운 테마 전부)
   const lookFor = () => !(gt.on && gt.id === "G1");
   (() => {
     const ft = CanvasRenderingContext2D.prototype.fillText; if (ft.__outl) return;
@@ -141,6 +141,7 @@ const videoMaker = (() => {
      게이지 몸통은 시안 SVG를 그대로 큰 비트맵으로 그려서 쓴다(구워 둔 작은 그림은 쓰지 않는다). 값을 VG(120)칸 격자로 나눠 필요한 칸만 그릴 때마다 만들고(LRU 보관),
      프레임의 값은 이웃 두 칸을 (1-f)·A + f·B 로 섞어 그린다 → 값이 연속으로 움직여 뚝뚝 끊기지 않고, 섞을 때 밝기가 튀지 않는다. 오래 걸려도 품질을 우선한다.
      숫자·글자는 그때그때 SVG 조각을 캔버스에 옮겨 그린다. */
+  const PADV = 1 / 16;   // 게이지 그림 바깥 여백 비율: 빛 번짐이 네모나게 잘리지 않게 (app.js GTS.PAD와 같게)
   const TG = {
     cache: new Map(), bytes: 0, MAX: (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 96 : 240) * 1048576,   // 모바일은 메모리가 모자라 앱이 종료되던 일이 있어 낮게 (2026-12-08)
      need: new Map(), texts: new Map(), VG: 120, px: 768, tmp: null,
@@ -164,8 +165,8 @@ const videoMaker = (() => {
       for (let n = 0; n < jobs.length; n += 3) {
         await Promise.all(jobs.slice(n, n + 3).map(async ([key, id, sh, k, i]) => {
           if (i < 0) { await ROT.load(id, k, px, false); return; }   // 돌려 그리는 원형의 겹 (2026-12-11: 영상 전용 그림을 없애고 앱 게이지 원안 그대로)
-          const c = await GTS.raster(GT.body(id, sh, k, { v: i / this.VG, lite: false }, px), px);
-          if (c) { this.cache.set(key, c); this.bytes += px * px * 4; }
+          const f = Math.round(px * (1 + 2 * PADV)), c = await GTS.raster(GT.body(id, sh, k, { v: i / this.VG, lite: false }, f, PADV), f);
+          if (c) { this.cache.set(key, c); this.bytes += f * f * 4; }
         }));
         await new Promise(r => setTimeout(r, 0));
       }
@@ -201,11 +202,11 @@ const videoMaker = (() => {
         if (!L) this.need.set(`rot|${id}|${kind}`, ["", id, sh, kind, -1]);
         else { const c = this.rc && this.rc.width === px ? this.rc : (this.rc = Object.assign(document.createElement("canvas"), { width: px, height: px })); ROT.paint(c, id, L, level); g.imageSmoothingQuality = "high"; g.drawImage(c, x, y, d, d); }
       } else if (A && B) {   // 이웃 두 칸 섞기: (1-f)·A + f·B 를 따로 합쳐 두고 한 번에 얹는다 (아래 장면과 더해지지 않게)
-        const px = this.px, t = this.tmp && this.tmp.width === px ? this.tmp : (this.tmp = Object.assign(document.createElement("canvas"), { width: px, height: px })), q = t.getContext("2d");
+        const px = A.width, t = this.tmp && this.tmp.width === px ? this.tmp : (this.tmp = Object.assign(document.createElement("canvas"), { width: px, height: px })), q = t.getContext("2d");
         q.globalCompositeOperation = "source-over"; q.clearRect(0, 0, px, px); q.globalAlpha = 1 - f; q.drawImage(A, 0, 0);
         q.globalCompositeOperation = "lighter"; q.globalAlpha = f; q.drawImage(B, 0, 0); q.globalAlpha = 1; q.globalCompositeOperation = "source-over";
-        g.imageSmoothingQuality = "high"; g.drawImage(t, x, y, d, d);
-      } else if (A) { g.imageSmoothingQuality = "high"; g.drawImage(A, x, y, d, d); }
+        g.imageSmoothingQuality = "high"; g.drawImage(t, x - d * PADV, y - d * PADV, d * (1 + 2 * PADV), d * (1 + 2 * PADV));
+      } else if (A) { g.imageSmoothingQuality = "high"; g.drawImage(A, x - d * PADV, y - d * PADV, d * (1 + 2 * PADV), d * (1 + 2 * PADV)); }
       main = String(main == null ? "" : main).replace(/[—–−]/g, "-"); main2 = main2 == null || main2 === "" ? null : String(main2).replace(/[—–−]/g, "-"); const key = `${id}|${sh}|${kind}|${main}|${main2}|${unit}`;
       let t = this.texts.get(key); if (t == null) { t = GT.texts(id, sh, kind, { v: .5, main, main2, unit }).join(""); if (this.texts.size > 3000) this.texts.clear(); this.texts.set(key, t); }
       g.save(); g.shadowColor = "transparent"; this.frag(g, P, t, GT.VB[sh], x, y, d); g.restore();

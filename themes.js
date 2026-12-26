@@ -89,7 +89,7 @@ const blur = (id, s) => `<filter id="${id}" x="-50%" y="-50%" width="200%" heigh
 
 /* ---------- 숫자 글꼴: 글자 / 7세그먼트 / 픽셀 / 도트 ---------- */
 const FONT5x7 = {
-  '0': ['01110', '10001', '10011', '10101', '11001', '10001', '01110'], '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
+  '0': ['01110', '10001', '10001', '10001', '10001', '10001', '01110'], '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
   '2': ['01110', '10001', '00001', '00010', '00100', '01000', '11111'], '3': ['11111', '00010', '00100', '00010', '00001', '10001', '01110'],
   '4': ['00010', '00110', '01010', '10010', '11111', '00010', '00010'], '5': ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
   '6': ['00110', '01000', '10000', '11110', '10001', '10001', '01110'], '7': ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
@@ -123,12 +123,12 @@ function textW(str, h, kind) {
 let CURD = null;   // 지금 그리는 게이지의 값 (main2가 있으면 숫자를 두 줄로: 위 = main(가속), 아래 = main2(감속))
 /* 두 줄 숫자 (2026-12-11): 안쪽 도형(원 r · 삼각형 tri)에 최소 여백(MARG)만 두고 두 줄이 들어가는 가장 큰 높이로 키운다.
    단위 글자가 숫자 아래 가운데에 오는 테마는 그 자리를 뺀 만큼 숫자를 위로 올리고 단위를 숫자 밑으로 내린다(CURD.ub). 단위가 숫자 오른쪽 옆인 테마(anchor end)는 아랫줄 밑에 맞춘다 */
-const MARG = 2, UROW = 19;
+const MARG = 2, UROW = 25;
 function fitAny(kind, str, x, base, h, o) { return o.r ? fitR(kind, str, x, base, h, o) : o.tri ? fitTri(kind, str, x, base, h, o) : fitH(kind, str, h, o); }
 const digits = (...a) => {
   const D = CURD;
   if (D && D.main2 != null && D.main2 !== '' && String(a[1]) === String(D.main)) {
-    const [kind, , x, base, h0, color, o = {}] = a, s1 = String(D.main), s2 = String(D.main2), side = o.anchor === 'end' || o.anchor === 'start', U = side ? 0 : o.tri ? 10 : UROW, gapK = .26;   // 삼각형은 안쪽이 좁아 단위 자리를 덜 잡는다
+    const [kind, , x, base, h0, color, o = {}] = a, s1 = String(D.main), s2 = String(D.main2), side = o.anchor === 'end' || o.anchor === 'start', U = side ? 0 : o.tri ? 13 : UROW, gapK = .34;   // 삼각형은 안쪽이 좁아 단위 자리를 덜 잡는다
     const om = o.r ? Object.assign({}, o, { r: o.r - MARG }) : o.tri ? Object.assign({}, o, { tri: [o.tri[0], o.tri[1] + MARG] }) : o, cy0 = base - h0 / 2;
     let h2 = h0 * 1.25, Bb, Bt;
     for (let i = 0; i < 80; i++) {
@@ -220,7 +220,7 @@ let MODE = 0, COL = [];
 const cap = r => { if (MODE === 1) return ''; if (MODE === 2) { COL.push(r); return ''; } return r; };
 const T = (...a) => {
   const D = CURD;   // 두 줄 숫자일 때 단위 글자 자리 (위 digits 주석)
-  if (D && D.ub != null && typeof a[2] === 'string' && a[2].toUpperCase() === String(D.unit).toUpperCase()) a[1] = D.side ? D.ub : Math.max(a[1], D.ub + 8 + a[3] * .8);
+  if (D && D.ub != null && typeof a[2] === 'string' && a[2].toUpperCase() === String(D.unit).toUpperCase()) a[1] = D.side ? D.ub : Math.max(a[1], D.ub + 10 + a[3] * .8);
   return cap(T0(...a));
 };
 const T0 = (x, y, str, fs, wt, fill, o = {}) => `<text x="${F(x)}" y="${F(y)}" font-size="${fs}" font-weight="${wt}" fill="${fill}" text-anchor="${o.a || 'middle'}" letter-spacing="${o.ls || 0}">${str}</text>`;
@@ -247,7 +247,7 @@ function triOut(D, ink, dim, vf = 'bold') {
   return s;
 }
 // 경사형 안쪽 글 자리
-const TX = { cap: [146, 166], main: [150, 202], unit: [150, 218], h: 24 };
+const TX = { cap: [146, 160], main: [149, 197], unit: [149, 213.5], h: 24, fs: 12 };   // 단위 글자 fs: 작은 화면에서도 읽히게 12 (2026-12-26, 예전 9.5~10)
 // 삼각형 꼭짓점(직각) 근처 눈금: 두 트랙이 만나 겹치므로 꼭짓점에서 가까울수록 짧게, 너무 가까우면 생략 (2026-12-07)
 function nearApex(R, p, L, k = .38) {
   const d0 = (140 - R) * KT, A = triV(d0)[0], cut = cutAt(d0), d = Math.hypot(p.x - A[0], p.y - A[1]);
@@ -291,12 +291,12 @@ STYLES.G1 = { name: '프로스트 아치', def: { c: '#a98cff', bg: '#eef2f8' },
     s += `<path d="${g.body(RD)}" fill="none" stroke="${dark ? 'rgba(0,0,0,.45)' : 'rgba(70,78,96,.5)'}" stroke-width="3"/>`;
     s += `<path d="${g.body(RD - 2)}" fill="none" stroke="#fff" stroke-opacity="${dark ? .2 : .7}" stroke-width="1.2"/>`;
     if (g.c) {
-      s += digits('thin', D.main, 150, 168, 46, ink, { r: 80 });
-      s += T(150, 192, D.unit, 15, 400, ink);
+      s += digits('thin', D.main, 150, 166, 44, ink, { r: 75 });
+      s += T(150, 193, D.unit, 17, 400, ink);
       s += T(118, 222, D.a[0], 17, 600, ink) + T(118, 233, D.a[1], 7.5, 600, dim, { ls: .6 });
       s += T(182, 222, D.b[0], 17, 600, ink) + T(182, 233, D.b[1], 7.5, 600, dim, { ls: .6 });
     } else {
-      s += T(...TX.cap, D.cap, 10, 600, dim) + digits('thin', D.main, ...TX.main, TX.h + 4, ink, { tri: [24, 5] }) + T(...TX.unit, D.unit, 10, 400, ink);
+      s += T(...TX.cap, D.cap, 10, 600, dim) + digits('thin', D.main, ...TX.main, TX.h + 3, ink, { tri: [24, 5] }) + T(...TX.unit, D.unit, TX.fs, 400, ink);
       s += triOut(D, ink, dim, 'light');
     }
     return s;
@@ -306,7 +306,7 @@ STYLES.G1 = { name: '프로스트 아치', def: { c: '#a98cff', bg: '#eef2f8' },
 STYLES.G3 = { name: '유리 타일', def: { c: '#ffffff', bg: '#aebdd0' }, vars: [{ c: '#ffe27a', bg: '#ffffff' }, { c: '#ffffff', bg: '#1d2a44' }],
   draw(shape, D, { c, bg }) {
     const g = G(shape), sh = uid('b'), gl = uid('g'), hl = uid('g');
-    const wh = false, tint = lum(bg) > .9 ? '#aebdd0' : bg, tileA = .42;   // 타일은 유리 그대로, 글자만 흰색 (2026-12-07)
+    const wh = false, tint = lum(bg) > .4 ? '#5f7596' : bg, tileA = lum(bg) > .4 ? .6 : .5;   // 타일은 유리 그대로, 글자만 흰색 (2026-12-07)
     let s = `<defs>${blur(sh, 10)}
       <linearGradient id="${gl}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".45" stop-color="${tint}" stop-opacity="${tileA}"/><stop offset="1" stop-color="${mix(tint, '#000', wh ? .07 : .25)}" stop-opacity="${wh ? .95 : tileA + .15}"/></linearGradient>
       <linearGradient id="${hl}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".5" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity=".75"/></linearGradient></defs>`;
@@ -333,10 +333,10 @@ STYLES.G3 = { name: '유리 타일', def: { c: '#ffffff', bg: '#aebdd0' }, vars:
     // 글자: 어두운·중간 유리 위는 흰색, 흰 유리 위는 짙은 회청색 (노란 글자는 잘 안 보임). 강조색은 눈금·바늘에만
     const ink = '#ffffff';
     if (g.c) {
-      s += digits('dot', D.main.replace('.', '.'), 150, 168, 44, ink, { dr: .38, r: 92 });
-      s += T(150, 196, D.unit, 15, 700, ink);
+      s += digits('dot', D.main.replace('.', '.'), 150, 166, 44, ink, { dr: .43, r: 90 });
+      s += T(150, 195, D.unit, 17, 700, ink);
     } else {
-      s += digits('dot', D.main, ...TX.main, TX.h + 2, ink, { tri: [12, 3] }) + T(...TX.unit, D.unit, 10, 700, ink);
+      s += digits('dot', D.main, ...TX.main, TX.h + 2, ink, { dr: .43, tri: [12, 3] }) + T(...TX.unit, D.unit, TX.fs, 700, ink);
     }
     return s;
   } };
@@ -344,8 +344,8 @@ STYLES.G3 = { name: '유리 타일', def: { c: '#ffffff', bg: '#aebdd0' }, vars:
 // 어두운 원판·삼각판과 가운데 숫자 (N1·N3 공용, 2026-12-22)
 const plate = (g, dg, c, rim = .28) => `<path d="${g.body(141)}" fill="url(#${dg})"/><path d="${g.body(140.4)}" fill="none" stroke="${c}" stroke-opacity="${rim}" stroke-width="1.4"/>`;
 const plateDef = (id, c, bg) => `<radialGradient id="${id}" cx="50%" cy="50%" r="55%"><stop offset="0" stop-color="${mix(bg, '#000', .45)}" stop-opacity=".94"/><stop offset=".7" stop-color="${mix(c, bg, .93)}" stop-opacity=".92"/><stop offset="1" stop-color="${mix(c, bg, .84)}" stop-opacity=".9"/></radialGradient>`;
-const numC = (D, k, h, y, col, uc, o = {}) => digits(k, D.main, 150, y, h, col, Object.assign({ r: 80 }, o)) + T(150, y + 23, o.up ? D.unit.toUpperCase() : D.unit, 14, 600, uc, { ls: o.up ? 2.5 : 0 });
-const numT = (D, k, col, uc, o = {}) => digits(k, D.main, ...TX.main, TX.h, col, { tri: [24, 4] }) + T(...TX.unit, o.up ? D.unit.toUpperCase() : D.unit, 10, 600, uc, { ls: o.up ? 1.6 : 0 }) + triOut(D, '#fff', uc, k);
+const numC = (D, k, h, y, col, uc, o = {}) => digits(k, D.main, 150, y, h, col, Object.assign({ r: 78 }, o)) + T(150, y + 27, D.unit, 17, 600, uc, { ls: o.ls || 0 });
+const numT = (D, k, col, uc, o = {}) => digits(k, D.main, ...TX.main, TX.h, col, { tri: [24, 4] }) + T(...TX.unit, D.unit, TX.fs, 600, uc, { ls: (o.ls || 0) * .6 }) + triOut(D, '#fff', uc, k);
 
 // N1 빛 궤적 (2026-12-22 시안 2안 확정) — 오래 연 사진 속 반딧불처럼, 깜빡인 자국이 물결을 그리며 이어지고 맨 앞에 불빛 하나
 STYLES.N1 = { name: '빛 궤적', def: { c: '#4b8dff', bg: '#071022' }, vars: [{ c: '#ff7a2f', bg: '#1a0c06' }, { c: '#3ee08a', bg: '#04140c' }],
@@ -366,7 +366,7 @@ STYLES.N1 = { name: '빛 궤적', def: { c: '#4b8dff', bg: '#071022' }, vars: [{
     }
     const h = tk.at(D.v), [hx, hy] = [h.x, h.y];
     s += `<g fill="none" stroke="${mix(c, bg, .35)}" stroke-opacity=".38" stroke-width="1.3">${bed}</g><g filter="url(#${f1})" opacity=".95">${lit}</g>${lit}<circle cx="${F(hx)}" cy="${F(hy)}" r="${g.c ? 31 : 20}" fill="url(#${hg})"/>`;
-    return s + (g.c ? numC(D, 'bold', 40, 164, '#fff', mix(c, '#fff', .45)) : numT(D, 'bold', '#fff', mix(c, '#fff', .45)));
+    return s + (g.c ? numC(D, 'bold', 42, 164, '#fff', mix(c, '#fff', .55)) : numT(D, 'bold', '#fff', mix(c, '#fff', .55)));
   } };
 
 // N2 그라데이션 링 — 굵은 그라데이션 링 + 광채, 금속 테두리 원판
@@ -393,9 +393,9 @@ STYLES.N2 = { name: '그라데이션 링', def: { c: '#3f7bff', bg: '#0a0f2a' },
     s += `<path d="${g.body(RD - 4)}" fill="none" stroke="#fff" stroke-opacity=".15" stroke-width="1"/>`;
     if (g.c) {
       s += T(150, 118, D.up, 14, 800, 'rgba(255,255,255,.88)');
-      s += digits('bold', D.main, 150, 170, 38, '#fff', { ls: -1.5, r: 74 }) + T(150, 192, D.unit, 13, 500, 'rgba(255,255,255,.82)');
+      s += digits('bold', D.main, 150, 166, 38, '#fff', { ls: -1.2, r: 68 }) + T(150, 191, D.unit, 16, 600, 'rgba(255,255,255,.9)');
     } else {
-      s += T(...TX.cap, D.cap, 9.5, 800, 'rgba(255,255,255,.88)') + digits('bold', D.main, ...TX.main, TX.h - 2, '#fff', { tri: [27, 5] }) + T(...TX.unit, D.unit, 9.5, 500, 'rgba(255,255,255,.8)');
+      s += T(...TX.cap, D.cap, 9.5, 800, 'rgba(255,255,255,.88)') + digits('bold', D.main, TX.main[0], TX.main[1] - 3, TX.h - 2, '#fff', { tri: [27, 5] }) + T(TX.unit[0], TX.unit[1] - 4, D.unit, 11, 600, 'rgba(255,255,255,.9)');
       s += triOut(D, '#fff', mix(c, '#fff', .4));
     }
     return s;
@@ -416,7 +416,7 @@ STYLES.N3 = { name: '겹노을', def: { c: '#45c8ff', bg: '#04121c' }, vars: [{ 
     }
     let s = `<defs>${blur(f1, 6)}${plateDef(dg, e, bg)}</defs>` + plate(g, dg, c, .25);
     s += `<g fill="none" stroke-linecap="round">${off}<g filter="url(#${f1})" opacity=".7">${glow}</g>${on}</g>${tips}`;
-    return s + (g.c ? numC(D, 'light', 46, 168, '#fff', 'rgba(255,255,255,.92)', { up: 1, r: 80 }) : numT(D, 'light', '#fff', 'rgba(255,255,255,.92)', { up: 1 }));
+    return s + (g.c ? numC(D, 'light', 44, 165, '#fff', 'rgba(255,255,255,.92)', { ls: .6, r: 71 }) : numT(D, 'light', '#fff', 'rgba(255,255,255,.92)', { ls: .6 }));
   } };
 
 // L1 빛줄기 — 혜성처럼 모이는 빛 가닥, 반짝이는 머리, 아주 가는 숫자
@@ -460,11 +460,11 @@ STYLES.L1 = { name: '빛줄기', def: { c: '#b89cff', bg: '#04040a' }, vars: [{ 
       s = defs + `<defs><clipPath id="${cp}"><path d="M150 150L${at(135)}A200 200 0 ${a - 105 > 180 ? 1 : 0} 1 ${at(a + 30)}Z"/></clipPath></defs>` + base +
         `<g clip-path="url(#${cp})"><g transform="rotate(${F(a + 90)} 150 150)">${spin}</g></g><g transform="translate(${F(124 * Math.cos(a * PI / 180))} ${F(124 * Math.sin(a * PI / 180))})">${head}</g>` + top;
       s += digits('thin', D.main, 192, 176, 48, '#fff', { ls: -1, anchor: 'end', r: 118 });
-      s += T(197, 176, D.unit, 14, 300, 'rgba(255,255,255,.88)', { a: 'start' });
+      s += T(197, 176, D.unit, 16, 400, 'rgba(255,255,255,.88)', { a: 'start' });
       s += T(92, 222, D.sub, 11.5, 400, 'rgba(255,255,255,.85)', { a: 'start' });
     } else {
       s = defs + base + spin + head;
-      s += T(...TX.cap, D.cap, 9.5, 400, 'rgba(255,255,255,.75)') + digits('thin', D.main, 178, 204, TX.h + 4, '#fff', { anchor: 'end', tri: [14, 2] }) + T(181, 204, D.unit, 9, 300, 'rgba(255,255,255,.85)', { a: 'start' });
+      s += T(...TX.cap, D.cap, 9.5, 400, 'rgba(255,255,255,.75)') + digits('thin', D.main, 178, 204, TX.h + 4, '#fff', { anchor: 'end', tri: [14, 2] }) + T(181, 204, D.unit, 11.5, 400, 'rgba(255,255,255,.9)', { a: 'start' });
       s += triOut(D, '#fff', mix(c, '#fff', .35), 'thin');
     }
     return s;
@@ -485,7 +485,7 @@ STYLES.D1 = { name: '7세그먼트 큰 숫자', def: { c: '#ffffff', bg: '#05060
     s += `<path d="${off}" fill="${c}" opacity=".16"/><path d="${on}${head}" fill="${c}" opacity=".6" filter="url(#${f1})"/><path d="${on}" fill="${c}"/><path d="${head}" fill="#fff"/>`;
     const gh = rgba(c, .08);
     return s + (g.c ? digits('seg', D.main, 150, 180, 70, c, { r: 114, off: gh }) + T(150, 212, D.unit, 17, 800, c)
-      : digits('seg', D.main, 148, 206, 32, c, { tri: [10, 4], off: gh }) + T(148, 222, D.unit, 11, 800, c) + triOut(D, c, rgba(c, .75)));
+      : digits('seg', D.main, 148, 206, 32, c, { tri: [10, 4], off: gh }) + T(148, 222.5, D.unit, 12.5, 800, c) + triOut(D, c, rgba(c, .75)));
   } };
 
 // D4 이슬방울 — 둥근 획 숫자, 값이 커질수록 굵어지는 물방울 고리 (2026-12-22 새 시안 5안)
@@ -503,20 +503,19 @@ STYLES.D4 = { name: '이슬방울', def: { c: '#ffffff', bg: '#050607' }, vars: 
       <radialGradient id="${hg}"><stop offset="0" stop-color="${c}" stop-opacity=".5"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs>`;
     s += `<path d="${g.body(141)}" fill="url(#${dg})" fill-opacity=".94"/><path d="${g.body(140.3)}" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="1.4"/><g fill="url(#${hg})">${glow}</g><g fill="url(#${ug})">${off}</g><g fill="url(#${lg})">${on}</g><g fill="#fff">${shine}</g>`;
     const w = mix(c, '#fff', .55), gh = rgba(c, .07);
-    return s + (g.c ? digits('dew', D.main, 150, 174, 52, w, { r: 94, off: gh }) + T(150, 201, D.unit, 16, 800, w)
-      : digits('dew', D.main, 148, 203, 26, w, { tri: [20, 3], off: gh }) + T(148, 218, D.unit, 10.5, 800, w) + triOut(D, w, rgba(c, .8)));
+    return s + (g.c ? digits('dew', D.main, 150, 174, 52, w, { r: 94, off: gh }) + T(150, 202, D.unit, 17, 800, w)
+      : digits('dew', D.main, 148, 203, 26, w, { tri: [20, 3], off: gh }) + T(148, 219, D.unit, 12, 800, w) + triOut(D, w, rgba(c, .8)));
   } };
 
 // D2 픽셀 숫자 + 노브 — 유광 원판, 굵은 그라데이션 호, 흰 노브, 아래 광채
 STYLES.D2 = { name: '픽셀 숫자 + 노브', def: { c: '#a57bff', bg: '#120a26' }, vars: [{ c: '#2fd6ff', bg: '#061420' }, { c: '#ff6a3d', bg: '#1c0b06' }],
   draw(shape, D, { c, bg }) {
     const g = G(shape), dg = uid('g'), rg = uid('g'), f1 = uid('b'), f2 = uid('b');
-    let s = `<defs>${blur(f1, 12)}${blur(f2, 4)}
+    let s = `<defs>${blur(f1, 6)}${blur(f2, 4)}
       <radialGradient id="${dg}" cx="45%" cy="40%" r="70%"><stop offset="0" stop-color="${mix(c, bg, .8)}"/><stop offset=".7" stop-color="${mix(c, bg, .92)}"/><stop offset="1" stop-color="${mix(bg, '#000', .35)}"/></radialGradient>
       <linearGradient id="${rg}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".45" stop-color="#fff" stop-opacity=".06"/><stop offset=".8" stop-color="#fff" stop-opacity=".02"/><stop offset="1" stop-color="#fff" stop-opacity=".3"/></linearGradient></defs>`;
-    const tk = g.track(112), p0 = tk.at(0);
-    s += `<circle cx="${F(p0.x - 6)}" cy="${F(p0.y + 18)}" r="${g.c ? 40 : 28}" fill="${c}" opacity=".65" filter="url(#${f1})"/>`;
-    s += `<path d="${g.body(140)}" fill="#000" opacity=".5" filter="url(#${f2})" transform="translate(0 4)"/>`;
+    const tk = g.track(112);
+    s += `<path d="${g.body(137)}" fill="${mix(c, '#fff', .15)}" opacity=".5" filter="url(#${f1})"/>`;
     s += `<path d="${g.body(138)}" fill="url(#${dg})" fill-opacity=".93"/>`;
     s += `<path d="${g.body(138)}" fill="none" stroke="url(#${rg})" stroke-width="5"/>`;
     s += `<path d="${g.body(133)}" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="2"/>`;
@@ -527,10 +526,10 @@ STYLES.D2 = { name: '픽셀 숫자 + 노브', def: { c: '#a57bff', bg: '#120a26'
     const k = tk.at(D.v);
     s += `<circle cx="${F(k.x)}" cy="${F(k.y)}" r="${g.c ? 17 : 12}" fill="#fff" opacity=".7" filter="url(#${f2})"/><circle cx="${F(k.x)}" cy="${F(k.y)}" r="${g.c ? 12.5 : 9}" fill="#fff"/>`;
     if (g.c) {
-      s += digits('pixel', D.main, 150, 162, 40, '#fff', { r: 84 });
-      s += T(150, 190, D.unit, 14, 800, mix(c, '#fff', .2)) + T(150, 207, D.sub, 10.5, 600, rgba(mix(c, '#fff', .3), .85));
+      s += digits('pixel', D.main, 150, 164, 42, '#fff', { r: 86 });
+      s += T(150, 193, D.unit, 17, 800, mix(c, '#fff', .45)) + T(150, 207, D.sub, 10.5, 600, rgba(mix(c, '#fff', .3), .85));
     } else {
-      s += T(...TX.cap, D.cap, 9.5, 800, mix(c, '#fff', .25)) + digits('pixel', D.main, ...TX.main, TX.h, '#fff', { tri: [20, 3] }) + T(...TX.unit, D.unit, 9.5, 800, mix(c, '#fff', .25));
+      s += T(...TX.cap, D.cap, 9.5, 800, mix(c, '#fff', .25)) + digits('pixel', D.main, ...TX.main, TX.h, '#fff', { tri: [20, 3] }) + T(...TX.unit, D.unit, TX.fs, 800, mix(c, '#fff', .45));
       s += triOut(D, '#fff', mix(c, '#fff', .35));
     }
     return s;
@@ -540,7 +539,7 @@ STYLES.D2 = { name: '픽셀 숫자 + 노브', def: { c: '#a57bff', bg: '#120a26'
 STYLES.D3 = { name: '도트 숫자 + 유리', def: { c: '#a77bff', bg: '#3a1c8c' }, vars: [{ c: '#35c8ff', bg: '#0f4a7a' }, { c: '#ff5f8a', bg: '#7a1438' }],
   draw(shape, D, { c, bg }) {
     const g = G(shape), og = uid('g'), rg = uid('g'), sg = uid('g'), f1 = uid('b'), f2 = uid('b');
-    let s = `<defs>${blur(f1, 10)}${blur(f2, 2.5)}
+    let s = `<defs>${blur(f1, 6.5)}${blur(f2, 2.5)}
       <radialGradient id="${og}" cx="50%" cy="48%" r="55%"><stop offset="0" stop-color="${mix(bg, '#000', .15)}" stop-opacity=".78"/><stop offset=".72" stop-color="${mix(bg, c, .25)}" stop-opacity=".72"/><stop offset="1" stop-color="${mix(c, '#fff', .3)}" stop-opacity=".85"/></radialGradient>
       <linearGradient id="${rg}" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".4" stop-color="#fff" stop-opacity=".25"/><stop offset=".75" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity=".7"/></linearGradient>
       <linearGradient id="${sg}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".4"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`;
@@ -562,10 +561,11 @@ STYLES.D3 = { name: '도트 숫자 + 유리', def: { c: '#a77bff', bg: '#3a1c8c'
     const off = 'rgba(255,255,255,.07)';
     if (g.c) {
       // 게이지별 숫자 영역(r)·위아래 위치(y) — 사용자 조절값 (2026-12-16). 극한은 도트 굵기가 1.5초 주기로 .35↔.50 (CSS 애니메이션)
-      const DOT = { acc: { r: 75, y: 170 }, lat: { r: 66, y: 175 }, spd: { r: 77, y: 175 } }[D.kind] || { r: 66, y: 175 };
-      s += digits('dot', D.main, 150, DOT.y, 66, '#fff', { off, dr: .4, r: DOT.r, cls: 'dd' }) + T(150, DOT.y + 30, D.unit, 20, 800, 'rgba(255,255,255,.9)');
+      const DOT = { acc: { r: 75, y: 170 }, lat: { r: 66, y: 175 }, spd: { r: 77, y: 175 } }[D.kind] || { r: 66, y: 175 }, two = D.main2 != null && D.main2 !== '';
+      if (two) { DOT.r = 84; DOT.y = 181; }   // 가속·감속 두 줄은 가운데로 옮기고 키운다 (한 줄 자리는 사용자 조절값 그대로)
+      s += digits('dot', D.main, 150, DOT.y, 66, '#fff', { off, dr: .4, r: DOT.r, cls: 'dd' }) + T(150, two ? 0 : DOT.y + 30, D.unit, 20, 800, 'rgba(255,255,255,.9)');
     } else {
-      s += T(...TX.cap, D.cap, 9.5, 800, 'rgba(255,255,255,.85)') + digits('dot', D.main, ...TX.main, TX.h, '#fff', { off, dr: .4, tri: [34, 2] }) + T(...TX.unit, D.unit, 9.5, 800, 'rgba(255,255,255,.9)');
+      s += T(...TX.cap, D.cap, 9.5, 800, 'rgba(255,255,255,.85)') + digits('dot', D.main, ...TX.main, TX.h, '#fff', { off, dr: .4, tri: [34, 2] }) + T(...TX.unit, D.unit, TX.fs, 800, 'rgba(255,255,255,.95)');
       s += triOut(D, '#fff', mix(c, '#fff', .45));
     }
     return s;
@@ -727,13 +727,13 @@ STYLES.L2 = { name: '실크 리본', def: { c: '#5b42ff', bg: '#0b0e14' }, vars:
     s += ticks;
     if (full && D.layer) { LY.top = ticks; return defs + (LY[D.layer] || ''); }
     // 숫자: 아주 가는 숫자, 위는 흰색 → 아래는 채도 낮은 라벤더 회색 / 단위는 자간 넓은 대문자
-    const unit = D.unit.toUpperCase();
+    const unit = D.unit;   // m/s²·gal은 대문자로 쓰면 다른 뜻이라 원래 표기로 (2026-12-26)
     if (g.c) {
-      s += digits('thin', D.main, 150, 170, 40, `url(#${gn})`, { ls: -.5, r: 72 });
-      s += T(150, 189, unit, 8.5, 400, '#cfcde0', { ls: 3 });
+      s += digits('thin', D.main, 150, 165, 40, `url(#${gn})`, { ls: -.5, r: 68 });
+      s += T(150, 189, unit, 14.5, 400, '#dddbea', { ls: .8 });
       if (D.sub) s += T(150, 206, D.sub, 8.5, 400, 'rgba(255,255,255,.4)', { ls: .3 });
     } else {
-      s += T(TX.cap[0], TX.cap[1] - 6, D.cap, 9, 400, 'rgba(255,255,255,.7)', { ls: 1.6 }) + digits('thin', D.main, TX.main[0], TX.main[1] - 10, TX.h - 1, `url(#${gn})`, { tri: [28.5, 4] }) + T(TX.unit[0], TX.unit[1] - 14, unit, 7.5, 400, '#cfcde0', { ls: 2.2 });
+      s += T(TX.cap[0], TX.cap[1] - 6, D.cap, 9, 400, 'rgba(255,255,255,.7)', { ls: 1.6 }) + digits('thin', D.main, TX.main[0], TX.main[1] - 9, TX.h - 2, `url(#${gn})`, { tri: [28.5, 4] }) + T(TX.unit[0], TX.unit[1] - 11, unit, 10.5, 400, '#dddbea', { ls: .4 });
       s += triOut(D, '#fff', mix(c, '#fff', .45), 'thin');
     }
     return s;
@@ -759,8 +759,9 @@ function drawIn(id, shape, kind, D, mode) {
   return mode === 1 ? s : out;
 }
 const VB = { c: [6, 6, 288], t: [62, 8, 248] };
-function gaugeBody(id, shape, kind, D, px) {
-  const v = VB[shape];
+/** pad: 칸 바깥으로 넓혀 그리는 비율(한쪽). 빛 번짐이 네모나게 잘리지 않게 (2026-12-26) */
+function gaugeBody(id, shape, kind, D, px, pad = 0) {
+  const b = VB[shape], v = [b[0] - b[2] * pad, b[1] - b[2] * pad, b[2] * (1 + 2 * pad)];
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="${v[0]} ${v[1]} ${v[2]} ${v[2]}">${drawIn(id, shape, kind, D, 1)}</svg>`;
 }
 /* 글자·숫자 조각. 숫자가 바뀔 때마다 게이지 전체 그리기를 다시 돌리면 L1·L2에서 매우 느리다(2026-12-07 프로파일).
@@ -776,5 +777,89 @@ function gaugeTexts(id, shape, kind, D) {
 }
 /** 돌려 그리는 원형(L1·L2)의 겹 하나. name: base·spin·mask·mid·head·top */
 const gaugeLayer = (id, kind, name, px, vid) => gaugeBody(id, 'c', kind, { v: .5, layer: name, vid: vid ? 1 : 0 }, px);   // vid: 영상 전용 그림
-window.GT = { layer: gaugeLayer, svg: gaugeSvg, body: gaugeBody, texts: gaugeTexts, VB, META, ORDER, DATA };
+/* ---------- 테마 그림 (2026-12-26): 하단 메뉴의 돋보기·계기·톱니, 대기 화면의 엘리베이터 ----------
+   예전에는 모든 테마가 같은 파란 유리 그림을 썼다. 이제 게이지를 그리는 법(조각·물방울·픽셀·겹선…)으로 같은 모양을 그린다.
+   모양은 획(점 목록)으로 한 번만 정하고, 테마마다 획을 그리는 붓(PEN)만 다르다. on = 고른 탭(켜진 눈금), 아니면 꺼진 눈금 */
+const IC = {   // 48×48. [점 목록, 굵기 배율, 역할]  역할 k: 켜질 때 짝색으로 강조하는 획
+  arc: (x, y, r, a0, a1, n = 60) => Array.from({ length: n + 1 }, (_, i) => { const a = (a0 + (a1 - a0) * i / n) * PI / 180; return [x + r * Math.cos(a), y + r * Math.sin(a)]; }),
+  line: (x1, y1, x2, y2, n = 16) => Array.from({ length: n + 1 }, (_, i) => [x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n]),
+  gear(x, y, r0, r1, n = 8) { const p = []; for (let i = 0; i < n; i++) for (const [f, r] of [[-.29, r0], [-.2, r1], [.2, r1], [.29, r0]]) { const a = (i + f) / n * 2 * PI - PI / 2; p.push([x + r * Math.cos(a), y + r * Math.sin(a)]); }
+    p.push(p[0]); const o = []; for (let i = 0; i < p.length - 1; i++) for (let k = 0; k < 5; k++) o.push([p[i][0] + (p[i + 1][0] - p[i][0]) * k / 5, p[i][1] + (p[i + 1][1] - p[i][1]) * k / 5]); o.push(p[0]); return o; },
+};
+const SHAPE = {
+  records: () => [[IC.arc(20.5, 20.5, 12.5, 45, 405), 1], [IC.line(30.6, 30.6, 40, 40), 1.25, 'k']],
+  measure: () => [[IC.arc(24, 25.5, 16.5, 140, 400), 1], [IC.line(24, 25.5, 32.2, 17.3), .85, 'k']],
+  settings: () => [[IC.gear(24, 24, 13.2, 17.6), .85], [IC.arc(24, 24, 5.6, -90, 270, 40), .85, 'k']],
+};
+// 눈금·조각·물방울·겹선 붓은 톱니 윤곽이 뭉개지므로 고리와 여덟 살로 그린다
+const cog = (r, a, b, w) => () => [[IC.arc(24, 24, r, -90, 270), 1], ...Array.from({ length: 8 }, (_, i) => { const t = (i * 45 + 22.5) * PI / 180; return [IC.line(24 + a * Math.cos(t), 24 + a * Math.sin(t), 24 + b * Math.cos(t), 24 + b * Math.sin(t), 4), w]; }), [IC.arc(24, 24, 3.9, -90, 270, 40), .8, 'k']];
+const COG = { G3: cog(11, 15.2, 19.4, .7), D1: cog(11.4, 15.6, 19.6, 1), D4: cog(10.6, 17.2, 17.3, 1.15), N3: cog(12.4, 17, 20.2, .8) };
+// 픽셀·도트 테마의 13×13 그림. 1 = 몸, 2 = 강조
+const BITS = {
+  records: ['0001111000000', '0110000110000', '0100000010000', '1000000001000', '1000000001000', '1000000001000', '1000000001000', '0100000010000', '0110000110000', '0001111022000', '0000000002200', '0000000000220', '0000000000022'],
+  measure: ['0000111110000', '0011000001100', '0100000000010', '0100000002010', '1000000020001', '1000000200001', '1000002000001', '1000022000001', '1000000000001', '0100000000010', '0100000000010', '0010000000100', '0000000000000'],
+  settings: ['0000011100000', '0110010100110', '0101110111010', '0010000000100', '0010002000100', '1110020200111', '1000200020001', '1110020200111', '0010002000100', '0010000000100', '0101110111010', '0110010100110', '0000011100000'],
+};
+const loop = p => Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1]) < 1;   // 닫힌 획: 색이 시작점에서 끊겨 보이지 않게 대칭으로 칠한다
+const stroke = (d, c, w, x = '') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${F(w)}" stroke-linejoin="round" ${x}/>`, RC = 'stroke-linecap="round"';
+// 획을 안쪽(중심 쪽)으로 d만큼 나란히 옮긴다
+const inset = (pts, d) => { const tk = mkTrack(pts), n = pts.length; return pts.map((_, i) => { const p = tk.at(i / (n - 1)); return [p.x + p.nx * d, p.y + p.ny * d]; }); };
+const PEN = {
+  // 하늬서리: 우윳빛 유리 관 위에 파스텔 빛
+  G1: (S, c, e, on, z) => S.map(([p, w, k]) => { const tk = mkTrack(p), d = tk.d(0, 1), W = 4.6 * w * z; return stroke(d, '#fff', W + 1.6 * z, RC + ' opacity=".95"') + (on ? gradStroke(tk, 0, 1, F(W), k ? (loop(p) ? [e, mix(e, '#fff', .35), e] : [mix(e, '#fff', .35), e]) : loop(p) ? [c, mix(c, '#fff', .5), c] : [mix(c, '#fff', .55), c, mix(c, '#fff', .15)], { n: 28 }) : stroke(d, '#66708c', W, RC + ' opacity=".72"')) + stroke(mkTrack(inset(p, -W * .22)).d(.02, .98), '#fff', .9 * z, RC + ' opacity=".7"'); }).join(''),
+  // 살얼음: 가는 눈금을 촘촘히 세운 획
+  G3: (S, c, e, on, z) => S.map(([p, w, k]) => { const tk = mkTrack(p), n = Math.round(tk.T / (2.15 * z)), L = 2.5 * w * z; let s = ''; for (let i = 0; i <= n; i++) { const t = i / n, q = tk.at(t), l = L * (on && !k ? .75 + .6 * t : 1); s += `<line x1="${F(q.x - q.nx * l)}" y1="${F(q.y - q.ny * l)}" x2="${F(q.x + q.nx * l)}" y2="${F(q.y + q.ny * l)}"/>`; } return `<g stroke="${on ? (k ? e : c) : '#56657f'}" stroke-opacity="${on ? 1 : .78}" stroke-width="${F(1.2 * z)}" stroke-linecap="round">${s}</g>`; }).join(''),
+  // 반딧불이: 엇갈려 물결치는 두 빛줄기와 맨 앞의 불빛
+  N1: (S, c, e, on, z, f) => S.map(([p, w, k], j) => { const tk = mkTrack(p), n = Math.max(1, Math.round(tk.T / (17 * z))), C = k ? e : c; let s = '';
+    for (const ph of [0, PI]) { let d = ''; for (let i = 0; i <= 90; i++) { const q = tk.at(i / 90), a = 1.35 * z * Math.sin(ph + i / 90 * n * 2 * PI); d += (i ? 'L' : 'M') + P([q.x + q.nx * a, q.y + q.ny * a]); } s += stroke(d, mix(C, '#fff', ph ? .7 : .25), 1.35 * w * z, RC + (on ? '' : ' opacity=".78"')); }
+    const h = tk.at(1); return (on ? `<g filter="url(#${f})" opacity=".85">${s}</g>` : '') + s + (on && (k || S.length < 2) ? `<circle cx="${F(h.x)}" cy="${F(h.y)}" r="${F(3.6 * z)}" fill="${e}" opacity=".45"/><circle cx="${F(h.x)}" cy="${F(h.y)}" r="${F(1.9 * z)}" fill="#fff"/>` : ''); }).join(''),
+  // 여울: 밝은 데서 깊은 데로 흐르는 굵은 띠와 흰 윤기
+  N2: (S, c, e, on, z, f) => S.map(([p, w, k]) => { const tk = mkTrack(p), W = 4.4 * w * z, C = k ? e : c, d = tk.d(0, 1); return on ? `<g filter="url(#${f})" opacity=".7">${stroke(d, C, W, RC)}</g>` + gradStroke(tk, 0, 1, F(W), loop(p) ? [C, mix(C, '#fff', .3), mix(C, '#fff', .7), mix(C, '#fff', .3), C] : [mix(C, '#fff', .7), mix(C, '#fff', .3), C], { n: 28 }) + stroke(mkTrack(inset(p, -W * .27)).d(.03, .97), '#fff', .8 * z, RC + ' opacity=".7"') : stroke(d, mix(C, '#fff', .55), W, RC + ' opacity=".62"') + stroke(mkTrack(inset(p, -W * .27)).d(.03, .97), '#fff', .7 * z, RC + ' opacity=".35"'); }).join(''),
+  // 샛노을: 안쪽일수록 짧고 가는 세 겹 선, 끝에 점
+  N3: (S, c, e, on, z, f) => S.map(([p, w, k]) => (mkTrack(p).T < 6 * z ? [1] : [0, 1, 2]).map(j => { const x = j / 2, C = mix(c, e, k ? .35 + .65 * x : x), tk = mkTrack(inset(p, (j - 1) * 2.55 * z)), v = 1 - .2 * j, W = (1.9 - .45 * j) * z, h = tk.at(v); if (!on) return stroke(tk.d(0, v), '#fff', W * .9, RC + ` opacity="${F(.8 - .16 * j)}"`); return gradStroke(tk, 0, v, F(W), [mix(C, '#000', .12), C, mix(C, '#fff', .5)], { n: 16 }) + `<circle cx="${F(h.x)}" cy="${F(h.y)}" r="${F(W * .85)}" fill="${mix(C, '#fff', .75)}"/>`; }).join('')).join(''),
+  // 새벽별: 꼬리에서 머리로 밝아지는 실금과 네 갈래 별
+  L1: (S, c, e, on, z, f) => S.map(([p, w, k]) => { const tk = mkTrack(p), h = k && loop(p) && z === 1 ? { x: 37, y: 11 } : tk.at(1), R = 6.4 * z, q = 1.05 * z, star = `<path d="M${F(h.x)} ${F(h.y - R)}Q${F(h.x + q * .3)} ${F(h.y - q * .3)} ${F(h.x + R)} ${F(h.y)}Q${F(h.x + q * .3)} ${F(h.y + q * .3)} ${F(h.x)} ${F(h.y + R)}Q${F(h.x - q * .3)} ${F(h.y + q * .3)} ${F(h.x - R)} ${F(h.y)}Q${F(h.x - q * .3)} ${F(h.y - q * .3)} ${F(h.x)} ${F(h.y - R)}Z" fill="#fff"/>`;
+    const lo = on ? mix(c, '#0a0814', .5) : '#6d6a80', hi = on ? '#ffffff' : '#b9b7c9', body = gradStroke(tk, 0, 1, F(1.5 * w * z), loop(p) ? [hi, lo, hi] : [lo, hi], { n: 40 }); return (on ? `<g filter="url(#${f})">${stroke(tk.d(.35, 1), c, 2.4 * z, RC)}${k ? `<circle cx="${F(h.x)}" cy="${F(h.y)}" r="${F(4 * z)}" fill="${e}"/>` : ''}</g>` : '') + body + (k && on ? star : ''); }).join(''),
+  // 자운: 바깥이 밝고 안쪽은 어둠에 잠기는 비단 띠
+  L2: (S, c, e, on, z, f) => S.map(([p, w, k]) => { let s = ''; const C = k ? e : c; for (let j = 0; j < 5; j++) s += stroke(mkTrack(inset(p, j * .95 * z)).d(0, 1), on ? mix(C, '#fff', .42 - .1 * j) : '#cfd0ea', 1.2 * z, RC + ` opacity="${F((on ? 1 : .62) * Math.pow(1 - j / 5.4, 1.5))}"`); return (on ? `<g filter="url(#${f})" opacity=".8">${stroke(mkTrack(p).d(0, 1), C, 2.6 * z, RC)}</g>` : '') + s + stroke(mkTrack(p).d(0, 1), '#fff', .65 * z, RC + ` opacity="${on ? .9 : .5}"`); }).join(''),
+  // 밤이슬: 각진 조각을 잇댄 세그먼트
+  D1: (S, c, e, on, z) => S.map(([p, w, k]) => { const tk = mkTrack(p), n = Math.max(1, Math.round(tk.T / (4.9 * z))), L = 2.05 * w * z; let d = ''; for (let i = 0; i < n; i++) { const a = tk.at((i + .13) / n), b = tk.at((i + .87) / n); d += `M${[[a.x - a.nx * L, a.y - a.ny * L], [b.x - b.nx * L, b.y - b.ny * L], [b.x + b.nx * L, b.y + b.ny * L], [a.x + a.nx * L, a.y + a.ny * L]].map(P).join('L')}Z`; } return `<path d="${d}" fill="${on ? (k ? e : c) : '#fff'}" opacity="${on ? 1 : .68}"/>`; }).join(''),
+  // 구슬비: 갈수록 굵어지는 물방울
+  D4: (S, c, e, on, z) => S.map(([p, w, k]) => { const tk = mkTrack(p), n = tk.T < 1 ? 0 : Math.max(2, Math.round(tk.T / (4.7 * z * Math.max(1, w * 1.08)))), closed = n && loop(p); let s = ''; const C = on ? (k ? e : c) : '#dfe5ea'; for (let i = 0; i < n + (closed ? 0 : 1); i++) { const u = n ? i / n : .6, q = tk.at(u), r = (closed ? 1.55 + .75 * u : 1.75 + .75 * u) * w * z; s += `<circle cx="${F(q.x)}" cy="${F(q.y)}" r="${F(r)}" fill="${C}" opacity="${on ? 1 : .6}"/><ellipse cx="${F(q.x - r * .3)}" cy="${F(q.y - r * .42)}" rx="${F(r * .34)}" ry="${F(r * .22)}" fill="#fff" opacity="${on ? .95 : .6}"/>`; } return s; }).join(''),
+};
+const bitPen = (rows, c, e, on, round) => { const n = rows.length, q = 48 / (n + 1), o = q / 2; let s = ''; rows.forEach((r, y) => [...r].forEach((b, x) => { if (b === '0') return; const f = on ? (b === '2' ? e : mix('#ffffff', c, .1 + .75 * y / n)) : '#fff', op = on ? 1 : b === '2' ? .9 : .68;
+  s += round ? `<circle cx="${F(o + (x + .5) * q)}" cy="${F(o + (y + .5) * q)}" r="${F(q * .43)}" fill="${f}" opacity="${op}"/>` : `<rect x="${F(o + x * q + q * .06)}" y="${F(o + y * q + q * .06)}" width="${F(q * .88)}" height="${F(q * .88)}" rx="${F(q * .12)}" fill="${f}" opacity="${op}"/>`; })); return s; };
+/** 그림 색: c 몸, e 강조. 테마의 버튼 색과 게이지 색에서 고른다 */
+const ICOL = { G1: ['#9a79ff', '#ff5fa2'], G3: ['#33445f', '#33445f'], N1: ['#ff9a5c', '#8ff0b8'], N2: ['#3f7bff', '#35e0c8'], N3: ['#ffb02e', '#ff3868'], L1: ['#b89cff', '#ffb36b'], L2: ['#6b5bff', '#ff7ab0'], D1: ['#ffffff', '#7dffb2'], D4: ['#ffffff', '#7dffb2'], D2: ['#a57bff', '#6fe3ff'], D3: ['#bfa4ff', '#ff8fae'] };
+const svgBox = (w, h, body, defs = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w * 4}" height="${h * 4}">${defs ? `<defs>${defs}</defs>` : ''}${body}</svg>`;
+/** 하단 메뉴 그림. name: records·measure·settings */
+function themeIcon(id, name, on) {
+  const [c, e] = ICOL[id], f = uid('b');
+  if (id === 'D2' || id === 'D3') return svgBox(48, 48, (on ? `<g filter="url(#${f})" opacity=".55">${bitPen(BITS[name], c, e, on, id === 'D3')}</g>` : '') + bitPen(BITS[name], c, e, on, id === 'D3'), on ? blur(f, 1.6) : '');
+  return svgBox(48, 48, PEN[id]((name === 'settings' && COG[id] || SHAPE[name])(), c, e, on, 1, f), on ? blur(f, 1.7) : '');
+}
+/** 대기 화면의 엘리베이터: { frame, l, r } (200×212). 문은 두 장이 따로 움직인다. 문이 열리면 안쪽 빛이 보인다 */
+function themeLift(id) {
+  const [c, e] = ICOL[id], lt = !META[id].dark, cb = id === 'G3' ? '#7f95b8' : c, warm = META[id].dark && c === '#ffffff' ? '#ffd9a0' : c, base = META[id].base, f = uid('b'), g1 = uid('g'), g2 = uid('g'), g3 = uid('g'), sq = id === 'G3' || id === 'D1' || id === 'D4' ? 16 : 34, z = 2.1;
+  const rr = (x, y, w, h, r, n = 24) => { const p = [], q = (cx, cy, a) => p.push(...IC.arc(cx, cy, r, a, a + 90, n)); q(x + w - r, y + r, -90); q(x + w - r, y + h - r, 0); q(x + r, y + h - r, 90); q(x + r, y + r, 180); p.push(p[0]); const o = []; for (let i = 0; i < p.length - 1; i++) { const L = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]), m = Math.max(1, Math.round(L / 3)); for (let j = 0; j < m; j++) o.push([p[i][0] + (p[i + 1][0] - p[i][0]) * j / m, p[i][1] + (p[i + 1][1] - p[i][1]) * j / m]); } o.push(p[0]); return o; };
+  const pen = S => id === 'D2' || id === 'D3' ? S.map(([p, w, k]) => { const tk = mkTrack(p), st = 5.6, n = Math.round(tk.T / st), C = k ? e : c, seen = new Set(); let s = ''; for (let i = 0; i <= n; i++) { const q = tk.at(i / n), x = id === 'D2' ? Math.round(q.x / st) * st : q.x, y = id === 'D2' ? Math.round(q.y / st) * st : q.y, key = F(x) + '|' + F(y); if (seen.has(key) || (i === n && n > 8)) continue; seen.add(key); const col = mix('#fff', C, .1 + .75 * y / 212); s += id === 'D2' ? `<rect x="${F(x - 2.45)}" y="${F(y - 2.45)}" width="4.9" height="4.9" rx=".7" fill="${col}"/>` : `<circle cx="${F(x)}" cy="${F(y)}" r="2.15" fill="${col}"/>`; } return s; }).join('') : PEN[id](S, c, e, 1, z, f);
+  const tri = (x, y, up) => { const h = up ? -1 : 1; return `<path d="M${x - 6} ${y - 4.5 * h}L${x + 6} ${y - 4.5 * h}L${x} ${y + 5.5 * h}Z" stroke-width="2" stroke-linejoin="round"`; };
+  const shell = lt ? ['rgba(255,255,255,.78)', 'rgba(255,255,255,.42)'] : [mix(c, base, .82), mix(base, '#000', .3)];
+  const defs = blur(f, 5) + `<linearGradient id="${g1}" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="${shell[0]}"/><stop offset="1" stop-color="${shell[1]}"/></linearGradient><radialGradient id="${g2}" cx="50%" cy="18%" r="85%"><stop offset="0" stop-color="${lt ? '#ffffff' : mix(warm, '#fff', .6)}"/><stop offset=".4" stop-color="${lt ? mix(cb, '#fff', .74) : mix(warm, base, .45)}"/><stop offset="1" stop-color="${lt ? mix(cb, '#fff', .42) : mix(warm, base, .84)}"/></radialGradient>`;
+  const frame = svgBox(200, 212, `<path d="${mkTrack(rr(16, 14, 168, 184, sq)).d(0, 1)}Z" fill="url(#${g1})" fill-opacity="${lt ? 1 : .92}"/><rect x="56" y="66" width="88" height="110" rx="5" fill="url(#${g2})"/><path d="M56 160H144V171Q144 176 139 176H61Q56 176 56 171Z" fill="#000" fill-opacity="${lt ? .07 : .22}"/><rect x="87" y="163.5" width="26" height="6.5" rx="2.4" fill="${lt ? '#3a4356' : '#0b0d14'}"/><rect x="89.5" y="164.4" width="21" height="2.2" rx="1.1" fill="${id === 'G3' ? '#bfe0ff' : mix(e, '#fff', .35)}"/>` + pen([[rr(16, 14, 168, 184, sq), .8]]) +
+    `<rect x="72" y="30" width="56" height="22" rx="${sq > 20 ? 11 : 5}" fill="${lt ? 'rgba(255,255,255,.9)' : 'rgba(0,0,0,.5)'}" stroke="${lt ? mix(c, '#fff', .3) : mix(c, '#fff', .35)}" stroke-opacity=".7" stroke-width="1.2"/>${tri(89, 41, 0)} fill="${lt ? '#9aa3b8' : mix(c, '#fff', .5)}" stroke="${lt ? '#9aa3b8' : mix(c, '#fff', .5)}" opacity="${lt ? .7 : .45}"/>${tri(111, 41, 1)} fill="${e}" stroke="${e}"/>`, defs);
+  const leaf = R => { const x = R ? 100 : 56, d = `M${x} 66H${x + 44}V176H${x}Z`; return svgBox(200, 212, `<path d="${d}" fill="url(#${g3})"/><path d="M${R ? x + .8 : x + 43.2} 66V176" stroke="${lt ? '#fff' : mix(c, '#fff', .55)}" stroke-opacity="${lt ? .95 : .75}" stroke-width="1.6"/><path d="M${x + (R ? 30 : 14)} 78V164" stroke="${lt ? '#fff' : mix(c, '#fff', .4)}" stroke-opacity="${lt ? .8 : .22}" stroke-width="1.4" stroke-linecap="round"/>`,
+    `<linearGradient id="${g3}" x1="${R ? 1 : 0}" y1="0" x2="${R ? 0 : 1}" y2=".6"><stop offset="0" stop-color="${lt ? mix(cb, '#fff', .55) : mix(c, base, .66)}"/><stop offset="1" stop-color="${lt ? mix(cb, '#fff', .8) : mix(c, base, .82)}"/></linearGradient>`); };
+  return { frame, l: leaf(0), r: leaf(1) };
+}
+/** 도움말 그림에 쓰는 색: 게이지 셋의 색 + 흰 글자를 얹을 수 있는 단추 색. 회색·남색 자리는 paint가 테마 색으로 바꾼다 (2026-12-26) */
+function tone(id) { const m = META[id].col, c = ICOL[id][0]; return { acc: m.acc.c, lat: m.lat.c, spd: m.spd.c, btn: c === '#ffffff' ? '#3d464b' : META[id].dark ? mix(c, '#000', .38) : id === 'G1' ? '#8a68f0' : c }; }
+function paint(id, svg) {
+  const b = tone(id).btn, dark = META[id].dark, W = a => `rgba(255,255,255,${a})`;
+  svg = svg.replace(/(<text[^>]*fill=")#1B2A63"/g, `$1${dark ? '#fff' : '#262a35'}"`);
+  if (dark) svg = svg.replace('stop-color="#E3E9F2"', 'style="stop-color:var(--orb-a)"').replace('stop-color="#D8E0EC"', 'style="stop-color:var(--sheet)"').replace(/fill="var\(--ink\)"/g, 'fill="#4a5266"')
+    .replace(/fill="#fff" stroke="#(E1E4EF|C9CDDB|C9C6F2)"/g, `fill="${W(.09)}" stroke="${W(.24)}"`).replace(/stroke="#1B2A63"/g, 'stroke="#fff"').replace(/#5B627C/g, W(.78)).replace(/#9AA0B8/g, W(.55)).replace(/#C9CDDB/g, W(.28)).replace(/#E3E9F2/g, W(.14));
+  return svg.replace(/#1B2A63/g, b);
+}
+window.GT = { tone, paint, icon: themeIcon, lift: themeLift, layer: gaugeLayer, svg: gaugeSvg, body: gaugeBody, texts: gaugeTexts, VB, META, ORDER, DATA };
 })();

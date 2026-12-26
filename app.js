@@ -360,8 +360,19 @@ const gt = {
   get on() { return this.id !== "base" && !lowSpec.flat(); },
   /** 영상·시뮬레이션을 HDR로 만들 수 있는 게이지 테마: 기본 테마 + 새벽별(L1)·자운(L2). 테마 게이지 그림은 그대로 쓰고 10비트 HDR로만 저장한다 (2026-12-16). 그 밖의 게이지 테마는 SDR */
   get hdrOff() { return this.on && this.id !== "L1" && this.id !== "L2"; },
-  apply() { const root = document.documentElement; if (this.on) root.dataset.gt = this.id; else delete root.dataset.gt; theme.apply(); if (this.on && typeof GTS !== "undefined") setTimeout(() => GTS.warm(this.id), 300); },
+  apply() { const root = document.documentElement; if (this.on) root.dataset.gt = this.id; else delete root.dataset.gt; theme.apply(); this.icons(); if (this.on && typeof GTS !== "undefined") setTimeout(() => GTS.warm(this.id), 300); },
   set(id) { prefs.set("gtheme", id); this._id = null; this.apply(); },
+  /** 하단 메뉴·대기 화면 그림: 테마는 게이지와 같은 그림체(themes.js GT.icon·GT.lift), 기본은 유리 그림 (2026-12-26) */
+  _art: new Map(),
+  art(key, make) { const k = this.id + "|" + key; if (!this._art.has(k)) this._art.set(k, "data:image/svg+xml," + encodeURIComponent(make())); return this._art.get(k); },
+  icons() {
+    for (const [sel, name] of [["#navRecords", "records"], ["#navHome", "measure"], ["#navSettings", "settings"]]) {
+      const b = $(sel), im = b && b.querySelector("img"); if (!im) continue; const on = b.classList.contains("on");
+      const u = this.on ? this.art(name + (on ? 1 : 0), () => GT.icon(this.id, name, on)) : `assets/ic-${name}.png`; if (im.getAttribute("src") !== u) im.src = u;
+    }
+    const L = $("#lift"); if (L) this.liftSrc().forEach((u, i) => { const im = L.querySelectorAll("img")[i]; if (im.getAttribute("src") !== u) im.src = u; });
+  },
+  liftSrc() { if (!this.on) return ["assets/lift-frame.webp", "assets/lift-leafL.webp", "assets/lift-leafR.webp"]; let g = null; const f = k => this.art("lift-" + k, () => (g || (g = GT.lift(this.id)))[k]); return [f("frame"), f("l"), f("r")]; },
   /** 그래프 색: 게이지 색을 따른다 (흰색 게이지는 연한 파랑) */
   chart(key) {
     if (!this.on) return null;
@@ -437,6 +448,11 @@ const GTS = {
   lv(id) { return this.LVS[id] || 40; },
   px(css) { return clamp(Math.ceil(css * Math.min(window.devicePixelRatio || 1, 3) / 32) * 32, 96, 384); },
   cache: new Map(), bytes: 0, MAX: 90 * 1048576, q: [], busy: false, bad: new Set(), txt: new Map(),
+  PAD: 1 / 16,                                // 빛 번짐이 네모나게 잘리지 않게 칸 바깥으로 더 그리는 비율(한쪽). 미리 구워 둔 테마는 여백이 없다 (2026-12-26)
+  pad(id) { return this.BAKED[id] ? 0 : this.PAD; },
+  full(id, px) { return Math.round(px * (1 + 2 * this.pad(id))); },
+  /** 여백까지 담는 캔버스 하나. 칸보다 여백만큼 크게 놓는다 */
+  canvas(id, px) { const c = document.createElement("canvas"), p = this.pad(id); c.width = c.height = this.full(id, px); if (p) c.style.cssText = `inset:auto;left:${-p * 100}%;top:${-p * 100}%;width:${100 + 200 * p}%;height:${100 + 200 * p}%`; return c; },
   key: (id, sh, k, px, i, n) => `${id}|${sh}|${k}|${px}|${i}/${n}`,
   peek(key) { const c = this.cache.get(key); if (c) { this.cache.delete(key); this.cache.set(key, c); } return c; },
   /** SVG 글 → 정사각 비트맵(캔버스). 이미지 객체는 바로 놓아 메모리를 비운다 */
@@ -475,7 +491,7 @@ const GTS = {
         const c = document.createElement("canvas"); c.width = c.height = px; c.getContext("2d").drawImage(im, (j % cols) * S, Math.floor(j / cols) * S, S, S, 0, 0, px, px); return c;
       }
     }
-    return this.raster(GT.body(id, sh, k, { v: i / n }, px), px);
+    const f = this.full(id, px); return this.raster(GT.body(id, sh, k, { v: i / n }, f, this.pad(id)), f);
   },
   /** i/n 단계 그림을 돌려준다. 아직 없으면 null을 주고 만들 것을 예약한다(만들어지면 cb) */
   want(id, sh, k, px, i, n, cb) {
@@ -556,7 +572,7 @@ function gtStill(el, id, sh, k, css, i, n, main, unit) {
     ROT.load(id, k, px).then(L => L && ROT.paint(cv, id, L, n ? i / n : 0)); return;
   }
   if (lowSpec.full()) { el.innerHTML = GT.svg(id, sh, k, { v: n ? i / n : 0, main: gtText(main), unit }); return; }   // 극한: 예전처럼 SVG를 그대로 그린다
-  const px = GTS.px(css), cv = document.createElement("canvas"), ov = GTS.svg(sh); cv.width = cv.height = px; el.append(cv, ov);
+  const px = GTS.px(css), cv = GTS.canvas(id, px), ov = GTS.svg(sh); el.append(cv, ov);
   ov.innerHTML = GTS.text(id, sh, k, gtText(main), unit);
   const paint = () => { const c = GTS.want(id, sh, k, px, i, n, paint); if (c) { cv.getContext("2d").drawImage(c, 0, 0); } };
   paint();
@@ -570,7 +586,8 @@ class ThemeGauge {
     this.rot = ROT.has(this.id, shape); if (this.rot) this.px = ROT.px(size);
     this.live = !this.rot && lowSpec.full();   // 극한: 비트맵 단계 그림 대신 예전처럼 값마다 시안 SVG를 그대로 그린다 (2026-12-08)
     if (this.live) { this.cv = GTS.svg(shape); this.cx = null; this.lt = 0; this.dv = null; }
-    else { this.cv = document.createElement("canvas"); this.cv.width = this.cv.height = this.px; this.cx = this.cv.getContext("2d"); }
+    else if (this.rot) { this.cv = document.createElement("canvas"); this.cv.width = this.cv.height = this.px; this.cx = this.cv.getContext("2d"); }
+    else { this.cv = GTS.canvas(this.id, this.px); this.cx = this.cv.getContext("2d"); }
     this.ov = GTS.svg(shape); this.el.append(this.cv, this.ov);
     this.tgt = 0; this.cur = 0; this.raf = 0; this.last = 0; this.shown = null; this.cb = () => this.paint();
     this.main = kind === "acc" ? "0.00" : "0.0"; this.tgfx = true;
@@ -622,7 +639,7 @@ class ThemeGauge {
     }
     const a = this.pick(i0), b = f > .03 && i0 < N ? this.pick(i0 + 1) : null;
     if (!a && !b) return;   // 그릴 그림이 아직 없으면 지우지 않고 이전 그림을 둔다 (깜빡임 방지)
-    g.clearRect(0, 0, px, px);
+    g.clearRect(0, 0, this.cv.width, this.cv.width);
     if (a && b) { g.globalAlpha = 1 - f; g.drawImage(a, 0, 0); g.globalCompositeOperation = "lighter"; g.globalAlpha = f; g.drawImage(b, 0, 0); g.globalCompositeOperation = "source-over"; g.globalAlpha = 1; }
     else if (a) g.drawImage(a, 0, 0); else { g.globalAlpha = f; g.drawImage(b, 0, 0); g.globalAlpha = 1; }
   }
@@ -1323,7 +1340,7 @@ const home = {
     if (ML.on && ML.build(body, kind)) return;                         // 최소 모드 라이트 (minlight.js)
     if (kind === "single") {
       // 측정 대기·안정화: 원형 게이지 없이 글자만 화면 한가운데에 (2026-11-25 사용자 요청)
-      body.innerHTML = `<div class="single fade-in"><div class="cap-wrap" id="capWrap"><div class="lift" id="lift"><img src="assets/lift-frame.webp" alt=""><div class="clip"><img class="dl" src="assets/lift-leafL.webp" alt=""><img class="dr" src="assets/lift-leafR.webp" alt=""></div></div><div class="caption" id="cap"></div><div class="sub" id="capSub"></div><div id="capBtns" class="home-actions"></div></div></div>`;
+      body.innerHTML = `<div class="single fade-in"><div class="cap-wrap" id="capWrap"><div class="lift" id="lift">${(u => `<img src="${u[0]}" alt=""><div class="clip"><img class="dl" src="${u[1]}" alt=""><img class="dr" src="${u[2]}" alt=""></div>`)(gt.liftSrc())}</div><div class="caption" id="cap"></div><div class="sub" id="capSub"></div><div id="capBtns" class="home-actions"></div></div></div>`;
       this.big = true; this.capDy = 0; this.lift = $("#lift");
       // 들어오면 문이 천천히 열리고, 그 뒤로는 보정 진행률만큼 닫힌다 (2026-11-26)
       this.lift.classList.add("slow");
@@ -1353,7 +1370,7 @@ const home = {
       // 낮은 화면(690 이하)은 게이지 이름을 줄여(CSS) 아래 버튼이 하단 바에 가리지 않게 (2026-12-24)
       const size = isFlip() ? Math.round(clamp(Math.min((innerWidth - 56 - 8 - 28 - 12) / 3, innerHeight - 160), 60, 130))
         : isWide() ? Math.round(clamp(Math.min((innerHeight - 260) * 0.95, (innerWidth - 160) / 3.6), 150, 340))
-        : Math.round(clamp((avail - (innerHeight <= 690 ? -24 : 20)) / 3, 76, isFold() ? Math.min(innerWidth - 70, 250) : 176));
+        : Math.round(clamp((avail - (innerHeight <= 690 ? -12 : 34)) / 3, 76, isFold() ? Math.min(innerWidth - 70, 250) : 176));
       body.innerHTML = `<div class="triple">${[["acc", "가감속도"], ["lat", "종합 흔들림"], ["spd", "현재 속력"]].map(([k, t], i) =>
         `<div class="item fade-in" style="animation-delay:${i * 0.1}s"><div class="lbl">${t}</div><div id="tr-${k}"></div></div>`).join("")}</div>`;
       this.trip = {}; this.liveAt = {};
@@ -2228,12 +2245,12 @@ const help = {
       <g clip-path="url(#hcar)"><g class="h3-lift">${phone(132, 96, 36, 76)}</g></g>
       <g class="h3-badge"><rect x="98" y="34" width="104" height="30" rx="9" fill="#D23F47"/><rect x="113" y="44" width="10" height="10" rx="2" fill="#fff"/><text x="160" y="54" font-size="12" font-weight="800" fill="#fff" text-anchor="middle" font-family="NanumSquareNeo, sans-serif">측정 종료</text></g></svg>`;
         // ── 새 장들의 그림: 휴대폰 화면 틀 + 안에 들어갈 장면 (2026-12-02)
-    const C = { acc: "#2C46BE", lat: "#94657F", spd: "#65518E" };
+    const th = gt.on ? gt.id : null, C = th ? GT.tone(th) : { acc: "#2C46BE", lat: "#94657F", spd: "#65518E", btn: "#2C46BE" };
     const scr = inner => `<svg viewBox="0 0 300 300" class="ill" aria-hidden="true">${defs}
       <rect x="86" y="14" width="128" height="272" rx="26" fill="var(--ink)"/><rect x="91" y="19" width="118" height="262" rx="22" fill="url(#hscr)"/>
       <rect x="132" y="26" width="36" height="7" rx="3.5" fill="var(--ink)"/>${inner}</svg>`;
     const T = (x, y, s, t, fill = "#fff", w = 800, a = "middle") => `<text x="${x}" y="${y}" font-size="${s}" font-weight="${w}" fill="${fill}" text-anchor="${a}" font-family="NanumSquareNeo, sans-serif">${t}</text>`;
-    const ball = (x, y, r, c, t) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><ellipse cx="${x - r * .3}" cy="${y - r * .45}" rx="${r * .4}" ry="${r * .22}" fill="rgba(255,255,255,.45)"/>${t ? T(x, y + r * .15, r * .5, t) : ""}`;
+    const ball = (x, y, r, c, t) => th ? `<image href="${gt.art("ball-" + c, () => GT.body(th, "c", c === C.acc ? "acc" : c === C.lat ? "lat" : "spd", { v: .55 }, 160))}" x="${x - r * 1.12}" y="${y - r * 1.12}" width="${r * 2.24}" height="${r * 2.24}"/>${t ? T(x, y + r * .18, r * .46, t, th === "G1" ? "#262a35" : "#fff") : ""}` : `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><ellipse cx="${x - r * .3}" cy="${y - r * .45}" rx="${r * .4}" ry="${r * .22}" fill="rgba(255,255,255,.45)"/>${t ? T(x, y + r * .15, r * .5, t) : ""}`;
     const bar = (x, y, w, o = 1) => `<rect x="${x}" y="${y}" width="${w}" height="6" rx="3" fill="#9AA0B8" opacity="${o}"/>`;
     const card = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="#fff" stroke="#E1E4EF"/>`;
     const ring = (x, y, r = 11) => `<circle class="hr" cx="${x}" cy="${y}" r="${r}" fill="none" stroke="var(--accent)" stroke-width="2.4" style="transform-origin:${x}px ${y}px"/>`;
@@ -2256,10 +2273,10 @@ const help = {
         ${card(99, 90, 102, 58)}${bar(108, 102, 44)}${bar(108, 114, 28, .6)}<circle cx="116" cy="134" r="6" fill="${C.acc}"/><circle cx="136" cy="134" r="6" fill="${C.lat}"/><circle cx="156" cy="134" r="6" fill="${C.spd}"/>
         ${ring(150, 119, 22)}
         ${card(99, 160, 102, 58)}${bar(108, 172, 36, .5)}${bar(108, 184, 24, .35)}`),
-      imp: scr(`<circle cx="150" cy="96" r="34" fill="${C.acc}"/><path d="M150 78 v28 m-12 -10 l12 12 l12 -12 M136 116 h28" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+      imp: scr(`<circle cx="150" cy="96" r="34" fill="${C.btn}"/><path d="M150 78 v28 m-12 -10 l12 12 l12 -12 M136 116 h28" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
         ${pill(108, 148, 38, 20, "#fff", "CSV", "#1B2A63", 10).replace('fill="#fff"', 'fill="#fff" stroke="#C9CDDB"')}${pill(154, 148, 38, 20, "#fff", "TXT", "#1B2A63", 10).replace('fill="#fff"', 'fill="#fff" stroke="#C9CDDB"')}
         ${card(99, 186, 102, 40)}${bar(108, 198, 46)}${bar(108, 210, 28, .6)}${card(99, 234, 102, 40)}${bar(108, 246, 40, .5)}`),
-      sel: scr(`${[48, 98, 148].map((y, k) => `${card(99, y, 102, 42)}<circle cx="114" cy="${y + 21}" r="8" fill="${k < 2 ? "var(--accent)" : "#fff"}" stroke="${k < 2 ? "var(--accent)" : "#C9CDDB"}" stroke-width="1.6"/>${k < 2 ? `<path d="M110 ${y + 21} l3 3 l6 -6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` : ""}${bar(130, y + 12, 52)}${bar(130, y + 24, 34, .6)}`).join("")}
+      sel: scr(`${[48, 98, 148].map((y, k) => `${card(99, y, 102, 42)}<circle cx="114" cy="${y + 21}" r="8" fill="${k < 2 ? "var(--accent)" : "#fff"}" stroke="${k < 2 ? "var(--accent)" : "#C9CDDB"}" stroke-width="1.6"/>${k < 2 ? `<path d="M110 ${y + 21} l3 3 l6 -6" fill="none" stroke="${th && GT.META[th].dark ? "#10131c" : "#fff"}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` : ""}${bar(130, y + 12, 52)}${bar(130, y + 24, 34, .6)}`).join("")}
         ${T(150, 212, 9, "처음과 끝 기록을 눌러요", "#5B627C")}${pill(99, 226, 46, 22, "#D23F47", "삭제", "#fff", 9)}${pill(151, 226, 50, 22, "#1B2A63", "내보내기", "#fff", 9)}`),
       theme: scr(`${card(99, 92, 102, 70)}${T(150, 114, 9, "테마 선택", "#1B2A63")}<rect x="105" y="124" width="90" height="26" rx="13" fill="#E3E9F2"/><rect x="107" y="126" width="30" height="22" rx="11" fill="#1B2A63"/>${T(122, 141, 8, "라이트")}${T(152, 141, 8, "다크", "#5B627C")}${T(178, 141, 8, "시스템", "#5B627C")}${ring(122, 137, 16)}`),
       mode: scr(`${card(99, 46, 102, 64)}${T(150, 66, 9, "측정 방식", "#1B2A63")}<rect x="108" y="74" width="84" height="26" rx="13" fill="#E3E9F2"/><rect x="110" y="76" width="40" height="22" rx="11" fill="#1B2A63"/>${T(130, 91, 9, "자동")}${T(171, 91, 9, "수동", "#5B627C")}
@@ -2275,9 +2292,11 @@ const help = {
         ${ball(150, 120, 30, C.acc, "")}${bar(118, 170, 64)}${bar(128, 184, 44, .6)}${pill(116, 226, 68, 26, "#1B2A63", "측정", "#fff", 10)}`),
     };
     const sec = ["측정", "기록 관리", "설정"];
+    const lift = th && gt.liftSrc();
+    const s2t = th && scr(`${lift.map(u => `<image href="${u}" x="105" y="84" width="90" height="95.4"/>`).join("")}${bar(112, 200, 76)}${bar(122, 214, 56, .6)}`);
     const P = [
       { s: 0, t: "두세요.", h: s1, p: ["휴대폰을 바닥에 내려놓거나 벽에 거치하세요."] },
-      { s: 0, t: "보세요.", h: s2, p: ["1초 동안 안정되어 있는 환경에서 자동으로 측정을 시작합니다."] },
+      { s: 0, t: "보세요.", h: s2t || s2, p: ["1초 동안 안정되어 있는 환경에서 자동으로 측정을 시작합니다."] },
       { s: 0, t: "가져가세요.", h: s3, p: ["휴대폰을 가져가면 자동으로 측정이 끝나요.", `혹은 측정 중에 <span class="inline-stop"><i></i>즉시 정지</span> 를 누르면 즉시 정지돼요.`] },
       { s: 0, t: "측정 화면", h: ill.live, p: ["가감속도·흔들림·속력이 실시간으로 보여요.", `${ML.on ? "화면을 위로 쓸면" : "위로 쓸거나 '자세히 볼래요'를 누르면"} 그래프가 나와요. 경사형 엘리베이터는 경사각이 따로 떠요.`] },
       { s: 0, t: "측정 중 버튼", h: ill.btns, p: ["리셋(처음부터 다시)과 일시정지는 0.3초 이상 길게 눌렀다 떼면 동작해요.", "정지(측정 종료)는 한 번 누르면 바로 끝나요."] },
@@ -2324,7 +2343,7 @@ const help = {
     <div class="top"><div class="help-tabs" id="hTabs">${sec.map((n, i) => `<button data-s="${i}">${n}</button>`).join("")}</div><span style="flex:1"></span>
       ${this.first ? `<button class="help-skip" id="hSkip">건너뛰기</button>` : `<button class="round-btn" id="hClose" aria-label="닫기">${ICON.close}</button>`}</div>
     <div class="help-track" id="hTrack" style="width:${w}">
-      ${P.map((x, k) => `<div class="help-slide" style="width:${100 / N}%">${x.h}${eyebrow(k)}<h1>${x.t}</h1>${x.p.map(t => `<p>${t}</p>`).join("")}</div>`).join("")}
+      ${P.map((x, k) => `<div class="help-slide" style="width:${100 / N}%">${gt.on ? GT.paint(gt.id, x.h) : x.h}${eyebrow(k)}<h1>${x.t}</h1>${x.p.map(t => `<p>${t}</p>`).join("")}</div>`).join("")}
     </div>
     <div class="dots" id="hDots"></div>
     <button class="pill-btn primary help-next" id="hNext">다음</button>`;
@@ -2545,7 +2564,7 @@ const nav = {
     const changed = i !== this.page;
     if (ctl.replay && i !== 1) ctl.endReplay(false);       // 시뮬레이션 중 다른 화면으로 나가면 멈춘다
     this.page = i; this.place(); if (ML.on) ML.page(i); if (i === 2) gtPick.show();
-    ["#navRecords", "#navHome", "#navSettings"].forEach((s, k) => $(s).classList.toggle("on", k === i));
+    ["#navRecords", "#navHome", "#navSettings"].forEach((s, k) => $(s).classList.toggle("on", k === i)); gt.icons();
     ["#pRecords", "#pHome", "#pSettings"].forEach((s, k) => { const el = $(s); if (el) el.classList.toggle("cur", k === i); });
     this.moveOrb();
     bgFx.sync();
