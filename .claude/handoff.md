@@ -12,7 +12,7 @@
 - **로컬만(미푸시, 다음은 0.18.53 / v187): 게이지 테마 개편** (2026-12-26)
   - 남은 테마 10종 `ORDER`: A1 물마루 · A2 볕뉘 · A3 길눈 · A4 조약돌(새로 만듦) · G1 하늬서리 · G3 살얼음(제목 글꼴 고운돋움 · IBM Plex Sans KR 확정) · N3 샛노을 · L1 새벽별 · L2 자운 · D2 달무리. N1·N2·D1·D3·D4는 사용자 요청으로 삭제(저장돼 있던 사람은 기본 테마로).
   - A1~A4는 표식이 또렷해 이웃 단계를 섞지 않음(`GT.SNAP`, 앱 `GTS.LVS` 96단계 · 영상 `TG.vg` 480칸). 두 줄 숫자 간격은 digits 옵션 `k2`·`u2`.
-  - N3·L1·L2·D2의 글자 크기·위치는 사용자가 편집 아티팩트에서 직접 고치는 중: https://claude.ai/artifact/9yerdcVuDDqVzoTo3FzHuM (slug 48b216fd-d683-434e-8deb-b3e0ad7a6ba4). 결과는 `db_list` collection `tunes` → 문서 N3·L1·L2·D2의 `c`·`c2`·`t`를 themes.js `TUNE`에 그대로 넣고, `ttl`(font·size %·ls em·dy)은 themes.css 제목 규칙으로 옮긴다.
+  - N3·L1·L2·D2의 글자 크기·위치는 사용자가 편집 아티팩트에서 직접 고치는 중: https://claude.ai/artifact/9yerdcVuDDqVzoTo3FzHuM (slug 48b216fd-d683-434e-8deb-b3e0ad7a6ba4). 결과는 `db_list` collection `tunes` → 문서 N3·L1·L2·D2의 `c`·`c2`·`t`를 themes.js `TUNE`에 그대로 넣고, `ttl`(font·size %·ls em·dy)은 themes.css 제목 규칙으로 옮긴다. `w`·`uw`는 숫자·단위 굵기(0 = 테마 굵기), font `n100`~`n900`은 나눔스퀘어네오 굵기.
   - 눌러 보는 테스트본: https://claude.ai/artifact/6k9iCuvXVoaTYAtEyFXNoJ
 - 푸시된 것 0.18.21 (CACHE v155, EVAL_VER 40). 영상·시뮬레이션: 카드 흰색 +30%p(render.js GLASS_UP .3), 게이지 안 글자를 뺀 모든 글자에 흰 외곽선 30%(OUTL: 획 두께 기준, make()가 켜고 sphere·triGauge·TG.draw 안은 제외), 기본 구슬 두 줄 숫자 간격·단위. 하늬서리(G1)는 카드 흰색·외곽선 둘 다 제외(render.js lookFor). 아티팩트 테스트본도 0.18.21.
 - L1·L2 원형은 겹 그림을 실제로 회전(app.js `ROT`, `GT.layer`), 경사형만 모음 사진. L2 모양: 360° 고리 + 아래 '어둠에 잠김' (`.claude/handoff-L2.md`).

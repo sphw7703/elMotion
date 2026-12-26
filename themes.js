@@ -108,7 +108,7 @@ let CURD = null;   // 지금 그리는 게이지의 값 (main2가 있으면 숫�
 const MARG = 2, UROW = 25;
 function fitAny(kind, str, x, base, h, o) { return o.r ? fitR(kind, str, x, base, h, o) : o.tri ? fitTri(kind, str, x, base, h, o) : fitH(kind, str, h, o); }
 /* 글자 자리 조절값 (2026-12-26): TUNE[테마] = { c: 원형 한 줄, c2: 원형 두 줄, t: 경사형 }, 칸 좌표(0~300) 기준.
-   x·y 숫자 자리(y는 글자 밑줄, 두 줄이면 y2가 아랫줄) · h 숫자 높이 · ls 자간 · ux·uy 단위 자리 · us 단위 크기 · ul 단위 자간. 값이 없는 테마는 그림에 적힌 자리를 쓴다 */
+   x·y 숫자 자리(y는 글자 밑줄, 두 줄이면 y2가 아랫줄) · h 숫자 높이 · ls 자간 · ux·uy 단위 자리 · us 단위 크기 · ul 단위 자간 · w 숫자 굵기 · uw 단위 굵기(100~900, 0이면 테마 굵기. 도트 숫자에 w를 주면 나눔스퀘어네오로 바뀐다). 값이 없는 테마는 그림에 적힌 자리를 쓴다 */
 const TUNE = {};
 // 바늘·점·얼굴처럼 또렷한 표식이 도는 테마: 이웃 두 단계를 섞으면 표식이 두 개로 보이므로 섞지 않고 촘촘한 단계 중 가장 가까운 것을 쓴다 (app.js GTS·render.js TG)
 const SNAP = { A1: 1, A2: 1, A3: 1, A4: 1 };
@@ -116,7 +116,7 @@ const tuneOf = (id, shape, D) => (TUNE[id] || 0)[shape === 't' ? 't' : D.main2 !
 const digits = (...a) => {
   const D = CURD, U = D && D.tune;
   if (U && String(a[1]) === String(D.main)) {   // 다섯 자보다 긴 수는 '888.8' 너비에 맞춰 줄인다
-    const one = (s, y) => cap(digits0(a[0], s, U.x, y, U.h * Math.min(1, numW('888.8', U.h, a[0], U.ls) / numW(s, U.h, a[0], U.ls)), a[5], Object.assign({}, a[6], { r: 0, tri: 0, fix: 1, ls: U.ls })));
+    const k = U.w ? 'light' : a[0], one = (s, y) => cap(digits0(k, s, U.x, y, U.h * Math.min(1, numW('888.8', U.h, k, U.ls) / numW(s, U.h, k, U.ls)), a[5], Object.assign({}, a[6], { r: 0, tri: 0, fix: 1, ls: U.ls, wt: U.w })));
     return one(String(D.main), U.y) + (D.main2 != null && D.main2 !== '' ? one(String(D.main2), U.y2) : '');
   }
   if (D && D.main2 != null && D.main2 !== '' && String(a[1]) === String(D.main)) {
@@ -174,7 +174,7 @@ function fitTri(kind, str, x, base, h, o) {
 function digits0(kind, str, x, base, h, color, o = {}) {
   const anchor = o.anchor || 'middle'; h = o.fix ? h : o.r ? fitR(kind, String(str), x, base, h, o) : o.tri ? fitTri(kind, String(str), x, base, h, o) : fitH(kind, String(str), h, o);
   if (kind === 'thin' || kind === 'light' || kind === 'bold' || kind === 'regular') {
-    const wt = { thin: 200, light: 300, regular: 400, bold: 700 }[kind];
+    const wt = o.wt || { thin: 200, light: 300, regular: 400, bold: 700 }[kind];
     return `<text x="${F(x)}" y="${F(base)}" font-size="${F(h / .727)}" font-weight="${wt}" fill="${color}" text-anchor="${anchor}" letter-spacing="${o.fix ? o.ls : o.ls || (kind === 'bold' ? -1 : -.5)}" style="font-feature-settings:'tnum' 0,'ss01' 0">${str}</text>`;
   }
   const W = textW(str, h, kind); let x0 = anchor === 'middle' ? x - W / 2 : anchor === 'end' ? x - W : x; const top = base - h; let s = '';
@@ -198,7 +198,7 @@ let MODE = 0, COL = [];
 const cap = r => { if (MODE === 1) return ''; if (MODE === 2) { COL.push(r); return ''; } return r; };
 const T = (...a) => {
   const D = CURD;   // 두 줄 숫자일 때 단위 글자 자리 (위 digits 주석)
-  if (D && D.tune && a[2] === D.unit) { const U = D.tune; a[0] = U.ux; a[1] = U.uy; a[3] = U.us; a[6] = Object.assign({}, a[6], { ls: U.ul }); }
+  if (D && D.tune && a[2] === D.unit) { const U = D.tune; a[0] = U.ux; a[1] = U.uy; a[3] = U.us; a[4] = U.uw || a[4]; a[6] = Object.assign({}, a[6], { ls: U.ul }); }
   else if (D && D.ub != null && typeof a[2] === 'string' && a[2].toUpperCase() === String(D.unit).toUpperCase()) a[1] = D.side ? D.ub : Math.max(a[1], D.ub + 10 + a[3] * .8);
   return cap(T0(...a));
 };
