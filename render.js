@@ -510,7 +510,7 @@ void main() {
     HDR: {
       CODECS: ["hvc1.2.4.L150.B0", "hvc1.2.4.L153.B0", "hvc1.2.4.L156.B0"],   // 10비트 HEVC: 2560×1190 60프레임은 레벨 5.0 이상 (크롬은 윈도우에서 8비트 HEVC만 되는 경우가 많다)
       VP9: ["vp09.02.51.10", "vp09.02.41.10", "vp09.02.10.10"],               // 10비트 VP9 프로파일 2: 크롬 소프트웨어 인코더가 어디서나 받아 준다 (2026-12-11)
-      GAIN: 1.8, PILL: 1.4, REF: 203, N: 4096, T: null,   // GAIN: 가장 밝은 흰색을 SDR 흰색의 (1+GAIN)배(약 570니트)까지 올린다
+      GAIN: 1000 / 203 - 1, PILL: 1.4, WHITE: .5, REF: 203, N: 4096, T: null,   // SDR #FFFFFF = 1000니트 (2026-12-26 사용자 지정). 어두운 색·중간색은 SDR 밝기 그대로
       CS: { primaries: "bt2020", transfer: "pq", matrix: "bt2020-ncl", fullRange: false },
       use(themeOn) { return !themeOn; },   // 기본 테마(영상은 항상 라이트 디자인)만 HDR, 게이지 테마를 켠 영상은 SDR (2026-12-11)
       /** 10비트 프레임과 HEVC 인코더를 이 기기가 받아 주는지. 안 되면 null */
@@ -523,14 +523,14 @@ void main() {
       },
       tabs() {
         if (this.T) return this.T;
-        const N = this.N, lin = new Float32Array(256), fac = new Float32Array(256), pq = new Float32Array(N + 1), xmax = (1 + this.GAIN) * this.PILL * this.REF / 1e4;
+        const N = this.N, lin = new Float32Array(256), fac = new Float32Array(256), pq = new Float32Array(N + 1), xmax = (1 + this.GAIN) * this.REF / 1e4;
         for (let i = 0; i < 256; i++) { const v = i / 255, l = v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4), x = Math.min(1, Math.max(0, (l - .7) / .3)); lin[i] = l; fac[i] = 1 + this.GAIN * x * x * (3 - 2 * x); }
         const m1 = .1593017578125, m2 = 78.84375, c1 = .8359375, c2 = 18.8515625, c3 = 18.6875;
         for (let i = 0; i <= N; i++) { const x = xmax * (i / N) * (i / N), y = Math.pow(x, m1); pq[i] = Math.pow((c1 + c2 * y) / (1 + c3 * y), m2); }
         return (this.T = { lin, fac, pq, S: N / Math.sqrt(xmax) });
       },
       /** 8비트 sRGB 색(RGBX) → 10비트 4:2:0 (BT.2020·PQ·제한 범위). out: Uint16Array(W×H×1.5), 값은 아래 10비트 */
-      pill: null,   // 'AI 평가' 알약: 색이 있어 흰색 올림을 거의 못 받아 둘레 카드보다 어두웠다 → 이 자리만 흰색 배율의 PILL배까지 올려 카드보다 밝게 한다
+      pill: null,   // 'AI 평가' 알약: 색이 있어 흰색 올림을 거의 못 받아 둘레 카드보다 어두웠다 → 이 자리만 1000니트 안에서 흰색 배율의 PILL배까지 올려 카드보다 밝게 한다
       toI420P10(src, W, H, out, P) {   // P: 밝게 올릴 알약 자리 (시뮬레이션 영상은 안 넘긴다)
         const R = P ? P.h / 2 : 0, top = (1 + this.GAIN) * this.PILL;
         const { lin, fac, pq, S } = this.tabs(), N = this.N, k = this.REF / 1e4, UP = W * H, cw = W >> 1, VP = UP + cw * (H >> 1);
@@ -538,11 +538,12 @@ void main() {
         for (let by = 0; by < H; by += 2) for (let bx = 0; bx < W; bx += 2) {
           let sr = 0, sg = 0, sb = 0;
           for (let dy = 0; dy < 2; dy++) { const row = (by + dy) * W; for (let dx = 0; dx < 2; dx++) {
-            const j = (row + bx + dx) * 4, r = src[j], g = src[j + 1], b = src[j + 2], m = r > g ? (r > b ? r : b) : (g > b ? g : b); let f = fac[m];
+            const j = (row + bx + dx) * 4, r = src[j], g = src[j + 1], b = src[j + 2], m = r > g ? (r > b ? r : b) : (g > b ? g : b); let f = fac[m], w = 0;
             if (P) { const px = bx + dx + .5, py = by + dy + .5; if (px > P.x - 1 && px < P.x + P.w + 1 && py > P.y - 1 && py < P.y + P.h + 1) {
               const cov = R + .5 - Math.hypot(px - Math.max(P.x + R, Math.min(px, P.x + P.w - R)), py - P.y - R);
-              if (cov > 0) f += (top - f) * Math.min(1, cov) * P.a; } }
-            f *= k; const lr = lin[r] * f, lg = lin[g] * f, lb = lin[b] * f;
+              if (cov > 0) { const a = Math.min(1, cov) * P.a; f += Math.max(0, Math.min(top, (1 + this.GAIN) / lin[m]) - f) * a; w = this.WHITE * a; } } }   // 가장 밝은 채널도 1000니트를 넘지 않게
+            f *= k; let lr = lin[r] * f, lg = lin[g] * f, lb = lin[b] * f;
+            if (w) { const xm = (1 + this.GAIN) * k; lr += (xm - lr) * w; lg += (xm - lg) * w; lb += (xm - lb) * w; }   // 알약: 흰색 쪽으로 섞어 카드만큼 밝게
             const er = pe(.6274 * lr + .3293 * lg + .0433 * lb), eg = pe(.0691 * lr + .9195 * lg + .0114 * lb), eb = pe(.0164 * lr + .088 * lg + .8956 * lb);   // sRGB → BT.2020 (선형) → PQ
             out[row + bx + dx] = (64 + 876 * (.2627 * er + .678 * eg + .0593 * eb) + .5) | 0;
             sr += er; sg += eg; sb += eb;
