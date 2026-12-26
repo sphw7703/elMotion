@@ -510,7 +510,7 @@ void main() {
     HDR: {
       CODECS: ["hvc1.2.4.L150.B0", "hvc1.2.4.L153.B0", "hvc1.2.4.L156.B0"],   // 10비트 HEVC: 2560×1190 60프레임은 레벨 5.0 이상 (크롬은 윈도우에서 8비트 HEVC만 되는 경우가 많다)
       VP9: ["vp09.02.51.10", "vp09.02.41.10", "vp09.02.10.10"],               // 10비트 VP9 프로파일 2: 크롬 소프트웨어 인코더가 어디서나 받아 준다 (2026-12-11)
-      GAIN: 1000 / 203 - 1, PILL: 1.4, WHITE: .5, REF: 203, N: 4096, T: null,   // SDR #FFFFFF = 1000니트 (2026-12-26 사용자 지정). 어두운 색·중간색은 SDR 밝기 그대로
+      GAIN: 1000 / 203 - 1, SAT: 2.2, REF: 203, N: 4096, T: null,   // SDR #FFFFFF = 1000니트 (2026-12-26 사용자 지정). 어두운 색·중간색은 SDR 밝기 그대로
       CS: { primaries: "bt2020", transfer: "pq", matrix: "bt2020-ncl", fullRange: false },
       use(themeOn) { return !themeOn; },   // 기본 테마(영상은 항상 라이트 디자인)만 HDR, 게이지 테마를 켠 영상은 SDR (2026-12-11)
       /** 10비트 프레임과 HEVC 인코더를 이 기기가 받아 주는지. 안 되면 null */
@@ -530,9 +530,9 @@ void main() {
         return (this.T = { lin, fac, pq, S: N / Math.sqrt(xmax) });
       },
       /** 8비트 sRGB 색(RGBX) → 10비트 4:2:0 (BT.2020·PQ·제한 범위). out: Uint16Array(W×H×1.5), 값은 아래 10비트 */
-      pill: null,   // 'AI 평가' 알약: 색이 있어 흰색 올림을 거의 못 받아 둘레 카드보다 어두웠다 → 이 자리만 1000니트 안에서 흰색 배율의 PILL배까지 올려 카드보다 밝게 한다
+      pill: null,   // 'AI 평가' 알약 자리: 옅은 색은 1000니트 흰색 옆에서 하얗게 보인다 → 채도를 SAT배로 올리고 가장 밝은 채널을 1000니트에. 어두운 글자는 손대지 않는다
       toI420P10(src, W, H, out, P) {   // P: 밝게 올릴 알약 자리 (시뮬레이션 영상은 안 넘긴다)
-        const R = P ? P.h / 2 : 0, top = (1 + this.GAIN) * this.PILL;
+        const R = P ? P.h / 2 : 0;
         const { lin, fac, pq, S } = this.tabs(), N = this.N, k = this.REF / 1e4, UP = W * H, cw = W >> 1, VP = UP + cw * (H >> 1);
         const pe = x => { const q = (Math.sqrt(x) * S + .5) | 0; return pq[q > N ? N : q]; };
         for (let by = 0; by < H; by += 2) for (let bx = 0; bx < W; bx += 2) {
@@ -541,9 +541,10 @@ void main() {
             const j = (row + bx + dx) * 4, r = src[j], g = src[j + 1], b = src[j + 2], m = r > g ? (r > b ? r : b) : (g > b ? g : b); let f = fac[m], w = 0;
             if (P) { const px = bx + dx + .5, py = by + dy + .5; if (px > P.x - 1 && px < P.x + P.w + 1 && py > P.y - 1 && py < P.y + P.h + 1) {
               const cov = R + .5 - Math.hypot(px - Math.max(P.x + R, Math.min(px, P.x + P.w - R)), py - P.y - R);
-              if (cov > 0) { const a = Math.min(1, cov) * P.a; f += Math.max(0, Math.min(top, (1 + this.GAIN) / lin[m]) - f) * a; w = this.WHITE * a; } } }   // 가장 밝은 채널도 1000니트를 넘지 않게
+              if (cov > 0) { const t = Math.max(0, Math.min(1, (lin[m] - .25) / .35)); w = Math.min(1, cov) * P.a * t * t * (3 - 2 * t); } } }   // 어두운 글자(w = 0)는 그대로
             f *= k; let lr = lin[r] * f, lg = lin[g] * f, lb = lin[b] * f;
-            if (w) { const xm = (1 + this.GAIN) * k; lr += (xm - lr) * w; lg += (xm - lg) * w; lb += (xm - lb) * w; }   // 알약: 흰색 쪽으로 섞어 카드만큼 밝게
+            if (w) { const Y = .2126 * lin[r] + .7152 * lin[g] + .0722 * lin[b], sr1 = Math.max(0, Y + (lin[r] - Y) * this.SAT), sg1 = Math.max(0, Y + (lin[g] - Y) * this.SAT), sb1 = Math.max(0, Y + (lin[b] - Y) * this.SAT),
+              q = (1 + this.GAIN) * k / Math.max(sr1, sg1, sb1); lr += (sr1 * q - lr) * w; lg += (sg1 * q - lg) * w; lb += (sb1 * q - lb) * w; }
             const er = pe(.6274 * lr + .3293 * lg + .0433 * lb), eg = pe(.0691 * lr + .9195 * lg + .0114 * lb), eb = pe(.0164 * lr + .088 * lg + .8956 * lb);   // sRGB → BT.2020 (선형) → PQ
             out[row + bx + dx] = (64 + 876 * (.2627 * er + .678 * eg + .0593 * eb) + .5) | 0;
             sr += er; sg += eg; sb += eb;
