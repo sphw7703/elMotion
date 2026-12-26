@@ -197,8 +197,9 @@
 :root:is([data-gt="G1"],[data-gt="L2"],[data-gt="D2"]) #homeActions .round.holding .fill { --hp: 1; transform: none; transition: --hp .3s linear; }
 /* 다 차면 바깥에 고리가 하나 더 생긴다: 이때 손을 떼면 된다 */
 :root:is([data-gt="G1"],[data-gt="L2"],[data-gt="D2"]) #homeActions .round.ready::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid var(--c); opacity: .45; pointer-events: none; }
-/* 접는 폰: 버튼이 작아지는 만큼 그림도 줄인다 */
-:root.ui-fold:is([data-gt="G1"],[data-gt="L2"],[data-gt="D2"]) #homeActions :is(#bReset,#bPause) svg { width: 24px; height: 24px; }
+/* 접는 폰: 셋 다 같은 원으로(전체 폭은 그대로), 그림도 그만큼 줄인다 */
+:root.ui-fold:is([data-gt="G1"],[data-gt="L2"],[data-gt="D2"]) #homeActions :is(#bReset,#bPause,#bStop.sq) { width: 42px; height: 42px; padding: 0; }
+:root.ui-fold:is([data-gt="G1"],[data-gt="L2"],[data-gt="D2"]) #homeActions :is(#bReset,#bPause,#bStop) svg { width: 24px; height: 24px; }
 :root.ui-flip:is([data-gt="G1"],[data-gt="L2"],[data-gt="D2"]) #homeActions :is(#bReset,#bPause,#bStop) svg { width: 21px; height: 21px; }
 :root[data-gt="G1"] { --bn: #8f6bff; --bs: #ff4f93; } :root[data-gt="L2"] { --bn: #8574ff; --bs: #ff5f94; } :root[data-gt="D2"] { --bn: #a57bff; --bs: #ff6a3d; }
 :root[data-gt="G1"] #homeActions :is(#bReset,#bPause,#bStop) { background: linear-gradient(160deg, #fff, #f1ecff); box-shadow: 0 0 0 1px #fff, 0 6px 16px rgba(120,95,215,.28), inset 0 -3px 7px rgba(169,140,255,.16); color: #5a3fc0; }
