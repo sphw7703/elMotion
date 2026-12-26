@@ -36,7 +36,7 @@
   --accent: #ffbe5c; --on-accent: #ffdca6; --hi: #ffbe5c;
   --navy-grad: rgba(255,190,92,.16);
   --glass-border: rgba(255,200,120,.36); --glass-shadow: none;
-  --gt-r: 999px; --gt-tw: 500; --gt-ls: .21em; --gt-ts: 1.01; --gt-lab: #ffe3b8;
+  --gt-r: 999px; --gt-tw: 400; --gt-ls: .07em; --gt-ts: 1.01; --gt-lab: #ffe3b8;
   --gt-acc: #45c8ff; --gt-lat: #ff4fd8; --gt-spd: #ffb02e;
 }
 :root[data-gt="N3"].wide { --page-bg: url(assets/themes/N3-w.webp) center/cover no-repeat,#04121c; }
@@ -50,7 +50,7 @@
   --accent: #b89cff; --on-accent: #d4c4ff; --hi: #b89cff;
   --navy-grad: rgba(184,156,255,0.14);
   --glass-border: rgba(184,156,255,0.45); --glass-shadow: none;
-  --gt-r: 999px; --gt-tw: 300; --gt-ls: .07em; --gt-lab: #ffffff;
+  --gt-r: 999px; --gt-tw: 100; --gt-ls: .06em; --gt-lab: #ffffff;
   --gt-acc: #7ad7ff; --gt-lat: #ffb36b; --gt-spd: #b89cff;
 }
 :root[data-gt="L1"].wide { --page-bg: radial-gradient(circle at 8% 36%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(255,150,60,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(255,200,120,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(255,70,60,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(255,186,90,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(255,150,60,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(255,200,120,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(255,70,60,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(255,186,90,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(184,156,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(122,215,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,179,107,0.16),transparent 70%),linear-gradient(180deg,#0c0f1d 0%,#04040a 52%,#020206 100%); }
@@ -97,18 +97,29 @@
   --accent: #d83a1c; --on-accent: #ffffff; --hi: #d83a1c;
   --navy-grad: linear-gradient(180deg,#3c3d41,#26272a);
   --glass-border: rgba(255,255,255,.95); --glass-shadow: 0 10px 26px rgba(70,66,56,.2),inset 0 1px 0 #fff;
-  --gt-r: 18px; --gt-tw: 600; --gt-ls: .05em; --gt-lab: #2b2c2f;
+  --gt-r: 18px; --gt-tw: 400; --gt-ls: .07em; --gt-lab: #2b2c2f;
   --gt-acc: #ff4b2b; --gt-lat: #ff4b2b; --gt-spd: #ff4b2b;
 }
 :root[data-gt="A4"] .pill-btn:not(.danger):not(.round) { background:linear-gradient(180deg,#3c3d41,#26272a);color:#ffffff;box-shadow:0 8px 18px rgba(40,38,32,.34),inset 0 1px 0 rgba(255,255,255,.28); }
 :root[data-gt="A4"] .glass { background: rgba(247,246,243,.8); }
 :root[data-gt="A4"] .pill-btn, :root[data-gt="A4"] .rec-search { border-radius: 18px; } :root[data-gt="A4"] .glass { border-radius: 24px; }
 
-/* 제목 글꼴 (2026-12-26): 제목에 쓰는 글자만 담은 작은 파일. 게이지 숫자·본문은 NanumSquareNeo 그대로 */
+/* 제목 글꼴 (2026-12-26): 제목에 쓰는 글자만 담은 작은 파일. 본문은 NanumSquareNeo 그대로 */
 @font-face { font-family: "gt-plex"; src: url("assets/fonts/title-plex.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: "gt-hahm"; src: url("assets/fonts/title-hahm.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-:root[data-gt="G3"], :root[data-gt="A4"], :root[data-gt="D2"] { --gt-tf: "gt-plex", "NanumSquareNeo", sans-serif; }
-:root[data-gt="L1"] { --gt-tf: "gt-hahm", "NanumSquareNeo", sans-serif; }
+@font-face { font-family: "gt-orbit"; src: url("assets/fonts/title-orbit.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+/* 게이지 숫자·단위 글꼴: 숫자와 단위 글자만. 어느 테마가 무엇을 쓰는지는 themes.js TUNE[테마].num */
+@font-face { font-family: "gn-sora"; src: url("assets/fonts/num-sora.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "gn-outfit"; src: url("assets/fonts/num-outfit.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "gn-songmyung"; src: url("assets/fonts/num-songmyung.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "gn-rajdhani"; src: url("assets/fonts/num-rajdhani.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "gn-rajdhani-light"; src: url("assets/fonts/num-rajdhani-light.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "gn-orbitron"; src: url("assets/fonts/num-orbitron.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "gn-doto"; src: url("assets/fonts/num-doto.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "gn-audiowide"; src: url("assets/fonts/num-audiowide.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "gn-seg7"; src: url("assets/fonts/num-seg7.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "gn-inter-light"; src: url("assets/fonts/num-inter-light.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+:root[data-gt="G3"], :root[data-gt="N3"], :root[data-gt="D2"] { --gt-tf: "gt-plex", "NanumSquareNeo", sans-serif; }
+:root[data-gt="A4"] { --gt-tf: "gt-orbit", "NanumSquareNeo", sans-serif; }
 :root[data-gt] .triple .lbl, :root[data-gt] .incl .item .lbl, :root[data-gt] .d-row .lbl, :root[data-gt] .single .caption, :root[data-gt] #pRecords .top h2, :root[data-gt] #pSettings .top h2 { font-family: var(--gt-tf, inherit); }
 /* 공통: 게이지 제목·숫자 글꼴은 테마가 정한다 */
 :root[data-gt] .triple .lbl, :root[data-gt] .incl .item .lbl, :root[data-gt] .d-row .lbl { font-weight: var(--gt-tw); letter-spacing: var(--gt-ls); color: var(--gt-lab); }
@@ -153,6 +164,8 @@
 /* 가로 · 기록: 제목 154%, 게이지 112%, 셋을 아래로 (지름 276 기준) */
 :root[data-gt].wide .d-rows { padding-top: calc(10px + var(--g, 276px) * .1022 * var(--air, 1)); }
 :root[data-gt].wide .d-row .lbl { font-size: max(34px, var(--g, 276px) * .19); line-height: 51px; margin-bottom: calc(8px + var(--g, 276px) * .1232 * var(--air, 1)); }
+/* 샛노을 가로 기록: 제목 2px 위로 */
+:root[data-gt="N3"].wide .d-row .lbl { position: relative; top: -2px; }
 /* 넓은 제목이 옆 게이지를 밀지 않게: 칸 너비는 게이지에 맞추고 제목은 가운데에서 양쪽으로 넘친다 */
 :root[data-gt].wide .triple .item, :root[data-gt].wide .incl.top .item { width: var(--g); }
 :root[data-gt].wide .d-row { min-width: 0; grid-template-columns: minmax(0, 1fr); }

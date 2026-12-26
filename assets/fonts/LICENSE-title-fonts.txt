@@ -1,5 +1,15 @@
-title-plex.woff2, title-hahm.woff2 는 아래 글꼴에서 테마 제목에 쓰는 글자만 뽑아 이름을 바꾼 파일입니다.
+title-*.woff2 는 테마 제목에 쓰는 글자만, num-*.woff2 는 게이지 숫자와 단위에 쓰는 글자만 아래 글꼴에서 뽑아 이름을 바꾼 파일입니다.
+(num-rajdhani·num-rajdhani-light·num-orbitron·num-doto·num-songmyung 의 ²는 2를 줄여 만들었고, num-seg7 은 소수점 자리를 넓혔습니다.)
 모두 SIL Open Font License 1.1 (https://openfontlicense.org)을 따르며, 이 파일들도 같은 허가를 따릅니다.
 
-title-plex  : Copyright (c) 2017 IBM Corp. with Reserved Font Name "Plex"
-title-hahm  : Copyright 2020 The Hahmlet Project Authors (https://github.com/hyper-type/hahmlet)
+title-plex         : Copyright (c) 2017 IBM Corp. with Reserved Font Name "Plex"
+title-orbit        : Copyright 2022 The Orbit Project Authors (https://github.com/JAMO-TYPEFACE/Orbit)
+num-sora           : Copyright 2019 The Sora Project Authors (https://github.com/sora-xor/sora-font)
+num-outfit         : Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts)
+num-songmyung      : Copyright 2018 The SongMyung Project Authors
+num-rajdhani(-light): Copyright (c) 2014, Indian Type Foundry (info@indiantypefoundry.com)
+num-orbitron       : Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), with Reserved Font Name: "Orbitron"
+num-doto           : Copyright 2024 The Doto Project Authors (https://github.com/oliverlalan/Doto)
+num-audiowide      : Copyright (c) 2012, Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Names "Audiowide"
+num-seg7           : Copyright (c) 2017, keshikan (http://www.keshikan.net), with Reserved Font Name "DSEG"
+num-inter-light    : Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)

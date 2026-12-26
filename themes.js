@@ -111,46 +111,66 @@ function fitAny(kind, str, x, base, h, o) { return o.r ? fitR(kind, str, x, base
    x·y 숫자 자리(y는 글자 밑줄, 두 줄이면 y2가 아랫줄) · h 숫자 높이 · ls 자간 · ux·uy 단위 자리 · us 단위 크기 · ul 단위 자간 · w 숫자 굵기 · uw 단위 굵기(100~900, 0이면 테마 굵기. 도트 숫자에 w를 주면 나눔스퀘어네오로 바뀐다). 값이 없는 테마는 그림에 적힌 자리를 쓴다 */
 const TUNE = {   // 일곱 테마 모두 사용자가 디자인 아티팩트에서 직접 맞춘 값 (2026-12-26)
   A4: {
-    c: { x: 150, y: 160.34, h: 32.68, ls: -.6, w: 700, ux: 150, uy: 197, us: 17, ul: 0 },
+    c: { x: 150, y: 162.95, h: 37.91, ls: -.6, w: 700, ux: 150, uy: 197, us: 17, ul: 0 },
     c2: { x: 150, y: 136.33, y2: 177.79, h: 32.12, ls: -.6, w: 700, ux: 150, uy: 201.22, us: 17, ul: 0 },
     t: { x: 149, y: 198.63, h: 24.35, ls: -.5, w: 700, ux: 201.77, uy: 216.14, us: 11.5, ul: 0 },
+    num: { font: 'sora', uf: 'songmyung' },
   },
   G1: {
     c: { x: 150, y: 165.15, h: 40.97, ls: -.5, w: 500, ux: 150, uy: 193, us: 17, ul: 0, uw: 500 },
     c2: { x: 149, y: 132.92, y2: 178.37, h: 35.29, ls: .8, w: 500, ux: 150, uy: 209.62, us: 17.34, ul: 0, uw: 500 },
-    t: { x: 149, y: 197.44, h: 23.39, ls: -.5, w: 500, ux: 189.5, uy: 213.5, us: 12, ul: 0, uw: 500 },
+    t: { x: 149, y: 198.15, h: 24.79, ls: -.5, w: 500, ux: 189.5, uy: 213.5, us: 12, ul: 0, uw: 500 },
+    num: { font: 'outfit', uf: 'orbitron' },
   },
   G3: {
-    c: { x: 150, y: 168.42, h: 48.78, ls: 0, ux: 150, uy: 208, us: 17, ul: 0 },
-    c2: { x: 150, y: 134.6, y2: 194.22, h: 45.8, ls: 0, ux: 150, uy: 221.05, us: 17, ul: 0 },
-    t: { x: 157.44, y: 221.34, h: 34.65, ls: 0, ux: 230.26, uy: 235.13, us: 12, ul: 0 },
+    c: { x: 147, y: 170.92, h: 48.78, ls: 0, ux: 150, uy: 209.41, us: 20.91, ul: 0 },
+    c2: { x: 150, y: 134.6, y2: 195.14, h: 46.72, ls: 0, ux: 150, uy: 221.05, us: 17, ul: 0 },
+    t: { x: 157.44, y: 221.34, h: 34.65, ls: 0, ux: 230.26, uy: 236.18, us: 15, ul: 0 },
+    num: { uf: 'doto' },
   },
   N3: {
-    c: { x: 150, y: 164.57, h: 38.17, ls: .6, w: 100, ux: 150, uy: 210.5, us: 17, ul: .6 },
-    c2: { x: 150, y: 140.45, y2: 191.52, h: 37.07, ls: 2.2, w: 100, ux: 150, uy: 229.33, us: 17, ul: .6 },
-    t: { x: 158.5, y: 214.93, h: 26.4, ls: -.5, w: 100, ux: 217.59, uy: 229.56, us: 12, ul: .46 },
+    c: { x: 148, y: 167.42, h: 43.9, ls: .6, w: 100, ux: 150, uy: 210.5, us: 17, ul: .6 },
+    c2: { x: 150, y: 140.45, y2: 193.37, h: 38.92, ls: 2.2, w: 100, ux: 150, uy: 229.33, us: 17, ul: .6 },
+    t: { x: 155, y: 218.21, h: 33, ls: -.5, w: 100, ux: 217.59, uy: 229.56, us: 12, ul: .46 },
+    num: { font: 'seg7', uf: 'audiowide' },
   },
   L1: {
-    c: { x: 212, y: 163.09, h: 43.3, ls: -1, w: 100, ux: 188.11, uy: 196, us: 16, ul: 0 },
-    c2: { x: 194.73, y: 125.7, y2: 185.22, h: 42.48, ls: -.4, w: 100, ux: 185.89, uy: 214.33, us: 16, ul: 0 },
-    t: { x: 191, y: 204.25, h: 25.29, ls: -.5, w: 100, ux: 189.67, uy: 221.41, us: 11.5, ul: 0 },
+    c: { x: 210, y: 167.04, h: 51.09, ls: -1, w: 100, ux: 188.11, uy: 196, us: 16, ul: 0 },
+    c2: { x: 194.73, y: 121.95, y2: 186.37, h: 45.88, ls: -.4, w: 100, ux: 185.89, uy: 214.33, us: 16, ul: 0 },
+    t: { x: 207, y: 209.3, h: 35.41, ls: -.5, w: 100, ux: 189.67, uy: 221.41, us: 11.5, ul: 0 },
+    num: { font: 'rajdhani-light', uf: 'inter-light' },
   },
   L2: {
-    c: { x: 150, y: 163.08, h: 34.92, ls: 1, w: 100, ux: 150, uy: 189, us: 14.5, ul: .8 },
-    c2: { x: 150, y: 139.02, y2: 187.43, h: 32.45, ls: .6, w: 100, ux: 150, uy: 213, us: 14.5, ul: .8 },
+    c: { x: 150, y: 162.73, h: 34.22, ls: 1, w: 100, ux: 150, uy: 189, us: 14.5, ul: .8 },
+    c2: { x: 150, y: 139.02, y2: 187.43, h: 32.45, ls: .6, w: 100, ux: 155.5, uy: 213, us: 14.5, ul: .8 },
     t: { x: 147.5, y: 196.14, h: 20.52, ls: -.5, w: 100, ux: 184, uy: 208, us: 10.5, ul: .4 },
+    num: { uf: 'rajdhani' },
   },
   D2: {
     c: { x: 150, y: 169.2, h: 50.4, ls: 0, ux: 150, uy: 202.5, us: 17, ul: 0 },
     c2: { x: 149.5, y: 136.67, y2: 194.41, h: 46.1, ls: 0, ux: 150, uy: 222.27, us: 18.02, ul: .5 },
     t: { x: 154, y: 213.52, h: 29.05, ls: 0, ux: 202.5, uy: 230.5, us: 12, ul: .2 },
+    num: { uf: 'doto' },
   },
 };
 // 바늘·점·얼굴처럼 또렷한 표식이 도는 테마: 이웃 두 단계를 섞으면 표식이 두 개로 보이므로 섞지 않고 촘촘한 단계 중 가장 가까운 것을 쓴다 (app.js GTS·render.js TG)
 const SNAP = { A4: 1 };
 /* 숫자·단위 글꼴 (2026-12-26): TUNE[테마].num = { font, uf } 이름으로 고르고, 없으면 원래 글꼴(NanumSquareNeo·도트).
    NUMF[이름] = { fam: 글꼴 이름, c: 숫자 높이, b: 숫자 바닥이 기준선에서 뜬 높이, w: 0~9 너비, d: 점 너비 } (em) */
-const NUMF = {};
+const NUMF = {
+  sora: { fam: 'gn-sora', c: 0.73, b: 0, w: [0.735, 0.416, 0.614, 0.609, 0.631, 0.617, 0.654, 0.565, 0.629, 0.654], d: 0.258 },
+  songmyung: { fam: 'gn-songmyung', c: 0.619, b: 0, w: [0.493, 0.493, 0.493, 0.493, 0.493, 0.493, 0.493, 0.493, 0.493, 0.493], d: 0.3 },
+  outfit: { fam: 'gn-outfit', c: 0.7, b: 0, w: [0.655, 0.355, 0.541, 0.54, 0.599, 0.545, 0.562, 0.522, 0.548, 0.562], d: 0.29 },
+  orbitron: { fam: 'gn-orbitron', c: 0.721, b: 0, w: [0.834, 0.391, 0.83, 0.826, 0.73, 0.83, 0.82, 0.66, 0.834, 0.828], d: 0.221 },
+  seg7: { fam: 'gn-seg7', c: 0.978, b: 0, w: [0.816, 0.816, 0.816, 0.816, 0.816, 0.816, 0.816, 0.816, 0.816, 0.816], d: 0.224 },
+  audiowide: { fam: 'gn-audiowide', c: 0.7, b: 0, w: [0.925, 0.354, 0.752, 0.719, 0.773, 0.75, 0.744, 0.641, 0.746, 0.744], d: 0.205 },
+  "rajdhani-light": { fam: 'gn-rajdhani-light', c: 0.643, b: 0, w: [0.508, 0.312, 0.474, 0.493, 0.515, 0.476, 0.49, 0.367, 0.513, 0.49], d: 0.187 },
+  "inter-light": { fam: 'gn-inter-light', c: 0.728, b: 0, w: [0.604, 0.38, 0.617, 0.594, 0.612, 0.565, 0.583, 0.553, 0.604, 0.583], d: 0.276 },
+  rajdhani: { fam: 'gn-rajdhani', c: 0.643, b: 0, w: [0.528, 0.327, 0.487, 0.504, 0.533, 0.497, 0.515, 0.412, 0.533, 0.515], d: 0.199 },
+  doto: { fam: 'gn-doto', c: 0.695, b: 0, w: [0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6], d: 0.6 },
+};
+/** 이 테마가 쓰는 숫자·단위 글꼴 이름들 (영상을 만들기 전에 불러 둔다) */
+const fontsOf = id => ['font', 'uf'].map(k => numF(id, k)).filter(Boolean).map(f => f.fam);
 const numF = (id, k) => NUMF[((TUNE[id] || 0).num || 0)[k]];
 // 새 글꼴이 원래 숫자(글자꼴이나 도트)보다 넓으면 원래 너비를 넘지 않게 줄이는 비율. '1'이 넓은 글꼴도 있어 세 가지로 본다
 const numK = (nf, U) => nf ? Math.min(1, ...['888.8', '149.8', '1.25'].map(s => numW(s, U.h, U.w ? 'light' : 'pixel', U.ls) / numW(s, U.h, 'light', U.ls, nf))) : 1;
@@ -755,5 +775,5 @@ function paint(id, svg) {
     .replace(/fill="#fff" stroke="#(E1E4EF|C9CDDB|C9C6F2)"/g, `fill="${W(.09)}" stroke="${W(.24)}"`).replace(/stroke="#1B2A63"/g, 'stroke="#fff"').replace(/#5B627C/g, W(.78)).replace(/#9AA0B8/g, W(.55)).replace(/#C9CDDB/g, W(.28)).replace(/#E3E9F2/g, W(.14));
   return svg.replace(/#1B2A63/g, b);
 }
-window.GT = { tone, paint, icon: themeIcon, layer: gaugeLayer, svg: gaugeSvg, body: gaugeBody, texts: gaugeTexts, VB, META, ORDER, DATA, TUNE, NUMF, numK, SNAP, retune: () => TT.clear() };
+window.GT = { tone, paint, icon: themeIcon, layer: gaugeLayer, svg: gaugeSvg, body: gaugeBody, texts: gaugeTexts, VB, META, ORDER, DATA, TUNE, NUMF, numK, fontsOf, SNAP, retune: () => TT.clear() };
 })();
