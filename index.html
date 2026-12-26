@@ -143,8 +143,8 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 :root.wide .lift { --lw: 210px; }
 .triple { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 0 8px; }
 .triple .item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.triple .lbl { font-size: 39px; font-weight: 800; color: var(--ink-2); letter-spacing: -.02em; line-height: 1.12; }   /* 150% 확대 */
-@media (max-height: 690px) { :root:not(.wide):not(.ui-flip) .triple { gap: 6px; } :root:not(.wide):not(.ui-flip) .triple .lbl { font-size: 28px; } }
+.triple .lbl { font-size: calc(39px * var(--gt-ts, 1)); font-weight: 800; color: var(--ink-2); letter-spacing: -.02em; line-height: 1.12; }   /* 150% 확대 */
+@media (max-height: 690px) { :root:not(.wide):not(.ui-flip) .triple { gap: 6px; } :root:not(.wide):not(.ui-flip) .triple .lbl { font-size: calc(28px * var(--gt-ts, 1)); } }
 /* ───── 경사형: 직각삼각형 유리 게이지 (2026-11-26, 처음 시안의 유리 디자인) ───── */
 .tri { position: relative; width: var(--d); height: var(--d); flex: none; }
 .tri-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -663,7 +663,7 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.wide .single .caption { font-size: 46px; letter-spacing: -1px; min-height: 60px; }
 :root.wide .single .sub { font-size: 18px; max-width: 560px; }
 :root.wide .triple { flex: 1; flex-direction: row; justify-content: center; align-items: center; gap: 5vw; padding: 0; }
-:root.wide .triple .lbl { font-size: 38px; margin-bottom: 8px; }
+:root.wide .triple .lbl { font-size: calc(38px * var(--gt-ts, 1)); margin-bottom: 8px; }
 :root.wide .incl { flex: 1; justify-content: center; }
 :root.wide .incl .tris { flex-direction: row; justify-content: center; align-items: flex-start; gap: 4vw; }
 :root.wide .incl .item .lbl { font-size: 57px; margin-bottom: 12px; }   /* 2026-11-26: 150% */
@@ -740,7 +740,7 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.ui-flip .single .sub { font-size: 12.5px; max-width: 220px; }
 :root.ui-flip .lift { --lw: 92px; }
 :root.ui-flip .triple { flex: 1; flex-direction: row; justify-content: center; align-items: center; gap: 4px; padding: 0; }
-:root.ui-flip .triple .lbl { font-size: 12px; }
+:root.ui-flip .triple .lbl { font-size: calc(12px * var(--gt-ts, 1)); }
 :root.ui-flip .incl { flex: 1; justify-content: center; }
 :root.ui-flip .incl-msg { width: min(240px, 90%); }
 :root.ui-flip .incl .tris { flex-direction: row; justify-content: center; align-items: flex-start; gap: 0; }

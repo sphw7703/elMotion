@@ -69,8 +69,10 @@ function fitLbls(root) {
   (root || document).querySelectorAll(".incl.side").forEach(b => {   // 왼쪽 제목 칸: 가장 긴 제목이 들어가는 크기로 셋을 같게 (2026-12-26)
     const L = [...b.querySelectorAll(".item .lbl")], cw = parseFloat(b.style.getPropertyValue("--cw")); if (!L.length || !cw) return;
     const w = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; };
-    L.forEach(e => e.style.fontSize = "40px"); const m = Math.max(...L.map(w)), fs = Math.min(b.classList.contains("row") ? 40 : 32, Math.floor(400 * cw / (m || cw)) / 10);
-    L.forEach(e => e.style.fontSize = fs + "px");
+    L.forEach(e => e.style.fontSize = "40px"); const cs = getComputedStyle(document.documentElement), v = k => parseFloat(cs.getPropertyValue(k)) || 0, u = parseFloat(b.style.getPropertyValue("--d")) / 166;
+    const m = Math.max(...L.map(w)), fs = Math.min((b.classList.contains("row") ? 40 : 32) * (v("--gt-tri") || 1), Math.floor(400 * cw / (m || cw)) / 10);   // --gt-tri·tx·ty: 테마가 정한 경사형 제목 크기 배수와 자리 (themes.css, 게이지 166px 기준)
+    const x = clamp(v("--gt-tx") * u, 0, Math.max(0, cw - m * fs / 40)), y = v("--gt-ty") * u;
+    L.forEach(e => { e.style.fontSize = fs + "px"; e.style.transform = x || y ? `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` : ""; });
   });
   if (!(isWide() || isFlip())) return;
   const groups = new Map();

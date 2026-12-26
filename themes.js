@@ -109,7 +109,28 @@ const MARG = 2, UROW = 25;
 function fitAny(kind, str, x, base, h, o) { return o.r ? fitR(kind, str, x, base, h, o) : o.tri ? fitTri(kind, str, x, base, h, o) : fitH(kind, str, h, o); }
 /* 글자 자리 조절값 (2026-12-26): TUNE[테마] = { c: 원형 한 줄, c2: 원형 두 줄, t: 경사형 }, 칸 좌표(0~300) 기준.
    x·y 숫자 자리(y는 글자 밑줄, 두 줄이면 y2가 아랫줄) · h 숫자 높이 · ls 자간 · ux·uy 단위 자리 · us 단위 크기 · ul 단위 자간 · w 숫자 굵기 · uw 단위 굵기(100~900, 0이면 테마 굵기. 도트 숫자에 w를 주면 나눔스퀘어네오로 바뀐다). 값이 없는 테마는 그림에 적힌 자리를 쓴다 */
-const TUNE = {};
+const TUNE = {   // 샛노을·새벽별·자운·달무리는 사용자가 편집 화면에서 직접 맞춘 값 (2026-12-26)
+  N3: {
+    c: { x: 150, y: 164.57, h: 38.17, ls: .6, w: 500, ux: 150, uy: 210.5, us: 17, ul: .6 },
+    c2: { x: 150, y: 131, y2: 182.07, h: 37.07, ls: 2.2, w: 500, ux: 150, uy: 216, us: 17, ul: .6 },
+    t: { x: 149, y: 197.93, h: 25.14, ls: -.5, w: 500, ux: 149, uy: 219, us: 12, ul: .46 },
+  },
+  L1: {
+    c: { x: 192, y: 171.68, h: 39.36, ls: -1, w: 100, ux: 197, uy: 176, us: 16, ul: 0 },
+    c2: { x: 182.5, y: 143.48, y2: 203, h: 42.48, ls: -.4, w: 100, ux: 197, uy: 203.77, us: 16, ul: 0 },
+    t: { x: 191, y: 204.25, h: 25.29, ls: -.5, w: 100, ux: 196, uy: 204, us: 11.5, ul: 0 },
+  },
+  L2: {
+    c: { x: 150, y: 163.08, h: 34.92, ls: 1, w: 100, ux: 150, uy: 189, us: 14.5, ul: .8 },
+    c2: { x: 150, y: 139.02, y2: 187.43, h: 32.45, ls: .6, w: 100, ux: 150, uy: 213, us: 14.5, ul: .8 },
+    t: { x: 147.5, y: 196.14, h: 20.52, ls: -.5, w: 100, ux: 184, uy: 208, us: 10.5, ul: .4 },
+  },
+  D2: {
+    c: { x: 150, y: 169.2, h: 50.4, ls: 0, ux: 150, uy: 202.5, us: 17, ul: 0 },
+    c2: { x: 149.5, y: 136.67, y2: 194.41, h: 46.1, ls: 0, ux: 150, uy: 222.27, us: 18.02, ul: .5 },
+    t: { x: 154, y: 213.52, h: 29.05, ls: 0, ux: 202.5, uy: 230.5, us: 12, ul: .2 },
+  },
+};
 // 바늘·점·얼굴처럼 또렷한 표식이 도는 테마: 이웃 두 단계를 섞으면 표식이 두 개로 보이므로 섞지 않고 촘촘한 단계 중 가장 가까운 것을 쓴다 (app.js GTS·render.js TG)
 const SNAP = { A1: 1, A2: 1, A3: 1, A4: 1 };
 const tuneOf = (id, shape, D) => (TUNE[id] || 0)[shape === 't' ? 't' : D.main2 != null && D.main2 !== '' ? 'c2' : 'c'];
@@ -117,7 +138,7 @@ const digits = (...a) => {
   const D = CURD, U = D && D.tune;
   if (U && String(a[1]) === String(D.main)) {   // 다섯 자보다 긴 수는 '888.8' 너비에 맞춰 줄인다
     const k = U.w ? 'light' : a[0], one = (s, y) => cap(digits0(k, s, U.x, y, U.h * Math.min(1, numW('888.8', U.h, k, U.ls) / numW(s, U.h, k, U.ls)), a[5], Object.assign({}, a[6], { r: 0, tri: 0, fix: 1, ls: U.ls, wt: U.w })));
-    return one(String(D.main), U.y) + (D.main2 != null && D.main2 !== '' ? one(String(D.main2), U.y2) : '');
+    return one(String(D.main), U.y) + (U.y2 != null && D.main2 != null && D.main2 !== '' ? one(String(D.main2), U.y2) : '');
   }
   if (D && D.main2 != null && D.main2 !== '' && String(a[1]) === String(D.main)) {
     const [kind, , x, base, h0, color, o = {}] = a, s1 = String(D.main), s2 = String(D.main2), side = o.anchor === 'end' || o.anchor === 'start', U = side ? 0 : o.tri ? 13 : UROW + (o.u2 || 0), gapK = .34;   // 삼각형은 안쪽이 좁아 단위 자리를 덜 잡는다
@@ -646,16 +667,20 @@ STYLES.A3 = { name: '길눈', def: { c: '#ffd21f', bg: '#0e0f11' }, vars: [{ c: 
     // 맨 앞: 가는 쪽을 가리키는 화살표 표찰
     const p = tk.at(v), a = Math.atan2(p.ty, p.tx) * 180 / PI, q = g.c ? 1 : .66;
     s += `<g transform="translate(${F(p.x)} ${F(p.y)}) rotate(${F(a)}) scale(${q})"><rect x="-13" y="-12" width="26" height="24" rx="6.5" fill="${c}" stroke="${bg}" stroke-width="4"/><path d="M-4 -5.5L3 0L-4 5.5" fill="none" stroke="${bg}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></g>`;
-    const flap = (str, base, h) => { const k = Math.min(1, 164 / numW(String(str), h, 'bold', -1.2)); return cap(`<text x="150" y="${F(base - h * (1 - k) / 2)}" font-size="${F(h * k / .727)}" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="-1.2" style="font-feature-settings:'tnum' 0,'ss01' 0">${str}</text>`); };   // 넘김판 너비에 맞춘 숫자
-    const uw = D.unit === 'gal' ? 40 : 60, tag = (x, y, w, h, rx) => cap(`<rect x="${F(x - w / 2)}" y="${F(y)}" width="${w}" height="${h}" rx="${rx}" fill="${c}"/>`);
+    const U = D.tune || {}, flap = (str, base, h) => { const ls = U.ls == null ? -1.2 : U.ls, k = Math.min(1, (U.h ? 164 * U.h / (two ? 34 : 48) : 164) / numW(String(str), h, 'bold', ls)); return cap(`<text x="${F(U.x || 150)}" y="${F(base - h * (1 - k) / 2)}" font-size="${F(h * k / .727)}" font-weight="${U.w || 700}" fill="#fff" text-anchor="middle" letter-spacing="${ls}" style="font-feature-settings:'tnum' 0,'ss01' 0">${str}</text>`); };   // 넘김판 너비에 맞춘 숫자
+    const uw = D.unit === 'gal' ? 40 : 60, tag = (x, y, w, h, rx) => cap(`<rect x="${F(x - w / 2)}" y="${F(y)}" width="${F(w)}" height="${F(h)}" rx="${F(rx)}" fill="${c}"/>`);
+    // 단위 표찰: 글자 자리(x, y)와 크기(fs)를 따라 표찰도 같이 움직인다
+    const lab = (x, y, fs, w, h, up, rx, f0) => { const k = (U.us || fs) / f0, X = U.us ? U.ux : x, Y = U.us ? U.uy : y; return tag(X, Y - up * k, w * k, h * k, rx * k) + cap(T0(X, Y, D.unit, U.us || fs, U.uw || 800, bg, { ls: U.ul })); };
     if (g.c) {
       const y0 = two ? 76 : 97, h = two ? 118 : 76, uy = y0 + h + 9;   // 넘김판: 두 줄이면 위아래 칸
       const mid = y0 + h / 2;   // 틈과 경첩은 숫자 밑에: 작은 화면에서 숫자에 줄이 그어진 것처럼 보이지 않게
-      s += cap(`<rect x="58" y="${y0}" width="184" height="${h}" rx="13" fill="#24262a"/><rect x="58" y="${mid}" width="184" height="${h / 2}" rx="13" fill="#191a1d"/><rect x="58" y="${mid}" width="184" height="14" fill="#191a1d"/><rect x="58" y="${mid - 1}" width="184" height="2" fill="${bg}"/><rect x="58" y="${mid - 7}" width="5" height="14" rx="1.5" fill="${bg}"/><rect x="237" y="${mid - 7}" width="5" height="14" rx="1.5" fill="${bg}"/>`);
-      s += two ? flap(D.main, y0 + 46, 34) + flap(D.main2, y0 + 106, 34) : flap(D.main, mid + 24, 48);
-      s += tag(150, uy, uw + 14, 24, 7) + cap(T0(150, uy + 17.4, D.unit, 15.5, 800, bg));
+      // 숫자를 옮기거나 키우면 넘김판도 따라간다 (TUNE)
+      const cy = U.h ? (two ? (U.y + U.y2 - U.h) / 2 + 2 : U.y - U.h / 2) : mid, kx = U.h ? U.h / (two ? 34 : 48) : 1, ky = U.h && two ? (U.y2 - U.y) / 60 : kx, mv = U.h ? ` transform="translate(${F(U.x)} ${F(cy)}) scale(${kx.toFixed(3)} ${ky.toFixed(3)}) translate(-150 ${-mid})"` : '';
+      s += cap(`<g${mv}><rect x="58" y="${y0}" width="184" height="${h}" rx="13" fill="#24262a"/><rect x="58" y="${mid}" width="184" height="${h / 2}" rx="13" fill="#191a1d"/><rect x="58" y="${mid}" width="184" height="14" fill="#191a1d"/><rect x="58" y="${mid - 1}" width="184" height="2" fill="${bg}"/><rect x="58" y="${mid - 7}" width="5" height="14" rx="1.5" fill="${bg}"/><rect x="237" y="${mid - 7}" width="5" height="14" rx="1.5" fill="${bg}"/></g>`);
+      s += two ? flap(D.main, U.y || y0 + 46, U.h || 34) + flap(D.main2, U.y2 || y0 + 106, U.h || 34) : flap(D.main, U.y || mid + 24, U.h || 48);
+      s += lab(150, uy + 17.4, 15.5, uw + 14, 24, 17.4, 7, 15.5);
     } else {
-      s += digits('bold', D.main, TX.main[0], TX.main[1] - 4, TX.h + 1, '#fff', { tri: [18, 3], ls: -.8 }) + tag(TX.unit[0], TX.unit[1] - 9.5, uw - 8, 16.5, 5) + cap(T0(TX.unit[0], TX.unit[1] + 2.8, D.unit, 11.5, 800, bg));
+      s += digits('bold', D.main, TX.main[0], TX.main[1] - 4, TX.h + 1, '#fff', { tri: [18, 3], ls: -.8 }) + lab(TX.unit[0], TX.unit[1] + 2.8, 11.5, uw - 8, 16.5, 12.3, 5, 11.5);
     }
     return s;
   } };

@@ -36,7 +36,7 @@
   --accent: #ffbe5c; --on-accent: #ffdca6; --hi: #ffbe5c;
   --navy-grad: rgba(255,190,92,.16);
   --glass-border: rgba(255,200,120,.36); --glass-shadow: none;
-  --gt-r: 999px; --gt-tw: 300; --gt-ls: .03em; --gt-lab: #ffe3b8;
+  --gt-r: 999px; --gt-tw: 700; --gt-ls: .14em; --gt-ts: 1.01; --gt-lab: #ffe3b8;
   --gt-acc: #45c8ff; --gt-lat: #ff4fd8; --gt-spd: #ffb02e;
 }
 :root[data-gt="N3"].wide { --page-bg: url(assets/themes/N3-w.webp) center/cover no-repeat,#04121c; }
@@ -50,7 +50,7 @@
   --accent: #b89cff; --on-accent: #d4c4ff; --hi: #b89cff;
   --navy-grad: rgba(184,156,255,0.14);
   --glass-border: rgba(184,156,255,0.45); --glass-shadow: none;
-  --gt-r: 999px; --gt-tw: 300; --gt-ls: -.01em; --gt-lab: #ffffff;
+  --gt-r: 999px; --gt-tw: 300; --gt-ls: 0em; --gt-lab: #ffffff;
   --gt-acc: #7ad7ff; --gt-lat: #ffb36b; --gt-spd: #b89cff;
 }
 :root[data-gt="L1"].wide { --page-bg: radial-gradient(circle at 8% 36%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(255,150,60,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(255,200,120,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(255,70,60,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(255,186,90,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(255,150,60,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(255,200,120,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(255,70,60,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(255,186,90,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(184,156,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(122,215,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,179,107,0.16),transparent 70%),linear-gradient(180deg,#0c0f1d 0%,#04040a 52%,#020206 100%); }
@@ -64,7 +64,7 @@
   --accent: #6b4bff; --on-accent: #fff; --hi: #6b4bff;
   --navy-grad: radial-gradient(circle at 35% 30%,#9f8aff,#6b4bff 60%,#4936ad);
   --glass-border: rgba(255,255,255,.14); --glass-shadow: none;
-  --gt-r: 999px; --gt-tw: 300; --gt-ls: -.01em; --gt-lab: #ffffff;
+  --gt-r: 999px; --gt-tw: 100; --gt-ls: .08em; --gt-ts: .94; --gt-lab: #ffffff;
   --gt-acc: #38d0ff; --gt-lat: #ff6a9e; --gt-spd: #5b42ff;
 }
 :root[data-gt="L2"].wide { --page-bg: radial-gradient(circle at 8% 36%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(178,132,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(208,170,255,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(120,92,255,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(190,150,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(178,132,255,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(208,170,255,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(120,92,255,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(190,150,255,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(107,75,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(56,208,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,106,158,0.16),transparent 70%),linear-gradient(180deg,#111623 0%,#0b0e14 52%,#07080c 100%); }
@@ -80,7 +80,7 @@
   --accent: #a57bff; --on-accent: #fff; --hi: #a57bff;
   --navy-grad: linear-gradient(135deg,#d6c4ff,#a57bff 60%,#7959be);
   --glass-border: rgba(255,255,255,.14); --glass-shadow: none;
-  --gt-r: 999px; --gt-tw: 800; --gt-ls: -.01em; --gt-lab: #ffffff;
+  --gt-r: 999px; --gt-tw: 800; --gt-ls: .05em; --gt-tri: 1.07; --gt-tx: 47; --gt-lab: #ffffff;
   --gt-acc: #2fd6ff; --gt-lat: #ff6a3d; --gt-spd: #a57bff;
 }
 :root[data-gt="D2"].wide { --page-bg: url(assets/themes/D2-w.webp) center/cover no-repeat,#120a26; }
@@ -146,9 +146,11 @@
 /* 제목 글꼴 (2026-12-26): 제목에 쓰는 글자만 담은 작은 파일. 게이지 숫자·본문은 NanumSquareNeo 그대로 */
 @font-face { font-family: "gt-gowun"; src: url("assets/fonts/title-gowun.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "gt-plex"; src: url("assets/fonts/title-plex.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "gt-hahm"; src: url("assets/fonts/title-hahm.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "gt-jua"; src: url("assets/fonts/title-jua.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 :root[data-gt="G1"] { --gt-tf: "gt-gowun", "NanumSquareNeo", sans-serif; }
-:root[data-gt="G3"], :root[data-gt="A4"] { --gt-tf: "gt-plex", "NanumSquareNeo", sans-serif; }
+:root[data-gt="G3"], :root[data-gt="A4"], :root[data-gt="D2"] { --gt-tf: "gt-plex", "NanumSquareNeo", sans-serif; }
+:root[data-gt="L1"] { --gt-tf: "gt-hahm", "NanumSquareNeo", sans-serif; }
 :root[data-gt="A2"] { --gt-tf: "gt-jua", "NanumSquareNeo", sans-serif; }
 :root[data-gt] .triple .lbl, :root[data-gt] .incl .item .lbl, :root[data-gt] .d-row .lbl, :root[data-gt] .single .caption, :root[data-gt] #pRecords .top h2, :root[data-gt] #pSettings .top h2 { font-family: var(--gt-tf, inherit); }
 /* 공통: 게이지 제목·숫자 글꼴은 테마가 정한다 */
