@@ -10,9 +10,9 @@
 ## 배포본
 - **푸시된 것 0.18.52** (main 92ab552, CACHE v186, EVAL_VER 49). 아래 줄들은 0.18.21 무렵 기록이라 테마 이름 등은 옛것일 수 있음.
 - **로컬만(미푸시, 다음은 0.18.53 / v187): 게이지 테마 개편** (2026-12-26)
-  - 남은 테마 10종 `ORDER`: A1 물마루 · A2 볕뉘 · A3 길눈 · A4 조약돌(새로 만듦) · G1 하늬서리 · G3 살얼음(제목 글꼴 고운돋움 · IBM Plex Sans KR 확정) · N3 샛노을 · L1 새벽별 · L2 자운 · D2 달무리. N1·N2·D1·D3·D4는 사용자 요청으로 삭제(저장돼 있던 사람은 기본 테마로).
-  - A1~A4는 표식이 또렷해 이웃 단계를 섞지 않음(`GT.SNAP`, 앱 `GTS.LVS` 96단계 · 영상 `TG.vg` 480칸). 두 줄 숫자 간격은 digits 옵션 `k2`·`u2`.
-  - 테마 디자인 아티팩트(열 테마 모두 보기 + 글자 편집): https://claude.ai/artifact/9yerdcVuDDqVzoTo3FzHuM (slug 48b216fd-d683-434e-8deb-b3e0ad7a6ba4). 사용자가 고친 N3·L1·L2·D2 값(`tunes` 모음, 2026-12-26 06:17 UTC까지)은 앱에 다 넣었음: themes.js `TUNE`, themes.css `--gt-tw/ls/tf/ts/tri/tx/ty`. 새로 고치는 값은 `db_list` collection `edits`에 `base: "r2"`로 쌓인다(ls·크기는 앱의 지금 값 기준). 앱에 넣은 뒤에는 편집 화면의 `BASE`를 올려 두 번 더해지지 않게 할 것. A3의 넘김판·단위 표찰도 `TUNE`을 따라 움직인다.
+  - 남은 테마 7종 `ORDER`: A4 조약돌 · G1 하늬서리 · G3 살얼음 · N3 샛노을 · L1 새벽별 · L2 자운 · D2 달무리. 물마루(A1)·볕뉘(A2)·길눈(A3)은 사용자 지시로 삭제(2026-12-26, 배포된 적 없음). 그 전에 N1·N2·D1·D3·D4도 사용자 요청으로 삭제. 지운 테마를 골라 둔 기기는 기본 테마로 돌아간다.
+  - A4는 표식이 또렷해 이웃 단계를 섞지 않음(`GT.SNAP`, 앱 `GTS.LVS` 96단계 · 영상 `TG.vg` 480칸). 두 줄 숫자 간격은 digits 옵션 `u2`.
+  - 테마 디자인 아티팩트(가로·세로로 모두 보기 + 편집): https://claude.ai/artifact/9yerdcVuDDqVzoTo3FzHuM (slug 48b216fd-d683-434e-8deb-b3e0ad7a6ba4). 일곱 테마의 `c`·`c2`·`t`(숫자·단위)와 세로 제목 값은 앱에 다 넣었음(themes.js `TUNE`, themes.css `--gt-tw/ls/tf/ts/dy/tri/tx/ty`, `edits` 모음 base r2까지). 지금 편집 바탕은 `base: "r3"`. 새 값의 `w.c`·`w.c2`·`w.t`가 가로 화면(1280×800 px 기준): 제목 `ts`(%)·`tx`·`ty`, 게이지 `gs`(%)·`gy`(제목·평가까지 함께)·`gap`(바깥 두 게이지를 벌리는 거리). 아직 앱에는 가로 전용 값이 없으므로, 사용자가 다 고쳤다고 하면 `:root.wide` 변수로 옮긴다. 제목 글꼴·자간과 숫자·단위는 가로·세로가 같은 값을 쓴다. 앱에 넣은 뒤에는 편집 화면의 `BASE`를 올릴 것.
     `ttl`의 `size`·`dy`는 원형 제목, `ts`·`tx`·`ty`는 경사형 제목(휴대폰 393폭 px 기준: 기본 32px, 칸 너비 170, 게이지 166).
   - 게이지 테마의 경사 측정 화면은 왼쪽 제목 칸 + 오른쪽 게이지 칸(app.js `side`, index.html `.incl.side`, 제목 크기는 `fitLbls`가 칸에 맞춤). 기본 테마(옆에 숫자가 있음)·플립 커버·기록 화면·영상은 예전 배치 그대로.
   - 눌러 보는 테스트본: https://claude.ai/artifact/6k9iCuvXVoaTYAtEyFXNoJ

@@ -6,7 +6,7 @@
   --accent: #a98cff; --on-accent: #fff; --hi: #a98cff;
   --navy-grad: linear-gradient(135deg,#d4c6ff,#a98cff);
   --glass-border: rgba(255,255,255,.9); --glass-shadow: 0 6px 22px rgba(60,80,120,.14);
-  --gt-r: 999px; --gt-tw: 300; --gt-ls: -.01em; --gt-lab: #262a35;
+  --gt-r: 999px; --gt-tw: 500; --gt-ls: -.01em; --gt-lab: #262a35;
   --gt-acc: #a98cff; --gt-lat: #ff5fa2; --gt-spd: #2fb7a8;
 }
 :root[data-gt="G1"].wide { --page-bg: radial-gradient(60% 18% at 22% 7%,rgba(255,255,255,0.9),transparent 70%),radial-gradient(48% 16% at 88% 15%,rgba(255,255,255,0.75),transparent 70%),radial-gradient(42% 22% at 12% 34%,rgba(169,140,255,0.45),transparent 72%),radial-gradient(40% 20% at 92% 44%,rgba(110,214,186,0.4),transparent 72%),radial-gradient(46% 18% at 30% 70%,rgba(169,140,255,0.35),transparent 72%),radial-gradient(40% 16% at 85% 70%,rgba(255,95,162,0.38),transparent 72%),linear-gradient(180deg,#b7d1ee 0%,#eef2f8 46%,#e2e0f9 100%); }
@@ -20,7 +20,7 @@
   --accent: #6d84a8; --on-accent: #575e68; --hi: #9db7ff;
   --navy-grad: #ffffff;
   --glass-border: rgba(255,255,255,.9); --glass-shadow: 0 6px 22px rgba(60,80,120,.14);
-  --gt-r: 16px; --gt-tw: 700; --gt-ls: -.01em; --gt-lab: #262a35;
+  --gt-r: 16px; --gt-tw: 700; --gt-ls: -.01em; --gt-ts: .93; --gt-dy: 1.5px; --gt-lab: #262a35;
   --gt-acc: #9db7ff; --gt-lat: #ffe27a; --gt-spd: #9db7ff;
 }
 :root[data-gt="G3"].wide { --page-bg: radial-gradient(60% 18% at 22% 7%,rgba(255,255,255,0.9),transparent 70%),radial-gradient(48% 16% at 88% 15%,rgba(255,255,255,0.75),transparent 70%),radial-gradient(42% 22% at 12% 34%,rgba(157,183,255,0.45),transparent 72%),radial-gradient(40% 20% at 92% 44%,rgba(110,214,186,0.4),transparent 72%),radial-gradient(46% 18% at 30% 70%,rgba(157,183,255,0.35),transparent 72%),radial-gradient(40% 16% at 85% 70%,rgba(255,226,122,0.38),transparent 72%),linear-gradient(180deg,#a4c1e2 0%,#aebdd0 46%,#bdcadb 100%); }
@@ -36,7 +36,7 @@
   --accent: #ffbe5c; --on-accent: #ffdca6; --hi: #ffbe5c;
   --navy-grad: rgba(255,190,92,.16);
   --glass-border: rgba(255,200,120,.36); --glass-shadow: none;
-  --gt-r: 999px; --gt-tw: 700; --gt-ls: .14em; --gt-ts: 1.01; --gt-lab: #ffe3b8;
+  --gt-r: 999px; --gt-tw: 500; --gt-ls: .14em; --gt-ts: 1.01; --gt-lab: #ffe3b8;
   --gt-acc: #45c8ff; --gt-lat: #ff4fd8; --gt-spd: #ffb02e;
 }
 :root[data-gt="N3"].wide { --page-bg: url(assets/themes/N3-w.webp) center/cover no-repeat,#04121c; }
@@ -88,47 +88,8 @@
 :root[data-gt="D2"] .pill-btn:not(.danger):not(.round) { background:linear-gradient(135deg,#d6c4ff,#a57bff 60%,#7959be);color:#fff;box-shadow:0 0 22px rgba(165,123,255,0.55),0 6px 18px rgba(0,0,0,.4); }
 :root[data-gt="D2"] .glass { background: rgba(9,12,38,.5); }
 
-/* ───── 애플 디자인 어워드 수상작의 특징을 옮긴 테마 4종 (2026-12-26) ───── */
-:root[data-gt="A1"] {
-  --page-bg: radial-gradient(90% 34% at 50% 0%,rgba(255,196,150,.5),transparent 72%),linear-gradient(180deg,#5b6aa8 0%,#27508f 34%,#12356e 62%,#081c42 100%);
-  --bg: #0b2350; --surface: rgba(8,30,72,.52); --surface-2: rgba(255,255,255,0.12); --sheet: #0a2048;
-  --ink: #ffffff; --ink-2: rgba(255,255,255,.82); --ink-3: rgba(255,255,255,.6); --line: rgba(255,255,255,0.14);
-  --accent: #6fd6ff; --on-accent: #05264a; --hi: #6fd6ff;
-  --navy-grad: linear-gradient(180deg,#8fe0ff,#3fbdf6);
-  --glass-border: rgba(150,215,255,.3); --glass-shadow: none;
-  --gt-r: 999px; --gt-tw: 600; --gt-ls: -.015em; --gt-lab: #ffffff;
-  --gt-acc: #ffb27a; --gt-lat: #5fe6c4; --gt-spd: #4cc9ff;
-}
-:root[data-gt="A1"] .pill-btn:not(.danger):not(.round) { background:linear-gradient(180deg,#8fe0ff,#3fbdf6);color:#05264a;box-shadow:0 8px 22px rgba(20,120,200,.38); }
-:root[data-gt="A1"] .glass { background: rgba(8,30,72,.52); }
-:root[data-gt="A2"] {
-  --page-bg: radial-gradient(38% 20% at 16% 12%,rgba(255,224,140,.75),transparent 72%),radial-gradient(34% 18% at 86% 30%,rgba(196,226,170,.7),transparent 72%),radial-gradient(44% 20% at 20% 64%,rgba(255,205,170,.55),transparent 72%),radial-gradient(40% 18% at 90% 82%,rgba(255,226,150,.6),transparent 72%),linear-gradient(180deg,#fff6e0 0%,#fdf0da 55%,#f8e6cc 100%);
-  --bg: #fdf0da; --surface: rgba(255,252,244,.82); --surface-2: rgba(255,244,222,.95); --sheet: #fff8ea;
-  --ink: #43362a; --ink-2: rgba(67,54,42,.8); --ink-3: rgba(67,54,42,.6); --line: rgba(67,54,42,.13);
-  --accent: #3f9a5f; --on-accent: #ffffff; --hi: #3f9a5f;
-  --navy-grad: #4aa66a;
-  --glass-border: rgba(255,255,255,.95); --glass-shadow: 0 8px 24px rgba(150,110,50,.16);
-  --gt-r: 999px; --gt-tw: 700; --gt-ls: -.01em; --gt-lab: #43362a;
-  --gt-acc: #ff9a52; --gt-lat: #f2809c; --gt-spd: #59b877;
-}
-:root[data-gt="A2"] .pill-btn:not(.danger):not(.round) { background:#4aa66a;color:#ffffff;box-shadow:0 6px 0 #37824f,0 12px 22px rgba(70,120,60,.24); }
-:root[data-gt="A2"] .glass { background: rgba(255,252,244,.82); }
-:root[data-gt="A2"] .glass { border-radius: 28px; }
-:root[data-gt="A3"] {
-  --page-bg: repeating-linear-gradient(180deg,rgba(255,255,255,.028) 0 1px,transparent 1px 64px),linear-gradient(180deg,#1c1e22 0%,#15171a 50%,#101113 100%);
-  --bg: #15171a; --surface: #1d1f23; --surface-2: rgba(255,255,255,0.12); --sheet: #17191c;
-  --ink: #ffffff; --ink-2: rgba(255,255,255,.82); --ink-3: rgba(255,255,255,.6); --line: rgba(255,255,255,0.14);
-  --accent: #ffd21f; --on-accent: #111214; --hi: #ffd21f;
-  --navy-grad: #ffd21f;
-  --glass-border: rgba(255,255,255,.1); --glass-shadow: none;
-  --gt-r: 10px; --gt-tw: 800; --gt-ls: -.03em; --gt-lab: #ffffff;
-  --gt-acc: #3ddc84; --gt-lat: #5db8ff; --gt-spd: #ffd21f;
-}
-:root[data-gt="A3"] .pill-btn:not(.danger):not(.round) { background:#ffd21f;color:#111214;box-shadow:none; }
-:root[data-gt="A3"] .glass { background: #1d1f23; }
-:root[data-gt="A2"] .tog-text, :root[data-gt="A4"] .tog-text { color: var(--ink); }
-:root[data-gt="A3"] .pill-btn { box-shadow: none; }
-:root[data-gt="A3"] .pill-btn, :root[data-gt="A3"] .round-btn, :root[data-gt="A3"] .rec-search { border-radius: 12px; } :root[data-gt="A3"] .glass { border-radius: 14px; }
+/* ───── 애플 디자인 어워드 수상작의 특징을 옮긴 테마 (2026-12-26) ───── */
+:root[data-gt="A4"] .tog-text { color: var(--ink); }
 :root[data-gt="A4"] {
   --page-bg: radial-gradient(80% 40% at 20% 0%,rgba(255,255,255,.9),transparent 70%),linear-gradient(160deg,#eceae6 0%,#dedcd6 55%,#cfccc5 100%);
   --bg: #dedcd6; --surface: rgba(247,246,243,.8); --surface-2: rgba(255,255,255,.75); --sheet: #efeeea;
@@ -144,14 +105,10 @@
 :root[data-gt="A4"] .pill-btn, :root[data-gt="A4"] .rec-search { border-radius: 18px; } :root[data-gt="A4"] .glass { border-radius: 24px; }
 
 /* 제목 글꼴 (2026-12-26): 제목에 쓰는 글자만 담은 작은 파일. 게이지 숫자·본문은 NanumSquareNeo 그대로 */
-@font-face { font-family: "gt-gowun"; src: url("assets/fonts/title-gowun.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "gt-plex"; src: url("assets/fonts/title-plex.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "gt-hahm"; src: url("assets/fonts/title-hahm.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: "gt-jua"; src: url("assets/fonts/title-jua.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-:root[data-gt="G1"] { --gt-tf: "gt-gowun", "NanumSquareNeo", sans-serif; }
 :root[data-gt="G3"], :root[data-gt="A4"], :root[data-gt="D2"] { --gt-tf: "gt-plex", "NanumSquareNeo", sans-serif; }
 :root[data-gt="L1"] { --gt-tf: "gt-hahm", "NanumSquareNeo", sans-serif; }
-:root[data-gt="A2"] { --gt-tf: "gt-jua", "NanumSquareNeo", sans-serif; }
 :root[data-gt] .triple .lbl, :root[data-gt] .incl .item .lbl, :root[data-gt] .d-row .lbl, :root[data-gt] .single .caption, :root[data-gt] #pRecords .top h2, :root[data-gt] #pSettings .top h2 { font-family: var(--gt-tf, inherit); }
 /* 공통: 게이지 제목·숫자 글꼴은 테마가 정한다 */
 :root[data-gt] .triple .lbl, :root[data-gt] .incl .item .lbl, :root[data-gt] .d-row .lbl { font-weight: var(--gt-tw); letter-spacing: var(--gt-ls); color: var(--gt-lab); }
@@ -166,9 +123,6 @@
 :root[data-gt="L1"] { --orb-a: #1d1733; --pop: rgba(20,15,38,.95); --orb: radial-gradient(circle at 50% 32%, #1d1733, #06050c 78%); --orb-rim: rgba(184,156,255,.5); --orb-glow: rgba(160,125,255,.34); }
 :root[data-gt="L2"] { --orb-a: #241c78; --pop: rgba(18,17,50,.95); --eye: #b9adff; --orb: radial-gradient(circle at 50% 50%, #04050a 46%, #241c78); --orb-rim: rgba(150,135,255,.65); --orb-glow: rgba(107,75,255,.45); }
 :root[data-gt="D2"] { --orb-a: #33215f; --pop: rgba(26,20,60,.95); --eye: #d3beff; --orb: radial-gradient(circle at 50% 32%, #33215f, #110a26 78%); --orb-rim: rgba(200,175,255,.6); --orb-glow: rgba(165,123,255,.4); }
-:root[data-gt="A1"] { --orb-a: #1c4480; --pop: rgba(14,42,92,.96); --eye: #9fe3ff; --orb: linear-gradient(180deg, #2a5a9c, #0b2350); --orb-rim: rgba(150,220,255,.6); --orb-glow: rgba(70,190,255,.36); }
-:root[data-gt="A2"] { --pop: rgba(255,250,239,.98); --eye: #3f9a5f; --orb: #fffaf0; --orb-rim: #ffffff; --orb-glow: rgba(190,140,60,.32); }
-:root[data-gt="A3"] { --orb-a: #26282d; --pop: rgba(32,34,39,.98); --eye: #ffd21f; --orb: #101113; --orb-rim: #ffd21f; --orb-glow: rgba(0,0,0,0); }
 :root[data-gt="A4"] { --pop: rgba(245,244,240,.98); --eye: #d83a1c; --orb: linear-gradient(160deg, #ffffff, #d4d1ca); --orb-rim: #ffffff; --orb-glow: rgba(70,66,56,.34); }
 
 :root[data-gt] .nav-orb, :root[data-gt].has-theme-bg .nav-orb { background: var(--orb) !important; border: 1.2px solid var(--orb-rim); box-shadow: 0 0 22px var(--orb-glow), 0 8px 18px -6px rgba(0,0,0,.4); }

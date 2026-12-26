@@ -143,7 +143,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible { outline: 2
 :root.wide .lift { --lw: 210px; }
 .triple { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 0 8px; }
 .triple .item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.triple .lbl { font-size: calc(39px * var(--gt-ts, 1)); font-weight: 800; color: var(--ink-2); letter-spacing: -.02em; line-height: 1.12; }   /* 150% 확대 */
+.triple .lbl { position: relative; top: var(--gt-dy, 0px); font-size: calc(39px * var(--gt-ts, 1)); font-weight: 800; color: var(--ink-2); letter-spacing: -.02em; line-height: 1.12; }   /* 150% 확대 */
 @media (max-height: 690px) { :root:not(.wide):not(.ui-flip) .triple { gap: 6px; } :root:not(.wide):not(.ui-flip) .triple .lbl { font-size: calc(28px * var(--gt-ts, 1)); } }
 /* ───── 경사형: 직각삼각형 유리 게이지 (2026-11-26, 처음 시안의 유리 디자인) ───── */
 .tri { position: relative; width: var(--d); height: var(--d); flex: none; }

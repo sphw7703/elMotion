@@ -390,7 +390,7 @@ const gt = {
 };
 /* 테마 배경 이미지(높음·극한): 무작위 3×3 분할 크롭 + 스와이프 이동 + 첫 1프레임 8px 단순 가우시안 블러 후 동결 */
 var bgFx = {
-  FILES: { A1: "A1.jpg", A2: "A2.jpg", A3: "A3.jpg", A4: "A4.jpg", G1: "G1.jpg", G3: "G3.jpg", N3: "N3.jpg", L1: "L1.jpg", L2: "L2.jpg", D2: "D2.jpg" },
+  FILES: { A4: "A4.jpg", G1: "G1.jpg", G3: "G3.jpg", N3: "N3.jpg", L1: "L1.jpg", L2: "L2.jpg", D2: "D2.jpg" },
   _raf: 0,
   file() {
     if (!gt.on) return theme.resolved() === "dark" ? "base-dark.jpg" : "base-light.jpg";
@@ -450,7 +450,7 @@ const SVGNS = "http://www.w3.org/2000/svg";
     예전에는 값이 바뀔 때마다 시안 SVG를 통째로 다시 그려 L1·L2가 특히 느렸다. 이제 값을 몇 단계(LV)로 나눠 단계마다 한 번만 비트맵으로 그려 두고,
     화면에서는 그 비트맵을 골라 붙인다(단계 사이는 겹쳐 부드럽게). 글자·숫자는 가벼운 SVG를 위에 따로 얹는다. */
 const GTS = {
-  LVS: { L2: 48, L1: 48, A1: 96, A2: 96, A3: 96, A4: 96 },   // A1~A4: 섞지 않고 가까운 단계를 쓰므로 촘촘히 (GT.SNAP). L1·L2: 구워 둔 테마(경사형)의 단계 수 (tools/bake-themes.py가 이 값을 읽어 굽는다. 2026-12-08: 24·32 → 48, 뚝뚝 끊겨 보이던 것을 부드럽게)
+  LVS: { L2: 48, L1: 48, A4: 96 },   // A4: 섞지 않고 가까운 단계를 쓰므로 촘촘히 (GT.SNAP). L1·L2: 구워 둔 테마(경사형)의 단계 수 (tools/bake-themes.py가 이 값을 읽어 굽는다. 2026-12-08: 24·32 → 48, 뚝뚝 끊겨 보이던 것을 부드럽게)
   GAP: { D2: 30 },                            // 한 장 그린 뒤 쉬는 시간(ms): 그 사이에 화면이 움직인다
   BAKED: { L1: 1, L2: 1 },                    // 한 장 그리는 데 오래 걸려 미리 구워 둔 테마 (assets/themes/s/<테마>-<모양>-<종류>.webp, 한 칸 384px)
   lv(id) { return this.LVS[id] || 40; },
