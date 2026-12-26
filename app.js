@@ -66,10 +66,16 @@ const isFlip = () => uiMode() === "flip";
 function fitLbls(root) {
   const all = (root || document).querySelectorAll(".incl .item .lbl, .triple .lbl");
   all.forEach(e => { e.style.fontSize = ""; });
+  (root || document).querySelectorAll(".incl.side").forEach(b => {   // 왼쪽 제목 칸: 가장 긴 제목이 들어가는 크기로 셋을 같게 (2026-12-26)
+    const L = [...b.querySelectorAll(".item .lbl")], cw = parseFloat(b.style.getPropertyValue("--cw")); if (!L.length || !cw) return;
+    const w = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; };
+    L.forEach(e => e.style.fontSize = "40px"); const m = Math.max(...L.map(w)), fs = Math.min(b.classList.contains("row") ? 40 : 32, Math.floor(400 * cw / (m || cw)) / 10);
+    L.forEach(e => e.style.fontSize = fs + "px");
+  });
   if (!(isWide() || isFlip())) return;
   const groups = new Map();
   all.forEach(e => {
-    if (e.closest(".incl") && !e.closest(".incl.row")) return;
+    if (e.closest(".incl.side") || e.closest(".incl") && !e.closest(".incl.row")) return;
     const lim = e.closest(".triple") ? (e.parentElement.querySelector(".sphere,.tg") || e.parentElement).getBoundingClientRect().width * 1.15 : e.clientWidth;
     if (!lim) return;
     let fs = parseFloat(getComputedStyle(e).fontSize), f0 = fs;
@@ -1354,8 +1360,15 @@ const home = {
       //  세로: 제목을 게이지 오른쪽 위 빈자리에 얹어 세로 공간을 아낀다 / 가로: 왼쪽 숫자를 앞 게이지의 빗변 옆 빈자리에 겹쳐 놓는다
       const old = wide ? clamp(Math.min(innerHeight - 300, (innerWidth - 220) / 3.9), 130, 300) : clamp((innerHeight - 60 - 70 - 110 - 3 * 76) / 3, 96, 170);
       const fit = wide ? Math.min((innerWidth - 60) / 3.97, innerHeight - 380) : Math.min((innerHeight - 250 - 3 * 34) / 3, innerWidth - 24 - 112 - 46);
-      const size = flip ? Math.round(Math.max(60, Math.min((innerWidth - 56 - 8 - 28 - 8) / 3.97, innerHeight - 200))) : Math.round(Math.max(90, Math.min(old * 1.3, fit)));
-      body.innerHTML = `<div class="incl ${wide || flip ? "row" : ""}" style="--d:${size}px"><div class="incl-msg" id="inclMsg"><div class="glass"><h3></h3><p></p><span class="pill"></span></div></div>
+      let size = flip ? Math.round(Math.max(60, Math.min((innerWidth - 56 - 8 - 28 - 8) / 3.97, innerHeight - 200))) : Math.round(Math.max(90, Math.min(old * 1.3, fit)));
+      // 게이지 테마 (2026-12-26 사용자 요청): 왼쪽 제목 칸 + 오른쪽 게이지 칸. 플립 커버는 좁아서 그대로 위에 둔다
+      const side = gt.on && !flip, cg = 10, ig = 34; let cw = 0;
+      if (side) {
+        const aw = wide ? (Math.min(innerWidth, 1500) - 72 - 2 * ig) / 3 : Math.min(innerWidth - 44, 420);   // 제목 + 게이지가 쓸 너비
+        size = Math.round(wide ? clamp(Math.min(aw * .6, innerHeight - 260), 90, 300) : Math.max(90, Math.min(size, aw * .54)));
+        cw = Math.round(Math.min(aw - cg - size, wide ? 210 : 180));
+      }
+      body.innerHTML = `<div class="incl ${wide || flip ? "row" : ""} ${side ? "side" : ""}" style="--d:${size}px;--cw:${cw}px;--cg:${cg}px;--ig:${ig}px"><div class="incl-msg" id="inclMsg"><div class="glass"><h3></h3><p></p><span class="pill"></span></div></div>
         <div class="tris">${[["acc", "가감속도", "m/s²"], ["lat", "종합 흔들림", "gal"], ["spd", "속력", "m/min"]].map(([k, t, u], i) =>
           `<div class="item fade-in" style="animation-delay:${0.1 + i * 0.1}s"><div class="lbl">${t}</div><div class="g" id="tg-${k}"></div></div>`).join("")}</div></div>`;
       this.tris = {}; this.liveAt = {};
