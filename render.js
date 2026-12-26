@@ -98,10 +98,10 @@ const videoMaker = (() => {
       const fs = this.fillStyle; if (typeof fs !== "string") return false;
       const tr = this.getTransform(), sc = Math.hypot(tr.a, tr.b) || 1, m = /(?:^|\s)(\d{3})\s+([\d.]+)px/.exec(this.font), sz = m ? +m[2] : 20;
       const w = mw != null ? Math.min(mw, this.measureText(t).width) : this.measureText(t).width, pad = Math.ceil(lw + sz * .4), asc = sz * 1.2;
-      const W = Math.ceil((w + 2 * pad) * sc), H = Math.ceil((asc + sz * .6 + 2 * pad) * sc);
+      const W = Math.ceil((w + 2 * pad) * sc), H = Math.ceil((asc + sz * 1.3 + 2 * pad) * sc);
       if (!LAY) LAY = document.createElement("canvas"); if (LAY.width < W) LAY.width = W; if (LAY.height < H) LAY.height = H;
       const lg = LAY.getContext("2d"); lg.setTransform(1, 0, 0, 1, 0, 0); lg.clearRect(0, 0, LAY.width, LAY.height); lg.setTransform(sc, 0, 0, sc, 0, 0);
-      lg.font = this.font; lg.textAlign = "left"; lg.textBaseline = "alphabetic"; try { lg.letterSpacing = this.letterSpacing; lg.fontKerning = this.fontKerning; } catch (e) { /* 무시 */ }
+      lg.font = this.font; lg.textAlign = "left"; lg.textBaseline = this.textBaseline; try { lg.letterSpacing = this.letterSpacing; lg.fontKerning = this.fontKerning; } catch (e) { /* 무시 */ }
       lg.lineJoin = "round"; lg.miterLimit = 2; lg.lineWidth = lw; lg.strokeStyle = "#fff"; lg.fillStyle = fs;
       const bx = pad, by = pad + asc;
       mw == null ? lg.strokeText(t, bx, by) : lg.strokeText(t, bx, by, mw); mw == null ? lg.fillText(t, bx, by) : lg.fillText(t, bx, by, mw);
@@ -395,6 +395,7 @@ const videoMaker = (() => {
     g.save(); g.translate(x, y); g.scale(k, k);
     const chipH = 52, cx0 = 30, cy0 = 26; g.font = F(800, 22); const tw = g.measureText("AI 평가").width, chipW = 22 + 24 + 9 + tw + 22;
     const a0 = g.globalAlpha, M = g.getTransform(), sc = Math.hypot(M.a, M.b), R = chipH / 2, ccx = cx0 + chipW / 2, ccy = cy0 + chipH / 2;
+    VG.HDR.pill = { x: M.a * cx0 + M.e, y: M.d * cy0 + M.f, w: M.a * chipW, h: M.d * chipH, a: a0 };   // HDR에서 밝게 올릴 알약 자리 (화면 픽셀, 2026-12-26)
     // 칩 = 앱의 유리 구슬 칩 (2026-11-25 사용자 지정 시안), 앱 30px 칩의 약 1.7배. P.dark면 다크, 아니면 라이트
     const D = P.dark;
     // 바깥 빛 — 다크: -6px 0 16px -5px c1 75% · 6px 2px 16px -5px c4 80% / 라이트: -6px 2px 14px -6px c1 90% · 6px 3px 14px -6px c5 90%
@@ -509,7 +510,7 @@ void main() {
     HDR: {
       CODECS: ["hvc1.2.4.L150.B0", "hvc1.2.4.L153.B0", "hvc1.2.4.L156.B0"],   // 10비트 HEVC: 2560×1190 60프레임은 레벨 5.0 이상 (크롬은 윈도우에서 8비트 HEVC만 되는 경우가 많다)
       VP9: ["vp09.02.51.10", "vp09.02.41.10", "vp09.02.10.10"],               // 10비트 VP9 프로파일 2: 크롬 소프트웨어 인코더가 어디서나 받아 준다 (2026-12-11)
-      GAIN: 1.8, REF: 203, N: 4096, T: null,   // GAIN: 가장 밝은 흰색을 SDR 흰색의 (1+GAIN)배(약 570니트)까지 올린다
+      GAIN: 1.8, PILL: 1.4, REF: 203, N: 4096, T: null,   // GAIN: 가장 밝은 흰색을 SDR 흰색의 (1+GAIN)배(약 570니트)까지 올린다
       CS: { primaries: "bt2020", transfer: "pq", matrix: "bt2020-ncl", fullRange: false },
       use(themeOn) { return !themeOn; },   // 기본 테마(영상은 항상 라이트 디자인)만 HDR, 게이지 테마를 켠 영상은 SDR (2026-12-11)
       /** 10비트 프레임과 HEVC 인코더를 이 기기가 받아 주는지. 안 되면 null */
@@ -522,20 +523,26 @@ void main() {
       },
       tabs() {
         if (this.T) return this.T;
-        const N = this.N, lin = new Float32Array(256), fac = new Float32Array(256), pq = new Float32Array(N + 1), xmax = (1 + this.GAIN) * this.REF / 1e4;
+        const N = this.N, lin = new Float32Array(256), fac = new Float32Array(256), pq = new Float32Array(N + 1), xmax = (1 + this.GAIN) * this.PILL * this.REF / 1e4;
         for (let i = 0; i < 256; i++) { const v = i / 255, l = v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4), x = Math.min(1, Math.max(0, (l - .7) / .3)); lin[i] = l; fac[i] = 1 + this.GAIN * x * x * (3 - 2 * x); }
         const m1 = .1593017578125, m2 = 78.84375, c1 = .8359375, c2 = 18.8515625, c3 = 18.6875;
         for (let i = 0; i <= N; i++) { const x = xmax * (i / N) * (i / N), y = Math.pow(x, m1); pq[i] = Math.pow((c1 + c2 * y) / (1 + c3 * y), m2); }
         return (this.T = { lin, fac, pq, S: N / Math.sqrt(xmax) });
       },
       /** 8비트 sRGB 색(RGBX) → 10비트 4:2:0 (BT.2020·PQ·제한 범위). out: Uint16Array(W×H×1.5), 값은 아래 10비트 */
-      toI420P10(src, W, H, out) {
+      pill: null,   // 'AI 평가' 알약: 색이 있어 흰색 올림을 거의 못 받아 둘레 카드보다 어두웠다 → 이 자리만 흰색 배율의 PILL배까지 올려 카드보다 밝게 한다
+      toI420P10(src, W, H, out, P) {   // P: 밝게 올릴 알약 자리 (시뮬레이션 영상은 안 넘긴다)
+        const R = P ? P.h / 2 : 0, top = (1 + this.GAIN) * this.PILL;
         const { lin, fac, pq, S } = this.tabs(), N = this.N, k = this.REF / 1e4, UP = W * H, cw = W >> 1, VP = UP + cw * (H >> 1);
         const pe = x => { const q = (Math.sqrt(x) * S + .5) | 0; return pq[q > N ? N : q]; };
         for (let by = 0; by < H; by += 2) for (let bx = 0; bx < W; bx += 2) {
           let sr = 0, sg = 0, sb = 0;
           for (let dy = 0; dy < 2; dy++) { const row = (by + dy) * W; for (let dx = 0; dx < 2; dx++) {
-            const j = (row + bx + dx) * 4, r = src[j], g = src[j + 1], b = src[j + 2], m = r > g ? (r > b ? r : b) : (g > b ? g : b), f = fac[m] * k, lr = lin[r] * f, lg = lin[g] * f, lb = lin[b] * f;
+            const j = (row + bx + dx) * 4, r = src[j], g = src[j + 1], b = src[j + 2], m = r > g ? (r > b ? r : b) : (g > b ? g : b); let f = fac[m];
+            if (P) { const px = bx + dx + .5, py = by + dy + .5; if (px > P.x - 1 && px < P.x + P.w + 1 && py > P.y - 1 && py < P.y + P.h + 1) {
+              const cov = R + .5 - Math.hypot(px - Math.max(P.x + R, Math.min(px, P.x + P.w - R)), py - P.y - R);
+              if (cov > 0) f += (top - f) * Math.min(1, cov) * P.a; } }
+            f *= k; const lr = lin[r] * f, lg = lin[g] * f, lb = lin[b] * f;
             const er = pe(.6274 * lr + .3293 * lg + .0433 * lb), eg = pe(.0691 * lr + .9195 * lg + .0114 * lb), eb = pe(.0164 * lr + .088 * lg + .8956 * lb);   // sRGB → BT.2020 (선형) → PQ
             out[row + bx + dx] = (64 + 876 * (.2627 * er + .678 * eg + .0593 * eb) + .5) | 0;
             sr += er; sg += eg; sb += eb;
@@ -814,7 +821,7 @@ void main() {
     T.chartsIn = T.cardsIn + allCards.length * T.cardGap;                // 카드 9개에 이어 그래프 4개가 차례로 (한 물결)
     let tNum = 0;   // 숫자 올라가기는 모션 블러 4장에 걸쳐 같은 값으로 (숫자끼리 겹쳐 번지지 않게)
     const drawFrame = t => {
-      g.setTransform(U, 0, 0, U, 0, 0); g.globalAlpha = 1; g.filter = "none";
+      VG.HDR.pill = null; g.setTransform(U, 0, 0, U, 0, 0); g.globalAlpha = 1; g.filter = "none";
       background(g, P);
       // ── 장면 1: 게이지
       const kOut = ease(seg(t, T.gOut, T.gOut + .55));
@@ -945,7 +952,7 @@ void main() {
         if (gs) [f1, f2] = gs.frames(fcv, Object.assign({ alpha: "discard" }, ts));
         else {
           VG.cpuSplit(fg.getImageData(0, 0, OW, OH).data, OW, OH, colBuf, matBuf, has);
-          if (isHdr) { VG.HDR.toI420P10(colBuf, OW, OH, hbuf); f1 = new VideoFrame(hbuf, Object.assign({ format: "I420P10", codedWidth: OW, codedHeight: OH, colorSpace: VG.HDR.CS }, ts)); }
+          if (isHdr) { VG.HDR.toI420P10(colBuf, OW, OH, hbuf, VG.HDR.pill); f1 = new VideoFrame(hbuf, Object.assign({ format: "I420P10", codedWidth: OW, codedHeight: OH, colorSpace: VG.HDR.CS }, ts)); }
           else f1 = new VideoFrame(colBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts));
           f2 = new VideoFrame(matBuf, Object.assign({ format: "RGBX", codedWidth: OW, codedHeight: OH }, ts));
         }
