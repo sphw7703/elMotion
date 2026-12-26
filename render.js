@@ -186,7 +186,7 @@ const videoMaker = (() => {
         const at = {}; m[2].replace(/([\w-]+)="([^"]*)"/g, (_, k, v) => (at[k] = v));
         g.fillStyle = fill(at.fill);
         if (m[1] === "text") {
-          g.font = `${at["font-weight"] || 400} ${(+at["font-size"] || 12) * sc}px "NanumSquareNeo", sans-serif`; g.textAlign = at["text-anchor"] === "end" ? "right" : at["text-anchor"] === "start" ? "left" : "center"; g.textBaseline = "alphabetic";
+          g.font = `${at["font-weight"] || 400} ${(+at["font-size"] || 12) * sc}px ${at["font-family"] ? at["font-family"] + ", " : ""}"NanumSquareNeo", sans-serif`; g.textAlign = at["text-anchor"] === "end" ? "right" : at["text-anchor"] === "start" ? "left" : "center"; g.textBaseline = "alphabetic";
           try { g.letterSpacing = `${(+at["letter-spacing"] || 0) * sc}px`; } catch (e) { /* 글자 간격 미지원 */ }
           g.fillText(m[3] || "", X(+at.x), Y(+at.y)); try { g.letterSpacing = "0px"; } catch (e) { /* 무시 */ }
         } else if (m[1] === "rect") { g.beginPath(); rrPath(g, X(+at.x), Y(+at.y), +at.width * sc, +at.height * sc, (+at.rx || 0) * sc); g.fill(); }

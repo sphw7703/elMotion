@@ -148,11 +148,18 @@ const TUNE = {   // 일곱 테마 모두 사용자가 디자인 아티팩트에�
 };
 // 바늘·점·얼굴처럼 또렷한 표식이 도는 테마: 이웃 두 단계를 섞으면 표식이 두 개로 보이므로 섞지 않고 촘촘한 단계 중 가장 가까운 것을 쓴다 (app.js GTS·render.js TG)
 const SNAP = { A4: 1 };
+/* 숫자·단위 글꼴 (2026-12-26): TUNE[테마].num = { font, uf } 이름으로 고르고, 없으면 원래 글꼴(NanumSquareNeo·도트).
+   NUMF[이름] = { fam: 글꼴 이름, c: 숫자 높이, b: 숫자 바닥이 기준선에서 뜬 높이, w: 0~9 너비, d: 점 너비 } (em) */
+const NUMF = {};
+const numF = (id, k) => NUMF[((TUNE[id] || 0).num || 0)[k]];
+// 새 글꼴이 원래 숫자(글자꼴이나 도트)보다 넓으면 원래 너비를 넘지 않게 줄이는 비율. '1'이 넓은 글꼴도 있어 세 가지로 본다
+const numK = (nf, U) => nf ? Math.min(1, ...['888.8', '149.8', '1.25'].map(s => numW(s, U.h, U.w ? 'light' : 'pixel', U.ls) / numW(s, U.h, 'light', U.ls, nf))) : 1;
 const tuneOf = (id, shape, D) => (TUNE[id] || 0)[shape === 't' ? 't' : D.main2 != null && D.main2 !== '' ? 'c2' : 'c'];
 const digits = (...a) => {
   const D = CURD, U = D && D.tune;
   if (U && String(a[1]) === String(D.main)) {   // 다섯 자보다 긴 수는 '888.8' 너비에 맞춰 줄인다
-    const k = U.w ? 'light' : a[0], one = (s, y) => cap(digits0(k, s, U.x, y, U.h * Math.min(1, numW('888.8', U.h, k, U.ls) / numW(s, U.h, k, U.ls)), a[5], Object.assign({}, a[6], { r: 0, tri: 0, fix: 1, ls: U.ls, wt: U.w })));
+    const nf = D.nf, k = nf || U.w ? 'light' : a[0], q = numK(nf, U);
+    const one = (s, y) => cap(digits0(k, s, U.x, y - U.h * (1 - q) / 2, U.h * q * Math.min(1, numW('888.8', U.h, k, U.ls, nf) / numW(s, U.h, k, U.ls, nf)), a[5], Object.assign({}, a[6], { r: 0, tri: 0, fix: 1, ls: U.ls, wt: U.w, nf })));
     return one(String(D.main), U.y) + (U.y2 != null && D.main2 != null && D.main2 !== '' ? one(String(D.main2), U.y2) : '');
   }
   if (D && D.main2 != null && D.main2 !== '' && String(a[1]) === String(D.main)) {
@@ -172,9 +179,10 @@ const digits = (...a) => {
 /* 긴 숫자 맞춤 (2026-12-07): 숫자 높이는 시안의 짧은 숫자(87.4 따위) 기준이라 분속 1000 m 이상(1000.0)이면 게이지 밖으로 나갔다.
    o.ref자(기본 5자, '888.8')를 넘는 숫자는 폭이 그 자리에 들어가도록 높이를 줄인다. 글자꼴 숫자 폭은 NanumSquareNeo 실측(em 단위) */
 const NUMW = [.71, .46, .67, .69, .72, .67, .69, .63, .72, .69];
-function numW(str, h, kind, ls) {
+// nf: 고른 숫자 글꼴(NUMF). 이때 8은 가장 넓은 숫자의 너비로 친다 (gaugeTexts가 자릿수 모양을 8로 잰다)
+function numW(str, h, kind, ls, nf) {
   if (kind === 'pixel' || kind === 'dot') return textW(str, h, kind);
-  const fs = h / .727; let w = 0; for (const ch of str) w += (ch >= '0' && ch <= '9' ? NUMW[+ch] : ch === '.' ? .24 : ch === '-' ? .46 : .6) * fs + ls;
+  const fs = h / (nf ? nf.c - nf.b : .727), N = nf ? nf.w : NUMW; let w = 0; for (const ch of str) w += (ch === '8' && nf ? Math.max(...N) : ch >= '0' && ch <= '9' ? N[+ch] : ch === '.' ? (nf ? nf.d : .24) : ch === '-' ? .46 : .6) * fs + ls;
   return w;
 }
 function fitH(kind, str, h, o) {
@@ -210,6 +218,7 @@ function fitTri(kind, str, x, base, h, o) {
 function digits0(kind, str, x, base, h, color, o = {}) {
   const anchor = o.anchor || 'middle'; h = o.fix ? h : o.r ? fitR(kind, String(str), x, base, h, o) : o.tri ? fitTri(kind, String(str), x, base, h, o) : fitH(kind, String(str), h, o);
   if (kind === 'thin' || kind === 'light' || kind === 'bold' || kind === 'regular') {
+    if (o.nf) { const n = o.nf, fs = h / (n.c - n.b); return `<text x="${F(x)}" y="${F(base + n.b * fs)}" font-family="${n.fam}" font-size="${F(fs)}" font-weight="400" fill="${color}" text-anchor="${anchor}" letter-spacing="${o.ls}" style="font-feature-settings:'tnum' 0,'ss01' 0">${str}</text>`; }
     const wt = o.wt || { thin: 200, light: 300, regular: 400, bold: 700 }[kind];
     return `<text x="${F(x)}" y="${F(base)}" font-size="${F(h / .727)}" font-weight="${wt}" fill="${color}" text-anchor="${anchor}" letter-spacing="${o.fix ? o.ls : o.ls || (kind === 'bold' ? -1 : -.5)}" style="font-feature-settings:'tnum' 0,'ss01' 0">${str}</text>`;
   }
@@ -234,11 +243,11 @@ let MODE = 0, COL = [];
 const cap = r => { if (MODE === 1) return ''; if (MODE === 2) { COL.push(r); return ''; } return r; };
 const T = (...a) => {
   const D = CURD;   // 두 줄 숫자일 때 단위 글자 자리 (위 digits 주석)
-  if (D && D.tune && a[2] === D.unit) { const U = D.tune; a[0] = U.ux; a[1] = U.uy; a[3] = U.us; a[4] = U.uw || a[4]; a[6] = Object.assign({}, a[6], { ls: U.ul }); }
+  if (D && D.tune && a[2] === D.unit) { const U = D.tune; a[0] = U.ux; a[1] = U.uy; a[3] = U.us; a[4] = U.uw || a[4]; a[6] = Object.assign({}, a[6], { ls: U.ul, f: D.uf && D.uf.fam }); }
   else if (D && D.ub != null && typeof a[2] === 'string' && a[2].toUpperCase() === String(D.unit).toUpperCase()) a[1] = D.side ? D.ub : Math.max(a[1], D.ub + 10 + a[3] * .8);
   return cap(T0(...a));
 };
-const T0 = (x, y, str, fs, wt, fill, o = {}) => `<text x="${F(x)}" y="${F(y)}" font-size="${fs}" font-weight="${wt}" fill="${fill}" text-anchor="${o.a || 'middle'}" letter-spacing="${o.ls || 0}">${str}</text>`;
+const T0 = (x, y, str, fs, wt, fill, o = {}) => `<text x="${F(x)}" y="${F(y)}"${o.f ? ` font-family="${o.f}"` : ''} font-size="${fs}" font-weight="${o.f ? 400 : wt}" fill="${fill}" text-anchor="${o.a || 'middle'}" letter-spacing="${o.ls || 0}">${str}</text>`;
 
 /* ---------- 측정값 ---------- */
 const DATA = {
@@ -653,7 +662,7 @@ const ORDER = ["A4", "G1", "G3", "N3", "L1", "L2", "D2"];
 /** 한 게이지의 SVG 문자열. shape: 'c' 원형 / 't' 경사형, kind: spd·acc·lat, D: { v: 0~1, main: '문자', unit } */
 function gaugeSvg(id, shape, kind, D) {
   const S = STYLES[id], M = META[id], col = M.col[kind];
-  const base = DATA[shape][kind], d = Object.assign({}, base, { a: ['', ''], b: ['', ''], sub: '', cap: '', up: '', left: null, bot: null, lite: true, kind }, D); d.tune = tuneOf(id, shape, d);
+  const base = DATA[shape][kind], d = Object.assign({}, base, { a: ['', ''], b: ['', ''], sub: '', cap: '', up: '', left: null, bot: null, lite: true, kind }, D); d.tune = tuneOf(id, shape, d); d.nf = numF(id, 'font'); d.uf = numF(id, 'uf');
   // 원형은 viewBox 전체, 경사형은 삼각형(80~292, 18~246) 둘레만 잘라 앱의 정사각 칸에 꽉 차게
   const vb = shape === 'c' ? '6 6 288 288' : '62 8 248 248';
   CURD = d; let body; try { body = S.draw(shape, d, col); } finally { CURD = null; }
@@ -661,7 +670,7 @@ function gaugeSvg(id, shape, kind, D) {
 }
 /** 영상용: 글자·숫자를 뺀 게이지 몸통(PNG로 바꿀 SVG)과, 글자·숫자 조각들(SVG 조각 문자열) */
 function drawIn(id, shape, kind, D, mode) {
-  const S = STYLES[id], M = META[id], base = DATA[shape][kind], d = Object.assign({}, base, { a: ['', ''], b: ['', ''], sub: '', cap: '', up: '', left: null, bot: null, lite: true }, D); d.tune = tuneOf(id, shape, d);
+  const S = STYLES[id], M = META[id], base = DATA[shape][kind], d = Object.assign({}, base, { a: ['', ''], b: ['', ''], sub: '', cap: '', up: '', left: null, bot: null, lite: true }, D); d.tune = tuneOf(id, shape, d); d.nf = numF(id, 'font'); d.uf = numF(id, 'uf');
   MODE = mode; COL = []; CURD = d; let s; try { s = S.draw(shape, d, M.col[kind]); } finally { MODE = 0; CURD = null; } const out = COL; COL = [];
   return mode === 1 ? s : out;
 }
@@ -746,5 +755,5 @@ function paint(id, svg) {
     .replace(/fill="#fff" stroke="#(E1E4EF|C9CDDB|C9C6F2)"/g, `fill="${W(.09)}" stroke="${W(.24)}"`).replace(/stroke="#1B2A63"/g, 'stroke="#fff"').replace(/#5B627C/g, W(.78)).replace(/#9AA0B8/g, W(.55)).replace(/#C9CDDB/g, W(.28)).replace(/#E3E9F2/g, W(.14));
   return svg.replace(/#1B2A63/g, b);
 }
-window.GT = { tone, paint, icon: themeIcon, layer: gaugeLayer, svg: gaugeSvg, body: gaugeBody, texts: gaugeTexts, VB, META, ORDER, DATA, TUNE, SNAP, retune: () => TT.clear() };
+window.GT = { tone, paint, icon: themeIcon, layer: gaugeLayer, svg: gaugeSvg, body: gaugeBody, texts: gaugeTexts, VB, META, ORDER, DATA, TUNE, NUMF, numK, SNAP, retune: () => TT.clear() };
 })();
