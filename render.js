@@ -151,6 +151,7 @@ const videoMaker = (() => {
       const px = opt.px || 768; if (px !== this.px) { this.px = px; this.cache.clear(); this.bytes = 0; }
       onProgress && onProgress(1);
     },
+    vg(id) { return GT.SNAP[id] ? this.VG * 4 : this.VG; },   // 또렷한 표식이 도는 테마는 섞지 않고 네 배 촘촘한 칸을 쓴다 (2026-12-26)
     free() { this.cache.clear(); this.texts.clear(); this.need.clear(); this.bytes = 0; this.tmp = this.rc = null; },
     key(id, sh, k, i) { return `${id}|${sh}|${k}|${this.px}|${i}`; },
     /** i칸의 그림. 없으면 null을 주고 만들 것을 적어 둔다(settle이 만든 뒤 프레임을 다시 그린다) */
@@ -165,7 +166,7 @@ const videoMaker = (() => {
       for (let n = 0; n < jobs.length; n += 3) {
         await Promise.all(jobs.slice(n, n + 3).map(async ([key, id, sh, k, i]) => {
           if (i < 0) { await ROT.load(id, k, px, false); return; }   // 돌려 그리는 원형의 겹 (2026-12-11: 영상 전용 그림을 없애고 앱 게이지 원안 그대로)
-          const f = Math.round(px * (1 + 2 * PADV)), c = await GTS.raster(GT.body(id, sh, k, { v: i / this.VG, lite: false }, f, PADV), f);
+          const f = Math.round(px * (1 + 2 * PADV)), c = await GTS.raster(GT.body(id, sh, k, { v: i / this.vg(id), lite: false }, f, PADV), f);
           if (c) { this.cache.set(key, c); this.bytes += f * f * 4; }
         }));
         await new Promise(r => setTimeout(r, 0));
@@ -195,7 +196,7 @@ const videoMaker = (() => {
     },
     draw(...a) { OUTL.n++; try { return this.draw0(...a); } finally { OUTL.n--; } },
     draw0(g, P, sh, kind, x, y, d, level, main, unit, main2) {
-      const id = P.tg, VG = this.VG, spin = ROT.has(id, sh), pos = Math.max(0, Math.min(1, level)) * VG, i0 = Math.floor(pos), f = pos - i0;
+      const id = P.tg, VG = this.vg(id), snap = GT.SNAP[id], spin = ROT.has(id, sh), pos = Math.max(0, Math.min(1, level)) * VG, i0 = snap ? Math.round(pos) : Math.floor(pos), f = snap ? 0 : pos - i0;
       const A = spin ? null : this.get(id, sh, kind, i0), B = !spin && f > .002 && i0 < VG ? this.get(id, sh, kind, i0 + 1) : null;
       if (spin) {   // 원형 L1·L2: 칸을 섞지 않고 값 그대로 돌려 그린다
         const px = this.px, L = ROT.peek(id, kind, px, false);

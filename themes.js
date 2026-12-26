@@ -87,7 +87,7 @@ function alphaStroke(tk, t0, t1, w, color, a0, a1, n = 60, cap = 'butt') {
 }
 const blur = (id, s) => `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${s}"/></filter>`;
 
-/* ---------- 숫자 글꼴: 글자 / 7세그먼트 / 픽셀 / 도트 ---------- */
+/* ---------- 숫자 글꼴: 글자 / 픽셀 / 도트 ---------- */
 const FONT5x7 = {
   '0': ['01110', '10001', '10001', '10001', '10001', '10001', '01110'], '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
   '2': ['01110', '10001', '00001', '00010', '00100', '01000', '11111'], '3': ['11111', '00010', '00100', '00010', '00001', '10001', '01110'],
@@ -96,47 +96,39 @@ const FONT5x7 = {
   '8': ['01110', '10001', '10001', '01110', '10001', '10001', '01110'], '9': ['01110', '10001', '10001', '01111', '00001', '00010', '01100'],
   '.': ['0', '0', '0', '0', '0', '0', '1'], '-': ['000', '000', '000', '111', '000', '000', '000'],
 };
-/* 세그먼트 숫자 (2026-12-22 새로 그림). 모두 높이에 대한 비율: cw 칸 너비 · th 굵기 · sk 기울기 · gap 획 사이 틈 · adv 글자 간격 · dot 점 자리.
-   seg = 육각 획(밤이슬), dew = 둥근 획(구슬비). 영상은 polygon·rect·circle만 읽으므로(render.js frag) path를 쓰지 않는다 */
-const SK = { seg: { cw: .54, th: .15, sk: .07, gap: .018, adv: .69, dot: .24 }, dew: { cw: .54, th: .13, sk: 0, adv: .71, dot: .25, round: 1 } };
-const SEGON = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcfgd', '-': 'g' };
-const segW = (str, h, K) => [...str].reduce((w, ch) => w + (ch === '.' ? K.dot : K.adv) * h, 0) - (K.adv - K.cw) * h;
-function segOne(n, K, h, x, top, fill) {
-  const W = K.cw * h, t = K.th * h, m = h / 2;
-  if (K.round) {
-    const g = t * .62, v = m - 1.35 * g, lo = m + .35 * g, w = W - 2 * g;
-    const r = { a: [g, 0, w, t], g: [g, m - t / 2, w, t], d: [g, h - t, w, t], f: [0, g, t, v], b: [W - t, g, t, v], e: [0, lo, t, v], c: [W - t, lo, t, v] }[n];
-    return `<rect x="${F(x + r[0])}" y="${F(top + r[1])}" width="${F(r[2])}" height="${F(r[3])}" rx="${F(t / 2)}" fill="${fill}"/>`;
-  }
-  const g = K.gap * h, q = t / 2;
-  const hz = y => [[q + g, y], [t + g, y - q], [W - t - g, y - q], [W - q - g, y], [W - t - g, y + q], [t + g, y + q]];
-  const vt = (a, y0, y1) => [[a, y0 + g], [a + q, y0 + g + q], [a + q, y1 - g - q], [a, y1 - g], [a - q, y1 - g - q], [a - q, y0 + g + q]];
-  const pts = { a: () => hz(q), g: () => hz(m), d: () => hz(h - q), f: () => vt(q, q, m), b: () => vt(W - q, q, m), e: () => vt(q, m, h - q), c: () => vt(W - q, m, h - q) }[n]();
-  return `<polygon points="${pts.map(([a, b]) => `${F(x + a + (h - b) * K.sk)},${F(top + b)}`).join(' ')}" fill="${fill}"/>`;
-}
 function textW(str, h, kind) {
   if (kind === 'pixel' || kind === 'dot') { const cell = h / 7; let w = 0; for (const ch of str) w += ((FONT5x7[ch] || FONT5x7['0'])[0].length + 1) * cell; return w - cell; }
-  if (SK[kind]) return segW(str, h, SK[kind]);
   return 0;
 }
 // 가운데 정렬 기준 x (anchor: middle/start/end)
 let CURD = null;   // 지금 그리는 게이지의 값 (main2가 있으면 숫자를 두 줄로: 위 = main(가속), 아래 = main2(감속))
 /* 두 줄 숫자 (2026-12-11): 안쪽 도형(원 r · 삼각형 tri)에 최소 여백(MARG)만 두고 두 줄이 들어가는 가장 큰 높이로 키운다.
-   단위 글자가 숫자 아래 가운데에 오는 테마는 그 자리를 뺀 만큼 숫자를 위로 올리고 단위를 숫자 밑으로 내린다(CURD.ub). 단위가 숫자 오른쪽 옆인 테마(anchor end)는 아랫줄 밑에 맞춘다 */
+   단위 글자가 숫자 아래 가운데에 오는 테마는 그 자리를 뺀 만큼 숫자를 위로 올리고 단위를 숫자 밑으로 내린다(CURD.ub). 단위가 숫자 오른쪽 옆인 테마(anchor end)는 아랫줄 밑에 맞춘다.
+   o.k2 = 두 줄일 때 처음 높이 배수(기본 1.25) · o.u2 = 두 줄일 때 단위를 더 내리는 거리 */
 const MARG = 2, UROW = 25;
 function fitAny(kind, str, x, base, h, o) { return o.r ? fitR(kind, str, x, base, h, o) : o.tri ? fitTri(kind, str, x, base, h, o) : fitH(kind, str, h, o); }
+/* 글자 자리 조절값 (2026-12-26): TUNE[테마] = { c: 원형 한 줄, c2: 원형 두 줄, t: 경사형 }, 칸 좌표(0~300) 기준.
+   x·y 숫자 자리(y는 글자 밑줄, 두 줄이면 y2가 아랫줄) · h 숫자 높이 · ls 자간 · ux·uy 단위 자리 · us 단위 크기 · ul 단위 자간. 값이 없는 테마는 그림에 적힌 자리를 쓴다 */
+const TUNE = {};
+// 바늘·점·얼굴처럼 또렷한 표식이 도는 테마: 이웃 두 단계를 섞으면 표식이 두 개로 보이므로 섞지 않고 촘촘한 단계 중 가장 가까운 것을 쓴다 (app.js GTS·render.js TG)
+const SNAP = { A1: 1, A2: 1, A3: 1, A4: 1 };
+const tuneOf = (id, shape, D) => (TUNE[id] || 0)[shape === 't' ? 't' : D.main2 != null && D.main2 !== '' ? 'c2' : 'c'];
 const digits = (...a) => {
-  const D = CURD;
+  const D = CURD, U = D && D.tune;
+  if (U && String(a[1]) === String(D.main)) {   // 다섯 자보다 긴 수는 '888.8' 너비에 맞춰 줄인다
+    const one = (s, y) => cap(digits0(a[0], s, U.x, y, U.h * Math.min(1, numW('888.8', U.h, a[0], U.ls) / numW(s, U.h, a[0], U.ls)), a[5], Object.assign({}, a[6], { r: 0, tri: 0, fix: 1, ls: U.ls })));
+    return one(String(D.main), U.y) + (D.main2 != null && D.main2 !== '' ? one(String(D.main2), U.y2) : '');
+  }
   if (D && D.main2 != null && D.main2 !== '' && String(a[1]) === String(D.main)) {
-    const [kind, , x, base, h0, color, o = {}] = a, s1 = String(D.main), s2 = String(D.main2), side = o.anchor === 'end' || o.anchor === 'start', U = side ? 0 : o.tri ? 13 : UROW, gapK = .34;   // 삼각형은 안쪽이 좁아 단위 자리를 덜 잡는다
+    const [kind, , x, base, h0, color, o = {}] = a, s1 = String(D.main), s2 = String(D.main2), side = o.anchor === 'end' || o.anchor === 'start', U = side ? 0 : o.tri ? 13 : UROW + (o.u2 || 0), gapK = .34;   // 삼각형은 안쪽이 좁아 단위 자리를 덜 잡는다
     const om = o.r ? Object.assign({}, o, { r: o.r - MARG }) : o.tri ? Object.assign({}, o, { tri: [o.tri[0], o.tri[1] + MARG] }) : o, cy0 = base - h0 / 2;
-    let h2 = h0 * 1.25, Bb, Bt;
+    let h2 = h0 * (o.k2 || 1.25), Bb, Bt;
     for (let i = 0; i < 80; i++) {
       const tot = 2 * h2 + h2 * gapK; Bb = cy0 + (tot - U) / 2; Bt = Bb - tot;
       if ((!o.wmax || Math.max(textW(s1, h2, kind), textW(s2, h2, kind)) <= o.wmax) && fitAny(kind, s1, x, Bt + h2, h2, om) >= h2 - 1e-6 && fitAny(kind, s2, x, Bb, h2, om) >= h2 - 1e-6) break;
       h2 *= .97;
     }
-    D.ub = Bb; D.side = side; D.h2 = h2;
+    D.ub = Bb + (o.u2 || 0); D.side = side; D.h2 = h2;
     return cap(digits0(kind, a[1], x, Bt + h2, h2, color, o)) + cap(digits0(kind, D.main2, x, Bb, h2, color, o));
   }
   return cap(digits0(...a));
@@ -145,7 +137,7 @@ const digits = (...a) => {
    o.ref자(기본 5자, '888.8')를 넘는 숫자는 폭이 그 자리에 들어가도록 높이를 줄인다. 글자꼴 숫자 폭은 NanumSquareNeo 실측(em 단위) */
 const NUMW = [.71, .46, .67, .69, .72, .67, .69, .63, .72, .69];
 function numW(str, h, kind, ls) {
-  if (kind === 'pixel' || kind === 'dot' || SK[kind]) return textW(str, h, kind);
+  if (kind === 'pixel' || kind === 'dot') return textW(str, h, kind);
   const fs = h / .727; let w = 0; for (const ch of str) w += (ch >= '0' && ch <= '9' ? NUMW[+ch] : ch === '.' ? .24 : ch === '-' ? .46 : .6) * fs + ls;
   return w;
 }
@@ -180,10 +172,10 @@ function fitTri(kind, str, x, base, h, o) {
   return h;
 }
 function digits0(kind, str, x, base, h, color, o = {}) {
-  const anchor = o.anchor || 'middle'; h = o.r ? fitR(kind, String(str), x, base, h, o) : o.tri ? fitTri(kind, String(str), x, base, h, o) : fitH(kind, String(str), h, o);
+  const anchor = o.anchor || 'middle'; h = o.fix ? h : o.r ? fitR(kind, String(str), x, base, h, o) : o.tri ? fitTri(kind, String(str), x, base, h, o) : fitH(kind, String(str), h, o);
   if (kind === 'thin' || kind === 'light' || kind === 'bold' || kind === 'regular') {
     const wt = { thin: 200, light: 300, regular: 400, bold: 700 }[kind];
-    return `<text x="${F(x)}" y="${F(base)}" font-size="${F(h / .727)}" font-weight="${wt}" fill="${color}" text-anchor="${anchor}" letter-spacing="${o.ls || (kind === 'bold' ? -1 : -.5)}" style="font-feature-settings:'tnum' 0,'ss01' 0">${str}</text>`;
+    return `<text x="${F(x)}" y="${F(base)}" font-size="${F(h / .727)}" font-weight="${wt}" fill="${color}" text-anchor="${anchor}" letter-spacing="${o.fix ? o.ls : o.ls || (kind === 'bold' ? -1 : -.5)}" style="font-feature-settings:'tnum' 0,'ss01' 0">${str}</text>`;
   }
   const W = textW(str, h, kind); let x0 = anchor === 'middle' ? x - W / 2 : anchor === 'end' ? x - W : x; const top = base - h; let s = '';
   if (kind === 'pixel' || kind === 'dot') {
@@ -200,27 +192,14 @@ function digits0(kind, str, x, base, h, color, o = {}) {
     }
     return s;
   }
-  if (SK[kind]) {
-    const K = SK[kind], t = K.th * h; let ghost = ''; x0 -= K.sk * h / 2;   // 기울인 만큼 왼쪽으로 옮겨 가운데를 맞춘다
-    for (const ch of str) {
-      if (ch === '.') {
-        const cx = x0 + (K.dot - K.adv + K.cw) * h / 2;
-        s += K.round ? `<circle cx="${F(cx)}" cy="${F(base - t / 2)}" r="${F(t * .58)}" fill="${color}"/>` : `<rect x="${F(cx - t / 2)}" y="${F(base - t)}" width="${F(t)}" height="${F(t)}" rx="${F(t * .12)}" fill="${color}"/>`;
-        x0 += K.dot * h; continue;
-      }
-      const on = SEGON[ch] || '';
-      for (const n of 'abcdefg') { if (on.includes(n)) s += segOne(n, K, h, x0, top, color); else if (o.off) ghost += segOne(n, K, h, x0, top, o.off); }
-      x0 += K.adv * h;
-    }
-    return ghost + s;
-  }
   return '';
 }
 let MODE = 0, COL = [];
 const cap = r => { if (MODE === 1) return ''; if (MODE === 2) { COL.push(r); return ''; } return r; };
 const T = (...a) => {
   const D = CURD;   // 두 줄 숫자일 때 단위 글자 자리 (위 digits 주석)
-  if (D && D.ub != null && typeof a[2] === 'string' && a[2].toUpperCase() === String(D.unit).toUpperCase()) a[1] = D.side ? D.ub : Math.max(a[1], D.ub + 10 + a[3] * .8);
+  if (D && D.tune && a[2] === D.unit) { const U = D.tune; a[0] = U.ux; a[1] = U.uy; a[3] = U.us; a[6] = Object.assign({}, a[6], { ls: U.ul }); }
+  else if (D && D.ub != null && typeof a[2] === 'string' && a[2].toUpperCase() === String(D.unit).toUpperCase()) a[1] = D.side ? D.ub : Math.max(a[1], D.ub + 10 + a[3] * .8);
   return cap(T0(...a));
 };
 const T0 = (x, y, str, fs, wt, fill, o = {}) => `<text x="${F(x)}" y="${F(y)}" font-size="${fs}" font-weight="${wt}" fill="${fill}" text-anchor="${o.a || 'middle'}" letter-spacing="${o.ls || 0}">${str}</text>`;
@@ -248,13 +227,8 @@ function triOut(D, ink, dim, vf = 'bold') {
 }
 // 경사형 안쪽 글 자리
 const TX = { cap: [146, 160], main: [149, 197], unit: [149, 213.5], h: 24, fs: 12 };   // 단위 글자 fs: 작은 화면에서도 읽히게 12 (2026-12-26, 예전 9.5~10)
-// 삼각형 꼭짓점(직각) 근처 눈금: 두 트랙이 만나 겹치므로 꼭짓점에서 가까울수록 짧게, 너무 가까우면 생략 (2026-12-07)
-function nearApex(R, p, L, k = .38) {
-  const d0 = (140 - R) * KT, A = triV(d0)[0], cut = cutAt(d0), d = Math.hypot(p.x - A[0], p.y - A[1]);
-  return d < cut * .62 ? 0 : Math.min(L, d * k);
-}
 
-/* ================= 스타일 9종 ================= */
+/* ================= 스타일 ================= */
 const STYLES = {};
 
 // G1 프로스트 아치 — 반투명 파스텔 아치, 서리 유리 원판, 가는 숫자
@@ -341,65 +315,11 @@ STYLES.G3 = { name: '유리 타일', def: { c: '#ffffff', bg: '#aebdd0' }, vars:
     return s;
   } };
 
-// 어두운 원판·삼각판과 가운데 숫자 (N1·N3 공용, 2026-12-22)
+// 어두운 원판·삼각판과 가운데 숫자 (N3, 2026-12-22)
 const plate = (g, dg, c, rim = .28) => `<path d="${g.body(141)}" fill="url(#${dg})"/><path d="${g.body(140.4)}" fill="none" stroke="${c}" stroke-opacity="${rim}" stroke-width="1.4"/>`;
 const plateDef = (id, c, bg) => `<radialGradient id="${id}" cx="50%" cy="50%" r="55%"><stop offset="0" stop-color="${mix(bg, '#000', .45)}" stop-opacity=".94"/><stop offset=".7" stop-color="${mix(c, bg, .93)}" stop-opacity=".92"/><stop offset="1" stop-color="${mix(c, bg, .84)}" stop-opacity=".9"/></radialGradient>`;
 const numC = (D, k, h, y, col, uc, o = {}) => digits(k, D.main, 150, y, h, col, Object.assign({ r: 78 }, o)) + T(150, y + 27, D.unit, 17, 600, uc, { ls: o.ls || 0 });
 const numT = (D, k, col, uc, o = {}) => digits(k, D.main, ...TX.main, TX.h, col, { tri: [24, 4] }) + T(...TX.unit, D.unit, TX.fs, 600, uc, { ls: (o.ls || 0) * .6 }) + triOut(D, '#fff', uc, k);
-
-// N1 빛 궤적 (2026-12-22 시안 2안 확정) — 오래 연 사진 속 반딧불처럼, 깜빡인 자국이 물결을 그리며 이어지고 맨 앞에 불빛 하나
-STYLES.N1 = { name: '빛 궤적', def: { c: '#4b8dff', bg: '#071022' }, vars: [{ c: '#ff7a2f', bg: '#1a0c06' }, { c: '#3ee08a', bg: '#04140c' }],
-  draw(shape, D, { c, bg }) {
-    const g = G(shape), dg = uid('g'), hg = uid('g'), f1 = uid('b'), k = g.c ? 1 : .52, tk = g.track(112);
-    let s = `<defs>${blur(f1, 4)}${plateDef(dg, c, bg)}<radialGradient id="${hg}"><stop offset="0" stop-color="#fff"/><stop offset=".2" stop-color="${mix(c, '#fff', .7)}"/><stop offset=".36" stop-color="${c}" stop-opacity=".5"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs>` + plate(g, dg, c);
-    const wave = [[0, 17, 3.2], [2.3, 12, 4.3], [4.4, 19, 2.4]], pt = (t, j, off = 0) => { const p = tk.at(t), [ph, am, wn] = wave[j], a = (am * Math.sin(ph + t * wn * 2 * PI) + off) * k; return [p.x + p.nx * a, p.y + p.ny * a]; };
-    let bed = '', lit = '';
-    for (let j = 0; j < 3; j++) {
-      let d = ''; for (let i = 0; i <= 120; i++) d += (i ? 'L' : 'M') + P(pt(i / 120, j)); bed += `<path d="${d}"/>`;
-      const n = [8, 7, 6][j], len = [.088, .07, .1][j];
-      for (let i = 0; i < n; i++) {
-        const a = (i + [.05, .42, .7][j]) / n; let b = a + len; if (a >= D.v) break; b = Math.min(b, D.v, 1); if (b - a < .008) continue;
-        const q = Math.pow((a + b) / 2 / D.v, 1.2), W = (1.5 + 2.3 * q) * (g.c ? 1 : .8), up = [], dn = [];
-        for (let m = 0; m <= 12; m++) { const u = m / 12, t = a + (b - a) * u, w = W * Math.pow(Math.sin(PI * Math.pow(u, 1.7) * .98 + .02), .75); up.push(pt(t, j, w / k)); dn.unshift(pt(t, j, -w / k)); }
-        lit += `<path d="M${up.concat(dn).map(P).join('L')}Z" fill="${mix(c, '#fff', .12 + .75 * q)}" opacity="${F(.5 + .5 * q)}"/>`;
-      }
-    }
-    const h = tk.at(D.v), [hx, hy] = [h.x, h.y];
-    s += `<g fill="none" stroke="${mix(c, bg, .35)}" stroke-opacity=".38" stroke-width="1.3">${bed}</g><g filter="url(#${f1})" opacity=".95">${lit}</g>${lit}<circle cx="${F(hx)}" cy="${F(hy)}" r="${g.c ? 31 : 20}" fill="url(#${hg})"/>`;
-    return s + (g.c ? numC(D, 'bold', 42, 164, '#fff', mix(c, '#fff', .55)) : numT(D, 'bold', '#fff', mix(c, '#fff', .55)));
-  } };
-
-// N2 그라데이션 링 — 굵은 그라데이션 링 + 광채, 금속 테두리 원판
-STYLES.N2 = { name: '그라데이션 링', def: { c: '#3f7bff', bg: '#0a0f2a' }, vars: [{ c: '#ff4d8d', bg: '#16060e' }, { c: '#35e0c8', bg: '#041416' }],
-  draw(shape, D, { c, bg }) {
-    const g = G(shape), dg = uid('g'), mg = uid('g'), f1 = uid('b'), f2 = uid('b');
-    let s = `<defs>${blur(f1, 9)}${blur(f2, 3)}
-      <radialGradient id="${dg}" cx="38%" cy="30%" r="80%"><stop offset="0" stop-color="${mix(c, bg, .55)}"/><stop offset=".6" stop-color="${mix(c, bg, .82)}"/><stop offset="1" stop-color="${mix(bg, '#000', .35)}"/></radialGradient>
-      <linearGradient id="${mg}" x1="0" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#f4f6fb"/><stop offset=".35" stop-color="#7f8697"/><stop offset=".6" stop-color="#2b2f3a"/><stop offset=".85" stop-color="#c9ced8"/><stop offset="1" stop-color="#6a7080"/></linearGradient></defs>`;
-    s += `<path d="${g.body(142)}" fill="${mix(bg, '#000', .25)}" fill-opacity=".85"/>`;
-    s += `<path d="${g.body(142)}" fill="none" stroke="${c}" stroke-opacity=".18" stroke-width="1.2"/>`;
-    const R = 118, W = g.w(24), tk = g.track(R);
-    s += `<path d="${tk.d(0, 1)}" stroke="${mix(c, bg, .8)}" stroke-width="${W}" fill="none" stroke-linecap="round"/>`;
-    s += `<path d="${tk.d(0, D.v)}" stroke="${c}" stroke-width="${W + 6}" fill="none" stroke-linecap="round" opacity=".75" filter="url(#${f1})"/>`;
-    s += gradStroke(tk, 0, D.v, W, [mix(c, '#fff', .62), mix(c, '#fff', .25), c, mix(c, bg, .2)]);
-    s += `<path d="${g.track(R + W / 2 - 2).d(0, D.v)}" stroke="#fff" stroke-opacity=".45" stroke-width="1.2" fill="none" stroke-linecap="round"/>`;
-    // 오른쪽 가는 보조 호
-    s += `<path d="${g.track(g.c ? 98 : 100).d(.62, .86)}" stroke="${c}" stroke-width="2" fill="none" stroke-linecap="round" opacity=".85" filter="url(#${f2})"/><path d="${g.track(g.c ? 98 : 100).d(.62, .86)}" stroke="${mix(c, '#fff', .4)}" stroke-width="1.2" fill="none" stroke-linecap="round"/>`;
-    // 금속 테두리 원판
-    const RD = 82;
-    s += `<path d="${g.body(RD + 3)}" fill="#000" opacity=".55" filter="url(#${f2})"/>`;
-    s += `<path d="${g.body(RD)}" fill="url(#${dg})"/>`;
-    s += `<path d="${g.body(RD)}" fill="none" stroke="url(#${mg})" stroke-width="${g.c ? 6 : 4.5}"/>`;
-    s += `<path d="${g.body(RD - 4)}" fill="none" stroke="#fff" stroke-opacity=".15" stroke-width="1"/>`;
-    if (g.c) {
-      s += T(150, 118, D.up, 14, 800, 'rgba(255,255,255,.88)');
-      s += digits('bold', D.main, 150, 166, 38, '#fff', { ls: -1.2, r: 68 }) + T(150, 191, D.unit, 16, 600, 'rgba(255,255,255,.9)');
-    } else {
-      s += T(...TX.cap, D.cap, 9.5, 800, 'rgba(255,255,255,.88)') + digits('bold', D.main, TX.main[0], TX.main[1] - 3, TX.h - 2, '#fff', { tri: [27, 5] }) + T(TX.unit[0], TX.unit[1] - 4, D.unit, 11, 600, 'rgba(255,255,255,.9)');
-      s += triOut(D, '#fff', mix(c, '#fff', .4));
-    }
-    return s;
-  } };
 
 // N3 겹노을 (2026-12-22 시안 3안 확정) — 여러 겹의 선이 안쪽일수록 짧게 뻗는다. 노을은 두 색: 게이지 색 → 안쪽 짝색
 const DUSK = { '#45c8ff': '#6a4dff', '#ffb02e': '#ff3868', '#ff4fd8': '#ff7a3c' }, duo = c => DUSK[c] || c;
@@ -470,43 +390,6 @@ STYLES.L1 = { name: '빛줄기', def: { c: '#b89cff', bg: '#04040a' }, vars: [{ 
     return s;
   } };
 
-// D1 7세그먼트 — 숫자를 원판 가득, 값은 가장자리의 얇은 조각 고리 (2026-12-22 새 시안 1안 '큰 숫자')
-const darkDisc = (id, a, b) => `<radialGradient id="${id}" cx="50%" cy="38%" r="70%"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient>`;
-// 트랙의 t0~t1 구간을 바깥으로 l만큼 두껍게 채운 네모 조각
-const blockAt = (tk, t0, t1, l) => { const p = tk.at(t0), q = tk.at(t1); return `M${[[p.x, p.y], [q.x, q.y], [q.x + q.nx * l, q.y + q.ny * l], [p.x + p.nx * l, p.y + p.ny * l]].map(P).join('L')}Z`; };
-STYLES.D1 = { name: '7세그먼트 큰 숫자', def: { c: '#ffffff', bg: '#050607' }, vars: [{ c: '#7dffb2', bg: '#020604' }, { c: '#ffd36b', bg: '#060402' }],
-  draw(shape, D, { c }) {
-    const g = G(shape), dg = uid('g'), f1 = uid('b'), tk = g.track(134), n = g.c ? 54 : 44, L = g.c ? 13 : 8, lit = D.v > 0 ? Math.max(1, Math.round(D.v * n)) : 0; let on = '', off = '', head = '';
-    for (let i = 0; i < n; i++) {
-      const a = (i + .16) / n, b = (i + .84) / n, l = g.c ? L : nearApex(134, tk.at((a + b) / 2), L, .42); if (l < 4) continue;
-      const d = blockAt(tk, a, b, l); if (i < lit - 1) on += d; else if (i === lit - 1) head = d; else off += d;
-    }
-    let s = `<defs>${blur(f1, 5)}${darkDisc(dg, '#0c0f10', '#020303')}</defs><path d="${g.body(141)}" fill="url(#${dg})" fill-opacity=".95"/><path d="${g.body(140.3)}" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="1.4"/>`;
-    s += `<path d="${off}" fill="${c}" opacity=".16"/><path d="${on}${head}" fill="${c}" opacity=".6" filter="url(#${f1})"/><path d="${on}" fill="${c}"/><path d="${head}" fill="#fff"/>`;
-    const gh = rgba(c, .08);
-    return s + (g.c ? digits('seg', D.main, 150, 180, 70, c, { r: 114, off: gh }) + T(150, 212, D.unit, 17, 800, c)
-      : digits('seg', D.main, 148, 206, 32, c, { tri: [10, 4], off: gh }) + T(148, 222.5, D.unit, 12.5, 800, c) + triOut(D, c, rgba(c, .75)));
-  } };
-
-// D4 이슬방울 — 둥근 획 숫자, 값이 커질수록 굵어지는 물방울 고리 (2026-12-22 새 시안 5안)
-STYLES.D4 = { name: '이슬방울', def: { c: '#ffffff', bg: '#050607' }, vars: [{ c: '#7dffb2', bg: '#020604' }, { c: '#ffd36b', bg: '#060402' }],
-  draw(shape, D, { c }) {
-    const g = G(shape), dg = uid('g'), lg = uid('g'), ug = uid('g'), hg = uid('g'), tk = g.track(118), n = g.c ? 24 : 22; let on = '', off = '', glow = '', shine = '';
-    for (let i = 0; i < n; i++) {
-      const u = (i + .5) / n, p = tk.at(u), r = g.c ? 5 + 8.4 * u : 3 + 3.2 * u, x = F(p.x), y = F(p.y), lit = D.v > 0 && u <= D.v + .5 / n;
-      if (!g.c && nearApex(118, p, 99, 1) < 9) continue;
-      if (lit) { glow += `<circle cx="${x}" cy="${y}" r="${F(r * 2.3)}"/>`; on += `<circle cx="${x}" cy="${y}" r="${F(r)}"/>`; } else off += `<circle cx="${x}" cy="${y}" r="${F(r * .86)}"/>`;
-      shine += `<ellipse cx="${F(p.x - r * .3)}" cy="${F(p.y - r * .42)}" rx="${F(r * .3)}" ry="${F(r * .2)}" opacity="${lit ? .95 : .38}"/>`;
-    }
-    let s = `<defs>${darkDisc(dg, '#12181b', '#040607')}<radialGradient id="${lg}" cx="55%" cy="75%" r="75%"><stop offset="0" stop-color="${mix(c, '#fff', .6)}"/><stop offset=".55" stop-color="${c}"/><stop offset="1" stop-color="${mix(c, '#000', .45)}"/></radialGradient>
-      <radialGradient id="${ug}" cx="55%" cy="80%" r="80%"><stop offset="0" stop-color="${c}" stop-opacity=".34"/><stop offset=".7" stop-color="${c}" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity=".2"/></radialGradient>
-      <radialGradient id="${hg}"><stop offset="0" stop-color="${c}" stop-opacity=".5"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient></defs>`;
-    s += `<path d="${g.body(141)}" fill="url(#${dg})" fill-opacity=".94"/><path d="${g.body(140.3)}" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width="1.4"/><g fill="url(#${hg})">${glow}</g><g fill="url(#${ug})">${off}</g><g fill="url(#${lg})">${on}</g><g fill="#fff">${shine}</g>`;
-    const w = mix(c, '#fff', .55), gh = rgba(c, .07);
-    return s + (g.c ? digits('dew', D.main, 150, 174, 52, w, { r: 94, off: gh }) + T(150, 202, D.unit, 17, 800, w)
-      : digits('dew', D.main, 148, 203, 26, w, { tri: [20, 3], off: gh }) + T(148, 219, D.unit, 12, 800, w) + triOut(D, w, rgba(c, .8)));
-  } };
-
 // D2 픽셀 숫자 + 노브 — 유광 원판, 굵은 그라데이션 호, 흰 노브, 아래 광채
 STYLES.D2 = { name: '픽셀 숫자 + 노브', def: { c: '#a57bff', bg: '#120a26' }, vars: [{ c: '#2fd6ff', bg: '#061420' }, { c: '#ff6a3d', bg: '#1c0b06' }],
   draw(shape, D, { c, bg }) {
@@ -534,43 +417,6 @@ STYLES.D2 = { name: '픽셀 숫자 + 노브', def: { c: '#a57bff', bg: '#120a26'
     }
     return s;
   } };
-
-// D3 도트 숫자 + 유리 — 색 유리 구슬, 캡슐 눈금, 유리 반사, 꺼진 도트
-STYLES.D3 = { name: '도트 숫자 + 유리', def: { c: '#a77bff', bg: '#3a1c8c' }, vars: [{ c: '#35c8ff', bg: '#0f4a7a' }, { c: '#ff5f8a', bg: '#7a1438' }],
-  draw(shape, D, { c, bg }) {
-    const g = G(shape), og = uid('g'), rg = uid('g'), sg = uid('g'), f1 = uid('b'), f2 = uid('b');
-    let s = `<defs>${blur(f1, 6.5)}${blur(f2, 2.5)}
-      <radialGradient id="${og}" cx="50%" cy="48%" r="55%"><stop offset="0" stop-color="${mix(bg, '#000', .15)}" stop-opacity=".78"/><stop offset=".72" stop-color="${mix(bg, c, .25)}" stop-opacity=".72"/><stop offset="1" stop-color="${mix(c, '#fff', .3)}" stop-opacity=".85"/></radialGradient>
-      <linearGradient id="${rg}" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".4" stop-color="#fff" stop-opacity=".25"/><stop offset=".75" stop-color="#fff" stop-opacity=".1"/><stop offset="1" stop-color="#fff" stop-opacity=".7"/></linearGradient>
-      <linearGradient id="${sg}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".4"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`;
-    s += `<path d="${g.body(142)}" fill="${c}" opacity=".6" filter="url(#${f1})"/>`;
-    s += `<path d="${g.body(138)}" fill="url(#${og})"/>`;
-    // 캡슐 눈금 (원형은 아래쪽 비움 300°)
-    const caps = g.c ? (R => trackC(R, 120, 300)) : (R => g.track(R)), tk = caps(g.c ? 112 : 116), N = g.c ? 46 : 32;
-    for (let i = 0; i <= N; i++) {
-      const t = i / N, p = tk.at(t), on = t <= D.v + .001, near = on ? Math.pow(t / D.v, 2) : 0; let L = g.w(26);
-      if (!g.c) { L = nearApex(116, p, L); if (L < 5) continue; }
-      const x1 = p.x - p.nx * 2, y1 = p.y - p.ny * 2, x2 = p.x + p.nx * L, y2 = p.y + p.ny * L, wd = g.w(7.5);
-      if (on && near > .5) s += `<line x1="${F(x1)}" y1="${F(y1)}" x2="${F(x2)}" y2="${F(y2)}" stroke="${c}" stroke-width="${wd + 5}" stroke-linecap="round" opacity="${F(near * .7)}" filter="url(#${f2})"/>`;
-      s += `<line x1="${F(x1)}" y1="${F(y1)}" x2="${F(x2)}" y2="${F(y2)}" stroke="${on ? mix(mix(c, '#fff', .7), mix(c, '#fff', .15), near) : '#ffffff'}" stroke-opacity="${on ? F(.75 + .25 * near) : .14}" stroke-width="${wd}" stroke-linecap="round"/>`;
-    }
-    // 유리 반사
-    s += `<path d="${g.body(138)}" fill="none" stroke="url(#${rg})" stroke-width="3"/>`;
-    s += `<path d="${g.body(134)}" fill="none" stroke="${mix(c, '#fff', .5)}" stroke-opacity=".35" stroke-width="5" filter="url(#${f2})"/>`;
-    if (g.c) s += `<ellipse cx="150" cy="70" rx="86" ry="44" fill="url(#${sg})"/>`;
-    const off = 'rgba(255,255,255,.07)';
-    if (g.c) {
-      // 게이지별 숫자 영역(r)·위아래 위치(y) — 사용자 조절값 (2026-12-16). 극한은 도트 굵기가 1.5초 주기로 .35↔.50 (CSS 애니메이션)
-      const DOT = { acc: { r: 75, y: 170 }, lat: { r: 66, y: 175 }, spd: { r: 77, y: 175 } }[D.kind] || { r: 66, y: 175 }, two = D.main2 != null && D.main2 !== '';
-      if (two) { DOT.r = 84; DOT.y = 181; }   // 가속·감속 두 줄은 가운데로 옮기고 키운다 (한 줄 자리는 사용자 조절값 그대로)
-      s += digits('dot', D.main, 150, DOT.y, 66, '#fff', { off, dr: .4, r: DOT.r, cls: 'dd' }) + T(150, two ? 0 : DOT.y + 30, D.unit, 20, 800, 'rgba(255,255,255,.9)');
-    } else {
-      s += T(...TX.cap, D.cap, 9.5, 800, 'rgba(255,255,255,.85)') + digits('dot', D.main, ...TX.main, TX.h, '#fff', { off, dr: .4, tri: [34, 2] }) + T(...TX.unit, D.unit, TX.fs, 800, 'rgba(255,255,255,.95)');
-      s += triOut(D, '#fff', mix(c, '#fff', .45));
-    }
-    return s;
-  } };
-
 
 /* ---------- L2 실크 리본 (2026-12-07 레퍼런스 분석) ----------
    · 검은 원판 + 한쪽이 밝은 가는 라벤더 테두리  · 바깥에 겹겹의 반투명 비단 리본: 머리 쪽에서 두꺼워지고 접히며 분홍·흰빛으로 달아오름
@@ -739,14 +585,113 @@ STYLES.L2 = { name: '실크 리본', def: { c: '#5b42ff', bg: '#0b0e14' }, vars:
     return s;
   } };
 
+/* ================= 애플 디자인 어워드 수상작의 특징을 옮긴 테마 4종 (2026-12-26) =================
+   A1 물마루: 화면을 채우는 물결 그래프와 하늘빛 (2026 Visuals and Graphics 수상작의 특징)
+   A2 볕뉘:   숫자를 다그치지 않고 풀어 주는 따뜻한 그림체 (2023·2024 Social Impact)
+   A3 길눈:   공항 안내판처럼 꼭 볼 것만 크게 (2023 Interaction)
+   A4 조약돌: 만지고 싶은 손잡이와 강조색 하나 (2022 Visuals and Graphics · Delight and Fun) */
+// A1 물마루 — 물때표처럼 물결 하나가 판을 가로지르고, 흰 점이 물마루에 올라 벽을 타고 오른다(경사형은 비탈을 오른다)
+STYLES.A1 = { name: '물마루', def: { c: '#4cc9ff', bg: '#0b2350' }, vars: [{ c: '#ffb27a', bg: '#2a1f4d' }, { c: '#5fe6c4', bg: '#0a2f45' }],
+  draw(shape, D, { c, bg }) {
+    const g = G(shape), sk = uid('g'), rim = uid('g'), w1 = uid('g'), w2 = uid('g'), cp = uid('c'), f1 = uid('b'), v = clamp(D.v, 0, 1);
+    const top = g.c ? 54 : 58, bot = g.c ? 252 : 231, y = bot - v * (bot - top), xc = g.c ? 150 + Math.sqrt(Math.max(0, 119 * 119 - (y - 150) * (y - 150))) : 80 + (y - 18) / 228 * 212 - 23, LEN = g.c ? 214 : 168, A = g.c ? 12.5 : 8;
+    const x0 = g.c ? 4 : 74, x1 = 296, line = (dy, ph, a, len) => { let d = ''; for (let x = x0; x <= x1; x += 4) d += (d ? 'L' : 'M') + F(x) + ' ' + F(y + dy + a * (1 - Math.cos(2 * PI * ((x - xc) / len + ph)))); return d; };
+    const front = line(0, 0, A, LEN), close = `L${x1} 300L${x0} 300Z`, sf = mix(c, bg, .56), li = uid('g'), near = 1 - .78 * Math.exp(-Math.pow((y + (g.c ? A : A * .6) - (g.c ? 162 : 193)) / (g.c ? 44 : 23), 4)), mx = g.c ? [58, 92, 200, 226] : [100, 116, 176, 190], hi = mix(c, '#fff', .62);   // near: 물결선이 숫자 뒤를 지날 때만 가운데를 흐리게
+    let s = `<defs>${blur(f1, 4)}<clipPath id="${cp}"><path d="${g.body(141)}"/></clipPath>
+      <linearGradient id="${sk}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mix(bg, c, .34)}"/><stop offset=".6" stop-color="${bg}"/><stop offset="1" stop-color="${mix(bg, '#000', .3)}"/></linearGradient>
+      <linearGradient id="${rim}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".45" stop-color="#fff" stop-opacity=".14"/><stop offset="1" stop-color="${c}" stop-opacity=".5"/></linearGradient>
+      <linearGradient id="${w1}" gradientUnits="userSpaceOnUse" x1="0" y1="${F(y)}" x2="0" y2="${F(y + (g.c ? 128 : 96))}"><stop offset="0" stop-color="${sf}" stop-opacity=".96"/><stop offset="1" stop-color="${mix(c, bg, .84)}" stop-opacity=".92"/></linearGradient>
+      <linearGradient id="${w2}" gradientUnits="userSpaceOnUse" x1="0" y1="${F(y)}" x2="0" y2="${F(y + 70)}"><stop offset="0" stop-color="${c}" stop-opacity=".3"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient>
+      <linearGradient id="${li}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="300" y2="0">${mx.map((x, i) => `<stop offset="${F(x / 300)}" stop-color="${hi}" stop-opacity="${i % 3 ? F(near) : 1}"/>`).join('')}</linearGradient></defs>`;
+    s += `<path d="${g.body(142)}" fill="url(#${sk})" fill-opacity=".96"/><g clip-path="url(#${cp})">`;
+    // 물때표 눈금: 다섯 칸의 가는 가로선
+    for (let i = 1; i < 5; i++) { const yy = bot - i / 5 * (bot - top); s += `<path d="M${x0} ${F(yy)}H${x1}" stroke="#fff" stroke-opacity=".07" stroke-width="1"/>`; }
+    s += `<path d="${line(-6, .3, A * 1.15, LEN * 1.18)}${close}" fill="${mix(c, bg, .5)}" fill-opacity=".34"/><path d="${line(-1, .56, A * .9, LEN * .94)}${close}" fill="${mix(c, bg, .45)}" fill-opacity=".42"/>`;
+    s += `<path d="${front}${close}" fill="url(#${w1})"/><path d="${front}${close}" fill="url(#${w2})"/><path d="${front}" fill="none" stroke="${c}" stroke-opacity="${F(.6 * near)}" stroke-width="${g.c ? 6 : 4}" filter="url(#${f1})"/><path d="${front}" fill="none" stroke="url(#${li})" stroke-width="${g.c ? 2.8 : 2}"/></g>`;
+    s += `<path d="${g.body(141.2)}" fill="none" stroke="url(#${rim})" stroke-width="1.8"/>`;
+    const rr = g.c ? 8 : 5.6;
+    s += `<circle cx="${F(xc)}" cy="${F(y)}" r="${rr * 1.7}" fill="${c}" opacity=".8" filter="url(#${f1})"/><circle cx="${F(xc)}" cy="${F(y)}" r="${rr}" fill="#fff"/><circle cx="${F(xc)}" cy="${F(y)}" r="${F(rr * .42)}" fill="${mix(c, bg, .5)}"/>`;
+    const uc = mix(c, '#fff', .72);
+    return s + (g.c ? digits('bold', D.main, 147, 164, 45, '#fff', { r: 102, ls: -1.2, k2: .85, u2: 4 }) + T(147, 191, D.unit, 17, 700, uc) : digits('bold', D.main, ...TX.main, TX.h, '#fff', { tri: [10, 3], ls: -.7 }) + T(...TX.unit, D.unit, TX.fs, 700, uc));
+  } };
 
-const META = {"G1": {"name": "하늬서리", "dark": false, "core": "#a98cff", "ink": "#262a35", "base": "#eef2f8", "p": {"fam": "frost", "tw": 300, "r": 999, "bar": 32, "glow": 0}, "col": {"spd": {"c": "#2fb7a8", "bg": "#eef2f8"}, "acc": {"c": "#a98cff", "bg": "#eef2f8"}, "lat": {"c": "#ff5fa2", "bg": "#f7f8fc"}}, "page": "radial-gradient(60% 18% at 22% 7%,rgba(255,255,255,0.9),transparent 70%),radial-gradient(48% 16% at 88% 15%,rgba(255,255,255,0.75),transparent 70%),radial-gradient(42% 22% at 12% 34%,rgba(169,140,255,0.45),transparent 72%),radial-gradient(40% 20% at 92% 44%,rgba(110,214,186,0.4),transparent 72%),radial-gradient(46% 18% at 30% 70%,rgba(169,140,255,0.35),transparent 72%),radial-gradient(40% 16% at 85% 70%,rgba(255,95,162,0.38),transparent 72%),linear-gradient(180deg,#b7d1ee 0%,#eef2f8 46%,#e2e0f9 100%)", "vars": [["#ff5fa2", "#f7f8fc"], ["#2fb7a8", "#20242c"]]}, "G3": {"name": "살얼음", "dark": false, "core": "#ffffff", "ink": "#262a35", "base": "#aebdd0", "p": {"fam": "tile", "tw": 700, "r": 16, "bar": 24, "glow": 0}, "col": {"spd": {"c": "#ffffff", "bg": "#1d2a44"}, "acc": {"c": "#ffffff", "bg": "#aebdd0"}, "lat": {"c": "#ffe27a", "bg": "#ffffff"}}, "page": "radial-gradient(60% 18% at 22% 7%,rgba(255,255,255,0.9),transparent 70%),radial-gradient(48% 16% at 88% 15%,rgba(255,255,255,0.75),transparent 70%),radial-gradient(42% 22% at 12% 34%,rgba(157,183,255,0.45),transparent 72%),radial-gradient(40% 20% at 92% 44%,rgba(110,214,186,0.4),transparent 72%),radial-gradient(46% 18% at 30% 70%,rgba(157,183,255,0.35),transparent 72%),radial-gradient(40% 16% at 85% 70%,rgba(255,226,122,0.38),transparent 72%),linear-gradient(180deg,#a4c1e2 0%,#aebdd0 46%,#bdcadb 100%)", "vars": [["#ffe27a", "#ffffff"], ["#ffffff", "#1d2a44"]]}, "N1": {"name": "반딧불이", "dark": true, "core": "#4b8dff", "ink": "#ffffff", "base": "#071022", "p": {"fam": "night", "tw": 800, "r": 999, "bar": 32, "glow": 1}, "col": {"spd": {"c": "#3ee08a", "bg": "#04140c"}, "acc": {"c": "#4b8dff", "bg": "#071022"}, "lat": {"c": "#ff7a2f", "bg": "#1a0c06"}}, "page": "url(assets/themes/N1-p.webp) center/cover no-repeat,#071022", "vars": [["#ff7a2f", "#1a0c06"], ["#3ee08a", "#04140c"]]}, "N2": {"name": "여울", "dark": true, "core": "#3f7bff", "ink": "#ffffff", "base": "#0a0f2a", "p": {"fam": "night", "tw": 800, "r": 999, "bar": 32, "glow": 1, "grad": 1}, "col": {"spd": {"c": "#35e0c8", "bg": "#041416"}, "acc": {"c": "#3f7bff", "bg": "#0a0f2a"}, "lat": {"c": "#ff4d8d", "bg": "#16060e"}}, "page": "url(assets/themes/N2-p.webp) center/cover no-repeat,#0a0f2a", "vars": [["#ff4d8d", "#16060e"], ["#35e0c8", "#041416"]]}, "N3": {"name": "샛노을", "dark": true, "core": "#45c8ff", "ink": "#ffffff", "base": "#04121c", "p": {"fam": "night", "tw": 300, "r": 999, "bar": 32, "glow": 1, "caps": 1, "outline": 1}, "col": {"spd": {"c": "#ffb02e", "bg": "#140c02"}, "acc": {"c": "#45c8ff", "bg": "#04121c"}, "lat": {"c": "#ff4fd8", "bg": "#12041a"}}, "page": "url(assets/themes/N3-p.webp) center/cover no-repeat,#04121c", "vars": [["#ffb02e", "#140c02"], ["#ff4fd8", "#12041a"]]}, "L1": {"name": "새벽별", "dark": true, "core": "#b89cff", "ink": "#ffffff", "base": "#04040a", "p": {"fam": "night", "tw": 200, "r": 999, "bar": 32, "glow": 1, "outline": 1, "hair": 1}, "col": {"spd": {"c": "#b89cff", "bg": "#04040a"}, "acc": {"c": "#7ad7ff", "bg": "#000000"}, "lat": {"c": "#ffb36b", "bg": "#0b0502"}}, "page": "radial-gradient(circle at 8% 36%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(255,150,60,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(255,200,120,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(255,70,60,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(255,186,90,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(255,150,60,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(255,200,120,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(255,70,60,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(255,186,90,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(184,156,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(122,215,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,179,107,0.16),transparent 70%),linear-gradient(180deg,#0c0f1d 0%,#04040a 52%,#020206 100%)", "vars": [["#7ad7ff", "#000000"], ["#ffb36b", "#0b0502"]]}, "L2": {"name": "자운", "dark": true, "core": "#6b4bff", "ink": "#ffffff", "base": "#0b0e14", "p": {"fam": "night", "tw": 200, "r": 999, "bar": 32, "glow": 1, "hair": 1, "silk": 1}, "col": {"spd": {"c": "#5b42ff", "bg": "#0b0e14"}, "acc": {"c": "#38d0ff", "bg": "#0b0e14"}, "lat": {"c": "#ff6a9e", "bg": "#0b0e14"}}, "page": "radial-gradient(circle at 8% 36%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(178,132,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(208,170,255,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(120,92,255,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(190,150,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(178,132,255,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(208,170,255,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(120,92,255,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(190,150,255,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(107,75,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(56,208,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,106,158,0.16),transparent 70%),linear-gradient(180deg,#111623 0%,#0b0e14 52%,#07080c 100%)", "vars": [["#ff6a9e", "#0b0e14"], ["#38d0ff", "#0b0e14"]]}, "D1": {"name": "밤이슬", "dark": true, "core": "#ffffff", "ink": "#ffffff", "base": "#050607", "p": {"fam": "lcd", "tw": 700, "r": 8, "bar": 14, "glow": 0, "mono": 1}, "col": {"spd": {"c": "#ffffff", "bg": "#050607"}, "acc": {"c": "#7dffb2", "bg": "#020604"}, "lat": {"c": "#ffd36b", "bg": "#060402"}}, "page": "url(assets/themes/D1-p.webp) center/cover no-repeat,#050607", "vars": [["#7dffb2", "#020604"], ["#ffd36b", "#060402"]]}, "D4": {"name": "구슬비", "dark": true, "core": "#ffffff", "ink": "#ffffff", "base": "#050607", "p": {"fam": "lcd", "tw": 700, "r": 8, "bar": 14, "glow": 0, "mono": 1}, "col": {"spd": {"c": "#ffffff", "bg": "#050607"}, "acc": {"c": "#7dffb2", "bg": "#020604"}, "lat": {"c": "#ffd36b", "bg": "#060402"}}, "page": "url(assets/themes/D1-p.webp) center/cover no-repeat,#050607", "vars": [["#7dffb2", "#020604"], ["#ffd36b", "#060402"]]}, "D2": {"name": "달무리", "dark": true, "core": "#a57bff", "ink": "#ffffff", "base": "#120a26", "p": {"fam": "night", "tw": 800, "r": 999, "bar": 32, "glow": 1, "grad": 1}, "col": {"spd": {"c": "#a57bff", "bg": "#120a26"}, "acc": {"c": "#2fd6ff", "bg": "#061420"}, "lat": {"c": "#ff6a3d", "bg": "#1c0b06"}}, "page": "url(assets/themes/D2-p.webp) center/cover no-repeat,#120a26", "vars": [["#2fd6ff", "#061420"], ["#ff6a3d", "#1c0b06"]]}, "D3": {"name": "꽃비늘", "dark": true, "core": "#a77bff", "ink": "#ffffff", "base": "#3a1c8c", "p": {"fam": "orb", "tw": 800, "r": 999, "bar": 32, "glow": 1}, "col": {"spd": {"c": "#a77bff", "bg": "#3a1c8c"}, "acc": {"c": "#35c8ff", "bg": "#0f4a7a"}, "lat": {"c": "#ff5f8a", "bg": "#7a1438"}}, "page": "radial-gradient(40% 20% at 15% 30%,rgba(167,123,255,0.55),transparent 72%),radial-gradient(38% 18% at 90% 55%,rgba(255,95,138,0.45),transparent 72%),radial-gradient(45% 20% at 15% 72%,rgba(53,200,255,0.45),transparent 72%),linear-gradient(180deg,#1a0d3f 0%,#291462 55%,#170b38 100%)", "vars": [["#35c8ff", "#0f4a7a"], ["#ff5f8a", "#7a1438"]]}};
-const ORDER = ["G1", "G3", "N1", "N2", "N3", "L1", "L2", "D1", "D4", "D2", "D3"];
+// A2 볕뉘 — 도톰한 색 고리를 따라 해가 떠오른다. 값이 커질수록 해의 얼굴이 깨어난다
+STYLES.A2 = { name: '볕뉘', def: { c: '#59b877', bg: '#fff8ea' }, vars: [{ c: '#ff9a52', bg: '#fff8ea' }, { c: '#f2809c', bg: '#fff8ea' }],
+  draw(shape, D, { c, bg }) {
+    const g = G(shape), f1 = uid('b'), f2 = uid('b'), R = g.c ? 116 : 113, W = g.c ? 32 : 19, tk = g.track(R), v = clamp(D.v, 0, 1), ink = '#43362a', sun = '#ffcf4a', face = '#5b3b16';
+    let s = `<defs>${blur(f1, 7)}${blur(f2, 3)}</defs>`;
+    s += `<path d="${g.body(140)}" fill="#a9834a" fill-opacity=".26" transform="translate(0 5)" filter="url(#${f1})"/><path d="${g.body(140)}" fill="${bg}"/>`;
+    s += `<path d="${tk.d(0, 1)}" stroke="${mix(c, bg, .8)}" stroke-width="${W}" fill="none" stroke-linecap="round"/>`;
+    s += `<path d="${tk.d(0, Math.max(v, .001))}" stroke="${c}" stroke-width="${W}" fill="none" stroke-linecap="round"/>`;
+    if (v > .03) s += `<path d="${g.track(R + W * .24).d(.004, Math.max(.006, v - .012))}" stroke="#fff" stroke-opacity=".34" stroke-width="${F(W * .17)}" fill="none" stroke-linecap="round"/>`;
+    // 해: 살(여덟 잎)과 얼굴
+    const p = tk.at(v), q = g.c ? 1 : .64, wake = clamp(v / .85, 0, 1), rr = 21 * q, rot = v * 180;
+    let ray = ''; for (let i = 0; i < 10; i++) { const a = (rot + i * 36) * PI / 180, l = (25.5 + 3 * wake) * q; ray += `<circle cx="${F(p.x + Math.cos(a) * l)}" cy="${F(p.y + Math.sin(a) * l)}" r="${F(2.7 * q)}"/>`; }
+    s += `<circle cx="${F(p.x)}" cy="${F(p.y + 2 * q)}" r="${F(rr + 1)}" fill="#8a5a10" opacity=".3" filter="url(#${f2})"/><g fill="${mix(sun, '#ff9d2e', .35)}">${ray}</g><circle cx="${F(p.x)}" cy="${F(p.y)}" r="${F(rr)}" fill="${sun}"/><circle cx="${F(p.x)}" cy="${F(p.y)}" r="${F(rr - 1.2 * q)}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="${F(1.6 * q)}"/>`;
+    const X = d => F(p.x + d * q), Y = d => F(p.y + d * q), st = `fill="none" stroke="${face}" stroke-width="${F(2.1 * q)}" stroke-linecap="round" stroke-linejoin="round"`;
+    s += wake < .12 ? `<path d="M${X(-9.5)} ${Y(-2)}Q${X(-6.5)} ${Y(1.6)} ${X(-3.5)} ${Y(-2)}M${X(3.5)} ${Y(-2)}Q${X(6.5)} ${Y(1.6)} ${X(9.5)} ${Y(-2)}" ${st}/>` : `<g fill="${face}"><ellipse cx="${X(-6.5)}" cy="${Y(-2.5)}" rx="${F(2 * q)}" ry="${F((1.7 + 1.2 * wake) * q)}"/><ellipse cx="${X(6.5)}" cy="${Y(-2.5)}" rx="${F(2 * q)}" ry="${F((1.7 + 1.2 * wake) * q)}"/></g>`;
+    s += wake > .62 ? `<path d="M${X(-5.5)} ${Y(4)}Q${X(0)} ${Y(5.2)} ${X(5.5)} ${Y(4)}Q${X(4.6)} ${Y(11.6)} ${X(0)} ${Y(11.6)}Q${X(-4.6)} ${Y(11.6)} ${X(-5.5)} ${Y(4)}Z" fill="${face}"/><path d="M${X(-2.8)} ${Y(10.2)}Q${X(0)} ${Y(7.6)} ${X(2.8)} ${Y(10.2)}Q${X(0)} ${Y(12)} ${X(-2.8)} ${Y(10.2)}Z" fill="#ff7d6b"/>` : `<path d="M${X(-4.6)} ${Y(4.6)}Q${X(0)} ${Y(4.6 + 5.5 * Math.max(.45, wake * 1.4))} ${X(4.6)} ${Y(4.6)}" ${st}/>`;
+    s += `<g fill="#ff8f5a" opacity=".55"><circle cx="${X(-12)}" cy="${Y(3.6)}" r="${F(2.7 * q)}"/><circle cx="${X(12)}" cy="${Y(3.6)}" r="${F(2.7 * q)}"/></g>`;
+    const uc = mix(ink, c, .3);
+    return s + (g.c ? digits('bold', D.main, 150, 166, 42, ink, { r: 82, ls: -1.2, k2: .8, u2: 3 }) + T(150, 192, D.unit, 17, 700, uc) : digits('bold', D.main, ...TX.main, TX.h - 1, ink, { tri: [30, 2] }) + T(...TX.unit, D.unit, TX.fs, 700, uc));
+  } };
+
+// A3 길눈 — 검은 안내판, 넘김판 위의 큰 숫자, 색 표찰에 담은 단위
+STYLES.A3 = { name: '길눈', def: { c: '#ffd21f', bg: '#0e0f11' }, vars: [{ c: '#3ddc84', bg: '#0e0f11' }, { c: '#5db8ff', bg: '#0e0f11' }],
+  draw(shape, D, { c, bg }) {
+    const g = G(shape), pg = uid('g'), R = g.c ? 127 : 124, W = g.c ? 13 : 8.5, tk = g.track(R), v = clamp(D.v, 0, 1), two = D.main2 != null && D.main2 !== '';
+    let s = `<defs><linearGradient id="${pg}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2d32"/><stop offset=".495" stop-color="#25272b"/><stop offset=".505" stop-color="#1b1c20"/><stop offset="1" stop-color="#1f2125"/></linearGradient></defs>`;
+    s += `<path d="${g.body(142)}" fill="${bg}"/><path d="${g.body(141.4)}" fill="none" stroke="#fff" stroke-opacity=".13" stroke-width="1.2"/>`;
+    s += `<path d="${tk.d(0, 1)}" stroke="#2c2f34" stroke-width="${W}" fill="none" stroke-linecap="round"/><path d="${tk.d(0, Math.max(v, .001))}" stroke="${c}" stroke-width="${W}" fill="none" stroke-linecap="round"/>`;
+    // 맨 앞: 가는 쪽을 가리키는 화살표 표찰
+    const p = tk.at(v), a = Math.atan2(p.ty, p.tx) * 180 / PI, q = g.c ? 1 : .66;
+    s += `<g transform="translate(${F(p.x)} ${F(p.y)}) rotate(${F(a)}) scale(${q})"><rect x="-13" y="-12" width="26" height="24" rx="6.5" fill="${c}" stroke="${bg}" stroke-width="4"/><path d="M-4 -5.5L3 0L-4 5.5" fill="none" stroke="${bg}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+    const flap = (str, base, h) => { const k = Math.min(1, 164 / numW(String(str), h, 'bold', -1.2)); return cap(`<text x="150" y="${F(base - h * (1 - k) / 2)}" font-size="${F(h * k / .727)}" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="-1.2" style="font-feature-settings:'tnum' 0,'ss01' 0">${str}</text>`); };   // 넘김판 너비에 맞춘 숫자
+    const uw = D.unit === 'gal' ? 40 : 60, tag = (x, y, w, h, rx) => cap(`<rect x="${F(x - w / 2)}" y="${F(y)}" width="${w}" height="${h}" rx="${rx}" fill="${c}"/>`);
+    if (g.c) {
+      const y0 = two ? 76 : 97, h = two ? 118 : 76, uy = y0 + h + 9;   // 넘김판: 두 줄이면 위아래 칸
+      const mid = y0 + h / 2;   // 틈과 경첩은 숫자 밑에: 작은 화면에서 숫자에 줄이 그어진 것처럼 보이지 않게
+      s += cap(`<rect x="58" y="${y0}" width="184" height="${h}" rx="13" fill="#24262a"/><rect x="58" y="${mid}" width="184" height="${h / 2}" rx="13" fill="#191a1d"/><rect x="58" y="${mid}" width="184" height="14" fill="#191a1d"/><rect x="58" y="${mid - 1}" width="184" height="2" fill="${bg}"/><rect x="58" y="${mid - 7}" width="5" height="14" rx="1.5" fill="${bg}"/><rect x="237" y="${mid - 7}" width="5" height="14" rx="1.5" fill="${bg}"/>`);
+      s += two ? flap(D.main, y0 + 46, 34) + flap(D.main2, y0 + 106, 34) : flap(D.main, mid + 24, 48);
+      s += tag(150, uy, uw + 14, 24, 7) + cap(T0(150, uy + 17.4, D.unit, 15.5, 800, bg));
+    } else {
+      s += digits('bold', D.main, TX.main[0], TX.main[1] - 4, TX.h + 1, '#fff', { tri: [18, 3], ls: -.8 }) + tag(TX.unit[0], TX.unit[1] - 9.5, uw - 8, 16.5, 5) + cap(T0(TX.unit[0], TX.unit[1] + 2.8, D.unit, 11.5, 800, bg));
+    }
+    return s;
+  } };
+
+// A4 조약돌 — 도자기 판 위의 둥근 손잡이. 색은 하나만, 지금 자리를 가리킬 때 쓴다
+STYLES.A4 = { name: '조약돌', def: { c: '#ff4b2b', bg: '#e9e8e4' }, vars: [{ c: '#ff4b2b', bg: '#e9e8e4' }, { c: '#ff4b2b', bg: '#e9e8e4' }],
+  draw(shape, D, { c, bg }) {
+    const g = G(shape), f1 = uid('b'), f2 = uid('b'), f3 = uid('b'), p1 = uid('g'), k1 = uid('g'), k2 = uid('g'), k3 = uid('g'), ink = '#2b2c2f', v = clamp(D.v, 0, 1), RK = g.c ? 98 : 109, m = g.c ? 1 : .6;
+    const lin = (id, a, b, x = '') => `<linearGradient id="${id}" x1=".2" y1="0" x2=".75" y2="1"><stop offset="0" stop-color="${a}"/>${x}<stop offset="1" stop-color="${b}"/></linearGradient>`;
+    let s = `<defs>${blur(f1, 7)}${blur(f2, 8 * m)}${blur(f3, 2)}${lin(p1, '#fbfaf7', '#d9d7d1')}${lin(k1, '#ffffff', '#c4c2bc')}${lin(k2, '#dcdad5', '#f6f5f2')}${lin(k3, '#ffffff', '#b3b1ab')}</defs>`;
+    s += `<path d="${g.body(139)}" fill="#3a3832" fill-opacity=".34" transform="translate(0 6)" filter="url(#${f1})"/><path d="${g.body(140)}" fill="url(#${p1})"/><path d="${g.body(139)}" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.6"/>`;
+    // 새긴 눈금: 지나온 곳은 짙게, 지금 자리는 색으로
+    const N = 40, tk = g.track(g.c ? 131 : 130), at = Math.round(v * N); let on = '', off = '', lit = '';
+    for (let i = 0; i <= N; i++) { const p = tk.at(i / N), l = (i % 5 ? 8 : 14) * (g.c ? 1 : .55), d = `M${F(p.x)} ${F(p.y)}L${F(p.x + p.nx * l)} ${F(p.y + p.ny * l)}`; off += d; if (i <= at) on += d; }
+    s += `<path d="${off}" stroke="#fff" stroke-width="${F(2 * Math.max(m, .75))}" transform="translate(.8 1)" stroke-linecap="round"/><path d="${off}" stroke="#a9a79f" stroke-width="${F(2 * Math.max(m, .75))}" stroke-linecap="round"/><path d="${on}" stroke="${ink}" stroke-width="${F(2.4 * Math.max(m, .75))}" stroke-linecap="round"/>`;
+    // 손잡이: 그림자 → 널링 옆면 → 윗면 → 오목한 접시
+    s += `<path d="${g.body(RK)}" fill="#35332c" fill-opacity=".5" transform="translate(${3 * m} ${10 * m})" filter="url(#${f2})"/><path d="${g.body(RK)}" fill="url(#${k3})"/>`;
+    const kn = g.track(RK), NK = g.c ? 132 : 100, cir = g.c ? trackC(RK, 0, 360) : null; let kd = '';
+    if (cir) for (let i = 0; i < NK; i++) { const p = cir.at(i / NK); kd += `M${F(p.x)} ${F(p.y)}L${F(p.x + p.nx * 6)} ${F(p.y + p.ny * 6)}`; }
+    s += kd ? `<path d="${kd}" stroke="#55534c" stroke-opacity=".5" stroke-width="1.5"/>` : '';
+    s += `<path d="${g.body(RK - 6)}" fill="url(#${k1})"/><path d="${g.body(RK - 7)}" fill="none" stroke="#fff" stroke-width="${F(1.8 * m)}" stroke-opacity=".95"/><path d="${g.body(RK - (g.c ? 24 : 19))}" fill="url(#${k2})"/>`;
+    // 지금 자리: 손잡이 가장자리의 색 홈
+    const q = kn.at(v), l0 = g.c ? 5 : 2.6, l1 = g.c ? 20 : 8.5, ln = `M${F(q.x + q.nx * l0)} ${F(q.y + q.ny * l0)}L${F(q.x + q.nx * l1)} ${F(q.y + q.ny * l1)}`, o = tk.at(v), lo = g.c ? 15 : 8.5;
+    s += `<path d="${ln}" stroke="#fff" stroke-width="${F(8.4 * m)}" stroke-linecap="round" transform="translate(.6 1)" opacity=".9"/><path d="${ln}" stroke="${mix(c, '#000', .12)}" stroke-width="${F(7 * m)}" stroke-linecap="round"/><path d="${ln}" stroke="${c}" stroke-width="${F(5.2 * m)}" stroke-linecap="round"/>`;
+    s += `<path d="M${F(o.x)} ${F(o.y)}L${F(o.x + o.nx * lo)} ${F(o.y + o.ny * lo)}" stroke="${c}" stroke-width="${F(3.8 * Math.max(m, .75))}" stroke-linecap="round"/>`;
+    const uc = '#6d6b65';
+    return s + (g.c ? digits('regular', D.main, 150, 163, 38, ink, { r: 71, ls: -.6, u2: 2 }) + T(150, 188, D.unit, 17, 600, uc) : digits('regular', D.main, ...TX.main, TX.h - 1, ink, { tri: [31, 1] }) + T(...TX.unit, D.unit, TX.fs - .5, 600, uc));
+  } };
+
+const META = {"G1": {"name": "하늬서리", "dark": false, "core": "#a98cff", "ink": "#262a35", "base": "#eef2f8", "p": {"fam": "frost", "tw": 300, "r": 999, "bar": 32, "glow": 0}, "col": {"spd": {"c": "#2fb7a8", "bg": "#eef2f8"}, "acc": {"c": "#a98cff", "bg": "#eef2f8"}, "lat": {"c": "#ff5fa2", "bg": "#f7f8fc"}}, "page": "radial-gradient(60% 18% at 22% 7%,rgba(255,255,255,0.9),transparent 70%),radial-gradient(48% 16% at 88% 15%,rgba(255,255,255,0.75),transparent 70%),radial-gradient(42% 22% at 12% 34%,rgba(169,140,255,0.45),transparent 72%),radial-gradient(40% 20% at 92% 44%,rgba(110,214,186,0.4),transparent 72%),radial-gradient(46% 18% at 30% 70%,rgba(169,140,255,0.35),transparent 72%),radial-gradient(40% 16% at 85% 70%,rgba(255,95,162,0.38),transparent 72%),linear-gradient(180deg,#b7d1ee 0%,#eef2f8 46%,#e2e0f9 100%)", "vars": [["#ff5fa2", "#f7f8fc"], ["#2fb7a8", "#20242c"]]}, "G3": {"name": "살얼음", "dark": false, "core": "#ffffff", "ink": "#262a35", "base": "#aebdd0", "p": {"fam": "tile", "tw": 700, "r": 16, "bar": 24, "glow": 0}, "col": {"spd": {"c": "#ffffff", "bg": "#1d2a44"}, "acc": {"c": "#ffffff", "bg": "#aebdd0"}, "lat": {"c": "#ffe27a", "bg": "#ffffff"}}, "page": "radial-gradient(60% 18% at 22% 7%,rgba(255,255,255,0.9),transparent 70%),radial-gradient(48% 16% at 88% 15%,rgba(255,255,255,0.75),transparent 70%),radial-gradient(42% 22% at 12% 34%,rgba(157,183,255,0.45),transparent 72%),radial-gradient(40% 20% at 92% 44%,rgba(110,214,186,0.4),transparent 72%),radial-gradient(46% 18% at 30% 70%,rgba(157,183,255,0.35),transparent 72%),radial-gradient(40% 16% at 85% 70%,rgba(255,226,122,0.38),transparent 72%),linear-gradient(180deg,#a4c1e2 0%,#aebdd0 46%,#bdcadb 100%)", "vars": [["#ffe27a", "#ffffff"], ["#ffffff", "#1d2a44"]]}, "N3": {"name": "샛노을", "dark": true, "core": "#45c8ff", "ink": "#ffffff", "base": "#04121c", "p": {"fam": "night", "tw": 300, "r": 999, "bar": 32, "glow": 1, "caps": 1, "outline": 1}, "col": {"spd": {"c": "#ffb02e", "bg": "#140c02"}, "acc": {"c": "#45c8ff", "bg": "#04121c"}, "lat": {"c": "#ff4fd8", "bg": "#12041a"}}, "page": "url(assets/themes/N3-p.webp) center/cover no-repeat,#04121c", "vars": [["#ffb02e", "#140c02"], ["#ff4fd8", "#12041a"]]}, "L1": {"name": "새벽별", "dark": true, "core": "#b89cff", "ink": "#ffffff", "base": "#04040a", "p": {"fam": "night", "tw": 200, "r": 999, "bar": 32, "glow": 1, "outline": 1, "hair": 1}, "col": {"spd": {"c": "#b89cff", "bg": "#04040a"}, "acc": {"c": "#7ad7ff", "bg": "#000000"}, "lat": {"c": "#ffb36b", "bg": "#0b0502"}}, "page": "radial-gradient(circle at 8% 36%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(255,150,60,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(255,200,120,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(255,70,60,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(255,186,90,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(255,176,72,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(255,150,60,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(255,200,120,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(255,70,60,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(255,186,90,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(184,156,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(122,215,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,179,107,0.16),transparent 70%),linear-gradient(180deg,#0c0f1d 0%,#04040a 52%,#020206 100%)", "vars": [["#7ad7ff", "#000000"], ["#ffb36b", "#0b0502"]]}, "L2": {"name": "자운", "dark": true, "core": "#6b4bff", "ink": "#ffffff", "base": "#0b0e14", "p": {"fam": "night", "tw": 200, "r": 999, "bar": 32, "glow": 1, "hair": 1, "silk": 1}, "col": {"spd": {"c": "#5b42ff", "bg": "#0b0e14"}, "acc": {"c": "#38d0ff", "bg": "#0b0e14"}, "lat": {"c": "#ff6a9e", "bg": "#0b0e14"}}, "page": "radial-gradient(circle at 8% 36%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 22% 41%,rgba(178,132,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 90% 33%,rgba(208,170,255,.55) 0 3.5%,transparent 6.0%),radial-gradient(circle at 78% 44%,rgba(120,92,255,.5) 0 2.5%,transparent 5.0%),radial-gradient(circle at 4% 60%,rgba(190,150,255,.6) 0 3%,transparent 5.5%),radial-gradient(circle at 95% 66%,rgba(150,110,255,.75) 0 4%,transparent 6.5%),radial-gradient(circle at 14% 74%,rgba(178,132,255,.6) 0 2.6%,transparent 5.1%),radial-gradient(circle at 88% 80%,rgba(208,170,255,.55) 0 3%,transparent 5.5%),radial-gradient(circle at 60% 47%,rgba(120,92,255,.5) 0 2%,transparent 4.5%),radial-gradient(circle at 35% 57%,rgba(190,150,255,.6) 0 2.2%,transparent 4.7%),radial-gradient(70% 30% at 50% 30%,rgba(107,75,255,0.2),transparent 70%),radial-gradient(40% 22% at 18% 62%,rgba(56,208,255,0.16),transparent 70%),radial-gradient(40% 22% at 82% 62%,rgba(255,106,158,0.16),transparent 70%),linear-gradient(180deg,#111623 0%,#0b0e14 52%,#07080c 100%)", "vars": [["#ff6a9e", "#0b0e14"], ["#38d0ff", "#0b0e14"]]}, "D2": {"name": "달무리", "dark": true, "core": "#a57bff", "ink": "#ffffff", "base": "#120a26", "p": {"fam": "night", "tw": 800, "r": 999, "bar": 32, "glow": 1, "grad": 1}, "col": {"spd": {"c": "#a57bff", "bg": "#120a26"}, "acc": {"c": "#2fd6ff", "bg": "#061420"}, "lat": {"c": "#ff6a3d", "bg": "#1c0b06"}}, "page": "url(assets/themes/D2-p.webp) center/cover no-repeat,#120a26", "vars": [["#2fd6ff", "#061420"], ["#ff6a3d", "#1c0b06"]]}, "A1": {"name": "물마루", "dark": true, "core": "#4cc9ff", "ink": "#ffffff", "base": "#0b2350", "p": {"fam": "night", "tw": 600, "r": 999, "bar": 32, "glow": 1}, "col": {"spd": {"c": "#4cc9ff", "bg": "#0b2350"}, "acc": {"c": "#ffb27a", "bg": "#2a1f4d"}, "lat": {"c": "#5fe6c4", "bg": "#0a2f45"}}, "page": "radial-gradient(90% 34% at 50% 0%,rgba(255,196,150,.5),transparent 72%),linear-gradient(180deg,#5b6aa8 0%,#27508f 34%,#12356e 62%,#081c42 100%)", "vars": [["#ffb27a", "#2a1f4d"], ["#5fe6c4", "#0a2f45"]]}, "A2": {"name": "볕뉘", "dark": false, "core": "#59b877", "ink": "#43362a", "base": "#fdf0da", "p": {"fam": "frost", "tw": 700, "r": 999, "bar": 32, "glow": 0}, "col": {"spd": {"c": "#59b877", "bg": "#fff8ea"}, "acc": {"c": "#ff9a52", "bg": "#fff8ea"}, "lat": {"c": "#f2809c", "bg": "#fff8ea"}}, "page": "radial-gradient(38% 20% at 16% 12%,rgba(255,224,140,.75),transparent 72%),radial-gradient(34% 18% at 86% 30%,rgba(196,226,170,.7),transparent 72%),radial-gradient(44% 20% at 20% 64%,rgba(255,205,170,.55),transparent 72%),radial-gradient(40% 18% at 90% 82%,rgba(255,226,150,.6),transparent 72%),linear-gradient(180deg,#fff6e0 0%,#fdf0da 55%,#f8e6cc 100%)", "vars": [["#ff9a52", "#fff8ea"], ["#f2809c", "#fff8ea"]]}, "A3": {"name": "길눈", "dark": true, "core": "#ffd21f", "ink": "#ffffff", "base": "#15171a", "p": {"fam": "lcd", "tw": 800, "r": 10, "bar": 14, "glow": 0}, "col": {"spd": {"c": "#ffd21f", "bg": "#0e0f11"}, "acc": {"c": "#3ddc84", "bg": "#0e0f11"}, "lat": {"c": "#5db8ff", "bg": "#0e0f11"}}, "page": "repeating-linear-gradient(180deg,rgba(255,255,255,.028) 0 1px,transparent 1px 64px),linear-gradient(180deg,#1c1e22 0%,#15171a 50%,#101113 100%)", "vars": [["#3ddc84", "#0e0f11"], ["#5db8ff", "#0e0f11"]]}, "A4": {"name": "조약돌", "dark": false, "core": "#ff4b2b", "ink": "#2b2c2f", "base": "#dedcd6", "p": {"fam": "tile", "tw": 600, "r": 18, "bar": 24, "glow": 0}, "col": {"spd": {"c": "#ff4b2b", "bg": "#e9e8e4"}, "acc": {"c": "#ff4b2b", "bg": "#e9e8e4"}, "lat": {"c": "#ff4b2b", "bg": "#e9e8e4"}}, "page": "radial-gradient(80% 40% at 20% 0%,rgba(255,255,255,.9),transparent 70%),linear-gradient(160deg,#eceae6 0%,#dedcd6 55%,#cfccc5 100%)", "vars": [["#ff4b2b", "#e9e8e4"], ["#ff4b2b", "#e9e8e4"]]}};
+const ORDER = ["A1", "A2", "A3", "A4", "G1", "G3", "N3", "L1", "L2", "D2"];
 
 /** 한 게이지의 SVG 문자열. shape: 'c' 원형 / 't' 경사형, kind: spd·acc·lat, D: { v: 0~1, main: '문자', unit } */
 function gaugeSvg(id, shape, kind, D) {
   const S = STYLES[id], M = META[id], col = M.col[kind];
-  const base = DATA[shape][kind], d = Object.assign({}, base, { a: ['', ''], b: ['', ''], sub: '', cap: '', up: '', left: null, bot: null, lite: true, kind }, D);
+  const base = DATA[shape][kind], d = Object.assign({}, base, { a: ['', ''], b: ['', ''], sub: '', cap: '', up: '', left: null, bot: null, lite: true, kind }, D); d.tune = tuneOf(id, shape, d);
   // 원형은 viewBox 전체, 경사형은 삼각형(80~292, 18~246) 둘레만 잘라 앱의 정사각 칸에 꽉 차게
   const vb = shape === 'c' ? '6 6 288 288' : '62 8 248 248';
   CURD = d; let body; try { body = S.draw(shape, d, col); } finally { CURD = null; }
@@ -754,7 +699,7 @@ function gaugeSvg(id, shape, kind, D) {
 }
 /** 영상용: 글자·숫자를 뺀 게이지 몸통(PNG로 바꿀 SVG)과, 글자·숫자 조각들(SVG 조각 문자열) */
 function drawIn(id, shape, kind, D, mode) {
-  const S = STYLES[id], M = META[id], base = DATA[shape][kind], d = Object.assign({}, base, { a: ['', ''], b: ['', ''], sub: '', cap: '', up: '', left: null, bot: null, lite: true }, D);
+  const S = STYLES[id], M = META[id], base = DATA[shape][kind], d = Object.assign({}, base, { a: ['', ''], b: ['', ''], sub: '', cap: '', up: '', left: null, bot: null, lite: true }, D); d.tune = tuneOf(id, shape, d);
   MODE = mode; COL = []; CURD = d; let s; try { s = S.draw(shape, d, M.col[kind]); } finally { MODE = 0; CURD = null; } const out = COL; COL = [];
   return mode === 1 ? s : out;
 }
@@ -766,8 +711,8 @@ function gaugeBody(id, shape, kind, D, px, pad = 0) {
 }
 /* 글자·숫자 조각. 숫자가 바뀔 때마다 게이지 전체 그리기를 다시 돌리면 L1·L2에서 매우 느리다(2026-12-07 프로파일).
    숫자가 <text>로 그려지는 테마는 같은 자릿수 모양(숫자를 8로 바꾼 것)으로 한 번만 그려 두고 숫자만 바꿔 끼운다.
-   (점·픽셀·세그먼트 숫자는 글자마다 모양이 달라 그대로 그린다: 가벼운 테마들) */
-const TEXTY = { G1: 1, N1: 1, N2: 1, N3: 1, L1: 1, L2: 1 }, TT = new Map(), NUMRE = /(font-feature-settings:'tnum' 0,'ss01' 0">)[^<]*(<\/text>)/;
+   (점·픽셀 숫자는 글자마다 모양이 달라 그대로 그린다: 가벼운 테마들) */
+const TEXTY = { G1: 1, N3: 1, L1: 1, L2: 1, A1: 1, A2: 1, A3: 1, A4: 1 }, TT = new Map(), NUMRE = /(font-feature-settings:'tnum' 0,'ss01' 0">)[^<]*(<\/text>)/;
 function gaugeTexts(id, shape, kind, D) {
   if (!TEXTY[id]) return drawIn(id, shape, kind, D, 2);
   const main = String(D.main == null ? '' : D.main), pat = main.replace(/[0-9]/g, '8'), m2 = D.main2 == null || D.main2 === '' ? null : String(D.main2), pat2 = m2 == null ? '' : m2.replace(/[0-9]/g, '8'), key = `${id}|${shape}|${kind}|${D.unit}|${pat}|${pat2}`;
@@ -793,7 +738,7 @@ const SHAPE = {
 };
 // 눈금·조각·물방울·겹선 붓은 톱니 윤곽이 뭉개지므로 고리와 여덟 살로 그린다
 const cog = (r, a, b, w) => () => [[IC.arc(24, 24, r, -90, 270), 1], ...Array.from({ length: 8 }, (_, i) => { const t = (i * 45 + 22.5) * PI / 180; return [IC.line(24 + a * Math.cos(t), 24 + a * Math.sin(t), 24 + b * Math.cos(t), 24 + b * Math.sin(t), 4), w]; }), [IC.arc(24, 24, 3.9, -90, 270, 40), .8, 'k']];
-const COG = { G3: cog(11, 15.2, 19.4, .7), D1: cog(11.4, 15.6, 19.6, 1), D4: cog(10.6, 17.2, 17.3, 1.15), N3: cog(12.4, 17, 20.2, .8) };
+const COG = { G3: cog(11, 15.2, 19.4, .7), N3: cog(12.4, 17, 20.2, .8) };
 // 픽셀·도트 테마의 13×13 그림. 1 = 몸, 2 = 강조
 const BITS = {
   records: ['0001111000000', '0110000110000', '0100000010000', '1000000001000', '1000000001000', '1000000001000', '1000000001000', '0100000010000', '0110000110000', '0001111022000', '0000000002200', '0000000000220', '0000000000022'],
@@ -809,12 +754,6 @@ const PEN = {
   G1: (S, c, e, on, z) => S.map(([p, w, k]) => { const tk = mkTrack(p), d = tk.d(0, 1), W = 4.6 * w * z; return stroke(d, '#fff', W + 1.6 * z, RC + ' opacity=".95"') + (on ? gradStroke(tk, 0, 1, F(W), k ? (loop(p) ? [e, mix(e, '#fff', .35), e] : [mix(e, '#fff', .35), e]) : loop(p) ? [c, mix(c, '#fff', .5), c] : [mix(c, '#fff', .55), c, mix(c, '#fff', .15)], { n: 28 }) : stroke(d, '#66708c', W, RC + ' opacity=".72"')) + stroke(mkTrack(inset(p, -W * .22)).d(.02, .98), '#fff', .9 * z, RC + ' opacity=".7"'); }).join(''),
   // 살얼음: 가는 눈금을 촘촘히 세운 획
   G3: (S, c, e, on, z) => S.map(([p, w, k]) => { const tk = mkTrack(p), n = Math.round(tk.T / (2.15 * z)), L = 2.5 * w * z; let s = ''; for (let i = 0; i <= n; i++) { const t = i / n, q = tk.at(t), l = L * (on && !k ? .75 + .6 * t : 1); s += `<line x1="${F(q.x - q.nx * l)}" y1="${F(q.y - q.ny * l)}" x2="${F(q.x + q.nx * l)}" y2="${F(q.y + q.ny * l)}"/>`; } return `<g stroke="${on ? (k ? e : c) : '#56657f'}" stroke-opacity="${on ? 1 : .78}" stroke-width="${F(1.2 * z)}" stroke-linecap="round">${s}</g>`; }).join(''),
-  // 반딧불이: 엇갈려 물결치는 두 빛줄기와 맨 앞의 불빛
-  N1: (S, c, e, on, z, f) => S.map(([p, w, k], j) => { const tk = mkTrack(p), n = Math.max(1, Math.round(tk.T / (17 * z))), C = k ? e : c; let s = '';
-    for (const ph of [0, PI]) { let d = ''; for (let i = 0; i <= 90; i++) { const q = tk.at(i / 90), a = 1.35 * z * Math.sin(ph + i / 90 * n * 2 * PI); d += (i ? 'L' : 'M') + P([q.x + q.nx * a, q.y + q.ny * a]); } s += stroke(d, mix(C, '#fff', ph ? .7 : .25), 1.35 * w * z, RC + (on ? '' : ' opacity=".78"')); }
-    const h = tk.at(1); return (on ? `<g filter="url(#${f})" opacity=".85">${s}</g>` : '') + s + (on && (k || S.length < 2) ? `<circle cx="${F(h.x)}" cy="${F(h.y)}" r="${F(3.6 * z)}" fill="${e}" opacity=".45"/><circle cx="${F(h.x)}" cy="${F(h.y)}" r="${F(1.9 * z)}" fill="#fff"/>` : ''); }).join(''),
-  // 여울: 밝은 데서 깊은 데로 흐르는 굵은 띠와 흰 윤기
-  N2: (S, c, e, on, z, f) => S.map(([p, w, k]) => { const tk = mkTrack(p), W = 4.4 * w * z, C = k ? e : c, d = tk.d(0, 1); return on ? `<g filter="url(#${f})" opacity=".7">${stroke(d, C, W, RC)}</g>` + gradStroke(tk, 0, 1, F(W), loop(p) ? [C, mix(C, '#fff', .3), mix(C, '#fff', .7), mix(C, '#fff', .3), C] : [mix(C, '#fff', .7), mix(C, '#fff', .3), C], { n: 28 }) + stroke(mkTrack(inset(p, -W * .27)).d(.03, .97), '#fff', .8 * z, RC + ' opacity=".7"') : stroke(d, mix(C, '#fff', .55), W, RC + ' opacity=".62"') + stroke(mkTrack(inset(p, -W * .27)).d(.03, .97), '#fff', .7 * z, RC + ' opacity=".35"'); }).join(''),
   // 샛노을: 안쪽일수록 짧고 가는 세 겹 선, 끝에 점
   N3: (S, c, e, on, z, f) => S.map(([p, w, k]) => (mkTrack(p).T < 6 * z ? [1] : [0, 1, 2]).map(j => { const x = j / 2, C = mix(c, e, k ? .35 + .65 * x : x), tk = mkTrack(inset(p, (j - 1) * 2.55 * z)), v = 1 - .2 * j, W = (1.9 - .45 * j) * z, h = tk.at(v); if (!on) return stroke(tk.d(0, v), '#fff', W * .9, RC + ` opacity="${F(.8 - .16 * j)}"`); return gradStroke(tk, 0, v, F(W), [mix(C, '#000', .12), C, mix(C, '#fff', .5)], { n: 16 }) + `<circle cx="${F(h.x)}" cy="${F(h.y)}" r="${F(W * .85)}" fill="${mix(C, '#fff', .75)}"/>`; }).join('')).join(''),
   // 새벽별: 꼬리에서 머리로 밝아지는 실금과 네 갈래 별
@@ -822,34 +761,39 @@ const PEN = {
     const lo = on ? mix(c, '#0a0814', .5) : '#6d6a80', hi = on ? '#ffffff' : '#b9b7c9', body = gradStroke(tk, 0, 1, F(1.5 * w * z), loop(p) ? [hi, lo, hi] : [lo, hi], { n: 40 }); return (on ? `<g filter="url(#${f})">${stroke(tk.d(.35, 1), c, 2.4 * z, RC)}${k ? `<circle cx="${F(h.x)}" cy="${F(h.y)}" r="${F(4 * z)}" fill="${e}"/>` : ''}</g>` : '') + body + (k && on ? star : ''); }).join(''),
   // 자운: 바깥이 밝고 안쪽은 어둠에 잠기는 비단 띠
   L2: (S, c, e, on, z, f) => S.map(([p, w, k]) => { let s = ''; const C = k ? e : c; for (let j = 0; j < 5; j++) s += stroke(mkTrack(inset(p, j * .95 * z)).d(0, 1), on ? mix(C, '#fff', .42 - .1 * j) : '#cfd0ea', 1.2 * z, RC + ` opacity="${F((on ? 1 : .62) * Math.pow(1 - j / 5.4, 1.5))}"`); return (on ? `<g filter="url(#${f})" opacity=".8">${stroke(mkTrack(p).d(0, 1), C, 2.6 * z, RC)}</g>` : '') + s + stroke(mkTrack(p).d(0, 1), '#fff', .65 * z, RC + ` opacity="${on ? .9 : .5}"`); }).join(''),
-  // 밤이슬: 각진 조각을 잇댄 세그먼트
-  D1: (S, c, e, on, z) => S.map(([p, w, k]) => { const tk = mkTrack(p), n = Math.max(1, Math.round(tk.T / (4.9 * z))), L = 2.05 * w * z; let d = ''; for (let i = 0; i < n; i++) { const a = tk.at((i + .13) / n), b = tk.at((i + .87) / n); d += `M${[[a.x - a.nx * L, a.y - a.ny * L], [b.x - b.nx * L, b.y - b.ny * L], [b.x + b.nx * L, b.y + b.ny * L], [a.x + a.nx * L, a.y + a.ny * L]].map(P).join('L')}Z`; } return `<path d="${d}" fill="${on ? (k ? e : c) : '#fff'}" opacity="${on ? 1 : .68}"/>`; }).join(''),
-  // 구슬비: 갈수록 굵어지는 물방울
-  D4: (S, c, e, on, z) => S.map(([p, w, k]) => { const tk = mkTrack(p), n = tk.T < 1 ? 0 : Math.max(2, Math.round(tk.T / (4.7 * z * Math.max(1, w * 1.08)))), closed = n && loop(p); let s = ''; const C = on ? (k ? e : c) : '#dfe5ea'; for (let i = 0; i < n + (closed ? 0 : 1); i++) { const u = n ? i / n : .6, q = tk.at(u), r = (closed ? 1.55 + .75 * u : 1.75 + .75 * u) * w * z; s += `<circle cx="${F(q.x)}" cy="${F(q.y)}" r="${F(r)}" fill="${C}" opacity="${on ? 1 : .6}"/><ellipse cx="${F(q.x - r * .3)}" cy="${F(q.y - r * .42)}" rx="${F(r * .34)}" ry="${F(r * .22)}" fill="#fff" opacity="${on ? .95 : .6}"/>`; } return s; }).join(''),
+  // 물마루: 위는 햇살에 밝고 아래는 깊어지는 물빛 획
+  A1: (S, c, e, on, z, f) => { const H = z > 1.5 ? 212 : 48, a = uid('g'), b = uid('g'), G1 = (id, C) => `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="${H * .1}" x2="0" y2="${H * .9}"><stop offset="0" stop-color="${mix(C, '#fff', .8)}"/><stop offset=".5" stop-color="${C}"/><stop offset="1" stop-color="${mix(C, '#0b2350', .3)}"/></linearGradient>`;
+    return (on ? `<defs>${G1(a, c)}${G1(b, e)}</defs>` : '') + S.map(([p, w, k]) => { const d = mkTrack(p).d(0, 1), W = 3.9 * w * (z > 1.5 ? 1.5 : 1); return (on ? `<g filter="url(#${f})" opacity=".65">${stroke(d, k ? e : c, W, RC)}</g>` : '') + stroke(d, on ? `url(#${k ? b : a})` : '#c3d3ee', W, RC + (on ? '' : ' opacity=".82"')); }).join(''); },
+  // 볕뉘: 도톰한 색 획과 살짝 비친 윤기
+  A2: (S, c, e, on, z) => S.map(([p, w, k]) => { const tk = mkTrack(p), W = 5.4 * w * z, C = on ? (k ? e : c) : '#b49f82'; return stroke(tk.d(0, 1), C, W, RC) + (tk.T > 12 * z ? stroke(mkTrack(inset(p, -W * .2)).d(.05, .95), '#fff', 1.1 * z, RC + ' opacity=".42"') : ''); }).join(''),
+  // 길눈: 표지판 그림처럼 굵고 각진 한 획
+  A3: (S, c, e, on, z) => S.map(([p, w, k]) => { const tk = mkTrack(p), W = 4.5 * w * z; return stroke(tk.d(0, 1), on ? c : '#c4c8ce', W, loop(p) ? 'stroke-linecap="round"' : 'stroke-linecap="butt"'); }).join(''),
+  // 조약돌: 눌러 새긴 홈. 강조색은 하나
+  A4: (S, c, e, on, z) => S.map(([p, w, k]) => { const d = mkTrack(p).d(0, 1), W = 4.2 * w * z; return `<g transform="translate(${F(.7 * z)} ${F(1 * z)})">${stroke(d, '#fff', W, RC + ' opacity=".95"')}</g>` + stroke(d, on ? (k ? e : c) : '#85837c', W, RC); }).join(''),
 };
-const bitPen = (rows, c, e, on, round) => { const n = rows.length, q = 48 / (n + 1), o = q / 2; let s = ''; rows.forEach((r, y) => [...r].forEach((b, x) => { if (b === '0') return; const f = on ? (b === '2' ? e : mix('#ffffff', c, .1 + .75 * y / n)) : '#fff', op = on ? 1 : b === '2' ? .9 : .68;
-  s += round ? `<circle cx="${F(o + (x + .5) * q)}" cy="${F(o + (y + .5) * q)}" r="${F(q * .43)}" fill="${f}" opacity="${op}"/>` : `<rect x="${F(o + x * q + q * .06)}" y="${F(o + y * q + q * .06)}" width="${F(q * .88)}" height="${F(q * .88)}" rx="${F(q * .12)}" fill="${f}" opacity="${op}"/>`; })); return s; };
+const bitPen = (rows, c, e, on) => { const n = rows.length, q = 48 / (n + 1), o = q / 2; let s = ''; rows.forEach((r, y) => [...r].forEach((b, x) => { if (b === '0') return; const f = on ? (b === '2' ? e : mix('#ffffff', c, .1 + .75 * y / n)) : '#fff', op = on ? 1 : b === '2' ? .9 : .68;
+  s += `<rect x="${F(o + x * q + q * .06)}" y="${F(o + y * q + q * .06)}" width="${F(q * .88)}" height="${F(q * .88)}" rx="${F(q * .12)}" fill="${f}" opacity="${op}"/>`; })); return s; };
 /** 그림 색: c 몸, e 강조. 테마의 버튼 색과 게이지 색에서 고른다 */
-const ICOL = { G1: ['#9a79ff', '#ff5fa2'], G3: ['#33445f', '#33445f'], N1: ['#ff9a5c', '#8ff0b8'], N2: ['#3f7bff', '#35e0c8'], N3: ['#ffb02e', '#ff3868'], L1: ['#b89cff', '#ffb36b'], L2: ['#6b5bff', '#ff7ab0'], D1: ['#ffffff', '#7dffb2'], D4: ['#ffffff', '#7dffb2'], D2: ['#a57bff', '#6fe3ff'], D3: ['#bfa4ff', '#ff8fae'] };
+const ICOL = { A1: ['#4cc9ff', '#ffb27a'], A2: ['#4fa96c', '#ff9a52'], A3: ['#ffd21f', '#3ddc84'], A4: ['#2b2c2f', '#ff4b2b'], G1: ['#9a79ff', '#ff5fa2'], G3: ['#33445f', '#33445f'], N3: ['#ffb02e', '#ff3868'], L1: ['#b89cff', '#ffb36b'], L2: ['#6b5bff', '#ff7ab0'], D2: ['#a57bff', '#6fe3ff'] };
 const svgBox = (w, h, body, defs = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w * 4}" height="${h * 4}">${defs ? `<defs>${defs}</defs>` : ''}${body}</svg>`;
 /** 하단 메뉴 그림. name: records·measure·settings */
 function themeIcon(id, name, on) {
   const [c, e] = ICOL[id], f = uid('b');
-  if (id === 'D2' || id === 'D3') return svgBox(48, 48, (on ? `<g filter="url(#${f})" opacity=".55">${bitPen(BITS[name], c, e, on, id === 'D3')}</g>` : '') + bitPen(BITS[name], c, e, on, id === 'D3'), on ? blur(f, 1.6) : '');
+  if (id === 'D2') return svgBox(48, 48, (on ? `<g filter="url(#${f})" opacity=".55">${bitPen(BITS[name], c, e, on)}</g>` : '') + bitPen(BITS[name], c, e, on), on ? blur(f, 1.6) : '');
   return svgBox(48, 48, PEN[id]((name === 'settings' && COG[id] || SHAPE[name])(), c, e, on, 1, f), on ? blur(f, 1.7) : '');
 }
 /** 대기 화면의 엘리베이터: { frame, l, r } (200×212). 문은 두 장이 따로 움직인다. 문이 열리면 안쪽 빛이 보인다 */
 function themeLift(id) {
-  const [c, e] = ICOL[id], lt = !META[id].dark, cb = id === 'G3' ? '#7f95b8' : c, warm = META[id].dark && c === '#ffffff' ? '#ffd9a0' : c, base = META[id].base, f = uid('b'), g1 = uid('g'), g2 = uid('g'), g3 = uid('g'), sq = id === 'G3' || id === 'D1' || id === 'D4' ? 16 : 34, z = 2.1;
+  const [c, e] = ICOL[id], lt = !META[id].dark, cb = id === 'G3' ? '#7f95b8' : c, warm = id === 'A3' ? '#ffd9a0' : c, base = META[id].base, cs = id === 'A3' ? '#a4abb5' : c, f = uid('b'), g1 = uid('g'), g2 = uid('g'), g3 = uid('g'), sq = id === 'G3' || id === 'A3' ? 16 : 34, z = 2.1;
   const rr = (x, y, w, h, r, n = 24) => { const p = [], q = (cx, cy, a) => p.push(...IC.arc(cx, cy, r, a, a + 90, n)); q(x + w - r, y + r, -90); q(x + w - r, y + h - r, 0); q(x + r, y + h - r, 90); q(x + r, y + r, 180); p.push(p[0]); const o = []; for (let i = 0; i < p.length - 1; i++) { const L = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]), m = Math.max(1, Math.round(L / 3)); for (let j = 0; j < m; j++) o.push([p[i][0] + (p[i + 1][0] - p[i][0]) * j / m, p[i][1] + (p[i + 1][1] - p[i][1]) * j / m]); } o.push(p[0]); return o; };
-  const pen = S => id === 'D2' || id === 'D3' ? S.map(([p, w, k]) => { const tk = mkTrack(p), st = 5.6, n = Math.round(tk.T / st), C = k ? e : c, seen = new Set(); let s = ''; for (let i = 0; i <= n; i++) { const q = tk.at(i / n), x = id === 'D2' ? Math.round(q.x / st) * st : q.x, y = id === 'D2' ? Math.round(q.y / st) * st : q.y, key = F(x) + '|' + F(y); if (seen.has(key) || (i === n && n > 8)) continue; seen.add(key); const col = mix('#fff', C, .1 + .75 * y / 212); s += id === 'D2' ? `<rect x="${F(x - 2.45)}" y="${F(y - 2.45)}" width="4.9" height="4.9" rx=".7" fill="${col}"/>` : `<circle cx="${F(x)}" cy="${F(y)}" r="2.15" fill="${col}"/>`; } return s; }).join('') : PEN[id](S, c, e, 1, z, f);
+  const pen = S => id === 'D2' ? S.map(([p, w, k]) => { const tk = mkTrack(p), st = 5.6, n = Math.round(tk.T / st), C = k ? e : c, seen = new Set(); let s = ''; for (let i = 0; i <= n; i++) { const q = tk.at(i / n), x = Math.round(q.x / st) * st, y = Math.round(q.y / st) * st, key = F(x) + '|' + F(y); if (seen.has(key) || (i === n && n > 8)) continue; seen.add(key); const col = mix('#fff', C, .1 + .75 * y / 212); s += `<rect x="${F(x - 2.45)}" y="${F(y - 2.45)}" width="4.9" height="4.9" rx=".7" fill="${col}"/>`; } return s; }).join('') : PEN[id](S, c, e, 1, z, f);
   const tri = (x, y, up) => { const h = up ? -1 : 1; return `<path d="M${x - 6} ${y - 4.5 * h}L${x + 6} ${y - 4.5 * h}L${x} ${y + 5.5 * h}Z" stroke-width="2" stroke-linejoin="round"`; };
-  const shell = lt ? ['rgba(255,255,255,.78)', 'rgba(255,255,255,.42)'] : [mix(c, base, .82), mix(base, '#000', .3)];
+  const shell = lt ? ['rgba(255,255,255,.78)', 'rgba(255,255,255,.42)'] : [mix(cs, base, .82), mix(base, '#000', .3)];
   const defs = blur(f, 5) + `<linearGradient id="${g1}" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="${shell[0]}"/><stop offset="1" stop-color="${shell[1]}"/></linearGradient><radialGradient id="${g2}" cx="50%" cy="18%" r="85%"><stop offset="0" stop-color="${lt ? '#ffffff' : mix(warm, '#fff', .6)}"/><stop offset=".4" stop-color="${lt ? mix(cb, '#fff', .74) : mix(warm, base, .45)}"/><stop offset="1" stop-color="${lt ? mix(cb, '#fff', .42) : mix(warm, base, .84)}"/></radialGradient>`;
   const frame = svgBox(200, 212, `<path d="${mkTrack(rr(16, 14, 168, 184, sq)).d(0, 1)}Z" fill="url(#${g1})" fill-opacity="${lt ? 1 : .92}"/><rect x="56" y="66" width="88" height="110" rx="5" fill="url(#${g2})"/><path d="M56 160H144V171Q144 176 139 176H61Q56 176 56 171Z" fill="#000" fill-opacity="${lt ? .07 : .22}"/><rect x="87" y="163.5" width="26" height="6.5" rx="2.4" fill="${lt ? '#3a4356' : '#0b0d14'}"/><rect x="89.5" y="164.4" width="21" height="2.2" rx="1.1" fill="${id === 'G3' ? '#bfe0ff' : mix(e, '#fff', .35)}"/>` + pen([[rr(16, 14, 168, 184, sq), .8]]) +
     `<rect x="72" y="30" width="56" height="22" rx="${sq > 20 ? 11 : 5}" fill="${lt ? 'rgba(255,255,255,.9)' : 'rgba(0,0,0,.5)'}" stroke="${lt ? mix(c, '#fff', .3) : mix(c, '#fff', .35)}" stroke-opacity=".7" stroke-width="1.2"/>${tri(89, 41, 0)} fill="${lt ? '#9aa3b8' : mix(c, '#fff', .5)}" stroke="${lt ? '#9aa3b8' : mix(c, '#fff', .5)}" opacity="${lt ? .7 : .45}"/>${tri(111, 41, 1)} fill="${e}" stroke="${e}"/>`, defs);
   const leaf = R => { const x = R ? 100 : 56, d = `M${x} 66H${x + 44}V176H${x}Z`; return svgBox(200, 212, `<path d="${d}" fill="url(#${g3})"/><path d="M${R ? x + .8 : x + 43.2} 66V176" stroke="${lt ? '#fff' : mix(c, '#fff', .55)}" stroke-opacity="${lt ? .95 : .75}" stroke-width="1.6"/><path d="M${x + (R ? 30 : 14)} 78V164" stroke="${lt ? '#fff' : mix(c, '#fff', .4)}" stroke-opacity="${lt ? .8 : .22}" stroke-width="1.4" stroke-linecap="round"/>`,
-    `<linearGradient id="${g3}" x1="${R ? 1 : 0}" y1="0" x2="${R ? 0 : 1}" y2=".6"><stop offset="0" stop-color="${lt ? mix(cb, '#fff', .55) : mix(c, base, .66)}"/><stop offset="1" stop-color="${lt ? mix(cb, '#fff', .8) : mix(c, base, .82)}"/></linearGradient>`); };
+    `<linearGradient id="${g3}" x1="${R ? 1 : 0}" y1="0" x2="${R ? 0 : 1}" y2=".6"><stop offset="0" stop-color="${lt ? mix(cb, '#fff', .55) : mix(cs, base, .66)}"/><stop offset="1" stop-color="${lt ? mix(cb, '#fff', .8) : mix(cs, base, .82)}"/></linearGradient>`); };
   return { frame, l: leaf(0), r: leaf(1) };
 }
 /** 도움말 그림에 쓰는 색: 게이지 셋의 색 + 흰 글자를 얹을 수 있는 단추 색. 회색·남색 자리는 paint가 테마 색으로 바꾼다 (2026-12-26) */
@@ -861,5 +805,5 @@ function paint(id, svg) {
     .replace(/fill="#fff" stroke="#(E1E4EF|C9CDDB|C9C6F2)"/g, `fill="${W(.09)}" stroke="${W(.24)}"`).replace(/stroke="#1B2A63"/g, 'stroke="#fff"').replace(/#5B627C/g, W(.78)).replace(/#9AA0B8/g, W(.55)).replace(/#C9CDDB/g, W(.28)).replace(/#E3E9F2/g, W(.14));
   return svg.replace(/#1B2A63/g, b);
 }
-window.GT = { tone, paint, icon: themeIcon, lift: themeLift, layer: gaugeLayer, svg: gaugeSvg, body: gaugeBody, texts: gaugeTexts, VB, META, ORDER, DATA };
+window.GT = { tone, paint, icon: themeIcon, lift: themeLift, layer: gaugeLayer, svg: gaugeSvg, body: gaugeBody, texts: gaugeTexts, VB, META, ORDER, DATA, TUNE, SNAP, retune: () => TT.clear() };
 })();
