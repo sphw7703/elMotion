@@ -283,7 +283,7 @@ const videoMaker = (() => {
     if (wMain > d * .76) { const f = d * .76 / wMain; ns *= f; wMain *= f; g.font = F(800, ns); }   // 숫자가 길면(1010.2 등) 구슬 폭의 76%에 맞춰 글씨를 줄여 단위가 끝을 넘지 않게 (2026-12-16)   // 자리는 끝 값 기준 (숫자가 올라가는 동안 흔들리지 않게)
     g.font = F(200, us); const wU = g.measureText(unit).width;
     const right = cx + Math.max(wMain, wU) / 2, lh = ns * (two ? 1.14 : .92), hTot = lh * (two ? 2 : 1) + us;
-    const SH = { acc: [-.075, -.095], lat: [0, .045], spd: [-.01, .03] }[kind] || [0, 0];   // 게이지별 숫자·단위 위아래 이동(구슬 지름 대비, 음수=위) — 사용자 조절값 (2026-12-16)
+    const SH = { acc: two ? [-.075, -.095] : [0, .045], lat: [0, .045], spd: [-.01, .03] }[kind] || [0, 0];   // 게이지별 숫자·단위 위아래 이동(구슬 지름 대비, 음수=위) — 사용자 조절값 (2026-12-16). 가감속이 한 줄(시뮬레이션 영상)이면 흔들림과 같은 높이 (2026-12-26)
     let yy = cy - hTot / 2 + d * .05 + lh * .85 + SH[0] * d;
     g.textAlign = "right"; g.font = F(800, ns);
     g.fillText(main, right - (two ? d * .05 : 0), yy); if (two) { yy += lh; g.fillText(sub, right - d * .05, yy); }
