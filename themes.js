@@ -684,7 +684,7 @@ function gaugeTexts(id, shape, kind, D) {
 }
 /** 돌려 그리는 원형(L1·L2)의 겹 하나. name: base·spin·mask·mid·head·top */
 const gaugeLayer = (id, kind, name, px, vid) => gaugeBody(id, 'c', kind, { v: .5, layer: name, vid: vid ? 1 : 0 }, px);   // vid: 영상 전용 그림
-/* ---------- 테마 그림 (2026-12-26): 하단 메뉴의 돋보기·계기·톱니, 대기 화면의 엘리베이터 ----------
+/* ---------- 테마 그림 (2026-12-26): 하단 메뉴의 돋보기·계기·톱니 ----------
    예전에는 모든 테마가 같은 파란 유리 그림을 썼다. 이제 게이지를 그리는 법(조각·물방울·픽셀·겹선…)으로 같은 모양을 그린다.
    모양은 획(점 목록)으로 한 번만 정하고, 테마마다 획을 그리는 붓(PEN)만 다르다. on = 고른 탭(켜진 눈금), 아니면 꺼진 눈금 */
 const IC = {   // 48×48. [점 목록, 굵기 배율, 역할]  역할 k: 켜질 때 짝색으로 강조하는 획
@@ -737,20 +737,6 @@ function themeIcon(id, name, on) {
   if (id === 'D2') return svgBox(48, 48, (on ? `<g filter="url(#${f})" opacity=".55">${bitPen(BITS[name], c, e, on)}</g>` : '') + bitPen(BITS[name], c, e, on), on ? blur(f, 1.6) : '');
   return svgBox(48, 48, PEN[id]((name === 'settings' && COG[id] || SHAPE[name])(), c, e, on, 1, f), on ? blur(f, 1.7) : '');
 }
-/** 대기 화면의 엘리베이터: { frame, l, r } (200×212). 문은 두 장이 따로 움직인다. 문이 열리면 안쪽 빛이 보인다 */
-function themeLift(id) {
-  const [c, e] = ICOL[id], lt = !META[id].dark, cb = id === 'G3' ? '#7f95b8' : c, base = META[id].base, f = uid('b'), g1 = uid('g'), g2 = uid('g'), g3 = uid('g'), sq = id === 'G3' ? 16 : 34, z = 2.1;
-  const rr = (x, y, w, h, r, n = 24) => { const p = [], q = (cx, cy, a) => p.push(...IC.arc(cx, cy, r, a, a + 90, n)); q(x + w - r, y + r, -90); q(x + w - r, y + h - r, 0); q(x + r, y + h - r, 90); q(x + r, y + r, 180); p.push(p[0]); const o = []; for (let i = 0; i < p.length - 1; i++) { const L = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]), m = Math.max(1, Math.round(L / 3)); for (let j = 0; j < m; j++) o.push([p[i][0] + (p[i + 1][0] - p[i][0]) * j / m, p[i][1] + (p[i + 1][1] - p[i][1]) * j / m]); } o.push(p[0]); return o; };
-  const pen = S => id === 'D2' ? S.map(([p, w, k]) => { const tk = mkTrack(p), st = 5.6, n = Math.round(tk.T / st), C = k ? e : c, seen = new Set(); let s = ''; for (let i = 0; i <= n; i++) { const q = tk.at(i / n), x = Math.round(q.x / st) * st, y = Math.round(q.y / st) * st, key = F(x) + '|' + F(y); if (seen.has(key) || (i === n && n > 8)) continue; seen.add(key); const col = mix('#fff', C, .1 + .75 * y / 212); s += `<rect x="${F(x - 2.45)}" y="${F(y - 2.45)}" width="4.9" height="4.9" rx=".7" fill="${col}"/>`; } return s; }).join('') : PEN[id](S, c, e, 1, z, f);
-  const tri = (x, y, up) => { const h = up ? -1 : 1; return `<path d="M${x - 6} ${y - 4.5 * h}L${x + 6} ${y - 4.5 * h}L${x} ${y + 5.5 * h}Z" stroke-width="2" stroke-linejoin="round"`; };
-  const shell = lt ? ['rgba(255,255,255,.78)', 'rgba(255,255,255,.42)'] : [mix(c, base, .82), mix(base, '#000', .3)];
-  const defs = blur(f, 5) + `<linearGradient id="${g1}" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="${shell[0]}"/><stop offset="1" stop-color="${shell[1]}"/></linearGradient><radialGradient id="${g2}" cx="50%" cy="18%" r="85%"><stop offset="0" stop-color="${lt ? '#ffffff' : mix(c, '#fff', .6)}"/><stop offset=".4" stop-color="${lt ? mix(cb, '#fff', .74) : mix(c, base, .45)}"/><stop offset="1" stop-color="${lt ? mix(cb, '#fff', .42) : mix(c, base, .84)}"/></radialGradient>`;
-  const frame = svgBox(200, 212, `<path d="${mkTrack(rr(16, 14, 168, 184, sq)).d(0, 1)}Z" fill="url(#${g1})" fill-opacity="${lt ? 1 : .92}"/><rect x="56" y="66" width="88" height="110" rx="5" fill="url(#${g2})"/><path d="M56 160H144V171Q144 176 139 176H61Q56 176 56 171Z" fill="#000" fill-opacity="${lt ? .07 : .22}"/><rect x="87" y="163.5" width="26" height="6.5" rx="2.4" fill="${lt ? '#3a4356' : '#0b0d14'}"/><rect x="89.5" y="164.4" width="21" height="2.2" rx="1.1" fill="${id === 'G3' ? '#bfe0ff' : mix(e, '#fff', .35)}"/>` + pen([[rr(16, 14, 168, 184, sq), .8]]) +
-    `<rect x="72" y="30" width="56" height="22" rx="${sq > 20 ? 11 : 5}" fill="${lt ? 'rgba(255,255,255,.9)' : 'rgba(0,0,0,.5)'}" stroke="${lt ? mix(c, '#fff', .3) : mix(c, '#fff', .35)}" stroke-opacity=".7" stroke-width="1.2"/>${tri(89, 41, 0)} fill="${lt ? '#9aa3b8' : mix(c, '#fff', .5)}" stroke="${lt ? '#9aa3b8' : mix(c, '#fff', .5)}" opacity="${lt ? .7 : .45}"/>${tri(111, 41, 1)} fill="${e}" stroke="${e}"/>`, defs);
-  const leaf = R => { const x = R ? 100 : 56, d = `M${x} 66H${x + 44}V176H${x}Z`; return svgBox(200, 212, `<path d="${d}" fill="url(#${g3})"/><path d="M${R ? x + .8 : x + 43.2} 66V176" stroke="${lt ? '#fff' : mix(c, '#fff', .55)}" stroke-opacity="${lt ? .95 : .75}" stroke-width="1.6"/><path d="M${x + (R ? 30 : 14)} 78V164" stroke="${lt ? '#fff' : mix(c, '#fff', .4)}" stroke-opacity="${lt ? .8 : .22}" stroke-width="1.4" stroke-linecap="round"/>`,
-    `<linearGradient id="${g3}" x1="${R ? 1 : 0}" y1="0" x2="${R ? 0 : 1}" y2=".6"><stop offset="0" stop-color="${lt ? mix(cb, '#fff', .55) : mix(c, base, .66)}"/><stop offset="1" stop-color="${lt ? mix(cb, '#fff', .8) : mix(c, base, .82)}"/></linearGradient>`); };
-  return { frame, l: leaf(0), r: leaf(1) };
-}
 /** 도움말 그림에 쓰는 색: 게이지 셋의 색 + 흰 글자를 얹을 수 있는 단추 색. 회색·남색 자리는 paint가 테마 색으로 바꾼다 (2026-12-26) */
 function tone(id) { const m = META[id].col, c = ICOL[id][0]; return { acc: m.acc.c, lat: m.lat.c, spd: m.spd.c, btn: c === '#ffffff' ? '#3d464b' : META[id].dark ? mix(c, '#000', .38) : id === 'G1' ? '#8a68f0' : c }; }
 function paint(id, svg) {
@@ -760,5 +746,5 @@ function paint(id, svg) {
     .replace(/fill="#fff" stroke="#(E1E4EF|C9CDDB|C9C6F2)"/g, `fill="${W(.09)}" stroke="${W(.24)}"`).replace(/stroke="#1B2A63"/g, 'stroke="#fff"').replace(/#5B627C/g, W(.78)).replace(/#9AA0B8/g, W(.55)).replace(/#C9CDDB/g, W(.28)).replace(/#E3E9F2/g, W(.14));
   return svg.replace(/#1B2A63/g, b);
 }
-window.GT = { tone, paint, icon: themeIcon, lift: themeLift, layer: gaugeLayer, svg: gaugeSvg, body: gaugeBody, texts: gaugeTexts, VB, META, ORDER, DATA, TUNE, SNAP, retune: () => TT.clear() };
+window.GT = { tone, paint, icon: themeIcon, layer: gaugeLayer, svg: gaugeSvg, body: gaugeBody, texts: gaugeTexts, VB, META, ORDER, DATA, TUNE, SNAP, retune: () => TT.clear() };
 })();

@@ -370,7 +370,7 @@ const gt = {
   get hdrOff() { return this.on && this.id !== "L1" && this.id !== "L2"; },
   apply() { const root = document.documentElement; if (this.on) root.dataset.gt = this.id; else delete root.dataset.gt; theme.apply(); this.icons(); if (this.on && typeof GTS !== "undefined") setTimeout(() => GTS.warm(this.id), 300); },
   set(id) { prefs.set("gtheme", id); this._id = null; this.apply(); },
-  /** 하단 메뉴·대기 화면 그림: 테마는 게이지와 같은 그림체(themes.js GT.icon·GT.lift), 기본은 유리 그림 (2026-12-26) */
+  /** 하단 메뉴 그림: 테마는 게이지와 같은 그림체(themes.js GT.icon), 기본은 유리 그림. 대기 화면의 엘리베이터는 모든 테마가 원래 그림 (2026-12-26 사용자 요청) */
   _art: new Map(),
   art(key, make) { const k = this.id + "|" + key; if (!this._art.has(k)) this._art.set(k, "data:image/svg+xml," + encodeURIComponent(make())); return this._art.get(k); },
   icons() {
@@ -378,9 +378,7 @@ const gt = {
       const b = $(sel), im = b && b.querySelector("img"); if (!im) continue; const on = b.classList.contains("on");
       const u = this.on ? this.art(name + (on ? 1 : 0), () => GT.icon(this.id, name, on)) : `assets/ic-${name}.png`; if (im.getAttribute("src") !== u) im.src = u;
     }
-    const L = $("#lift"); if (L) this.liftSrc().forEach((u, i) => { const im = L.querySelectorAll("img")[i]; if (im.getAttribute("src") !== u) im.src = u; });
   },
-  liftSrc() { if (!this.on) return ["assets/lift-frame.webp", "assets/lift-leafL.webp", "assets/lift-leafR.webp"]; let g = null; const f = k => this.art("lift-" + k, () => (g || (g = GT.lift(this.id)))[k]); return [f("frame"), f("l"), f("r")]; },
   /** 그래프 색: 게이지 색을 따른다 (흰색 게이지는 연한 파랑) */
   chart(key) {
     if (!this.on) return null;
@@ -1348,7 +1346,7 @@ const home = {
     if (ML.on && ML.build(body, kind)) return;                         // 최소 모드 라이트 (minlight.js)
     if (kind === "single") {
       // 측정 대기·안정화: 원형 게이지 없이 글자만 화면 한가운데에 (2026-11-25 사용자 요청)
-      body.innerHTML = `<div class="single fade-in"><div class="cap-wrap" id="capWrap"><div class="lift" id="lift">${(u => `<img src="${u[0]}" alt=""><div class="clip"><img class="dl" src="${u[1]}" alt=""><img class="dr" src="${u[2]}" alt=""></div>`)(gt.liftSrc())}</div><div class="caption" id="cap"></div><div class="sub" id="capSub"></div><div id="capBtns" class="home-actions"></div></div></div>`;
+      body.innerHTML = `<div class="single fade-in"><div class="cap-wrap" id="capWrap"><div class="lift" id="lift"><img src="assets/lift-frame.webp" alt=""><div class="clip"><img class="dl" src="assets/lift-leafL.webp" alt=""><img class="dr" src="assets/lift-leafR.webp" alt=""></div></div><div class="caption" id="cap"></div><div class="sub" id="capSub"></div><div id="capBtns" class="home-actions"></div></div></div>`;
       this.big = true; this.capDy = 0; this.lift = $("#lift");
       // 들어오면 문이 천천히 열리고, 그 뒤로는 보정 진행률만큼 닫힌다 (2026-11-26)
       this.lift.classList.add("slow");
@@ -2307,8 +2305,7 @@ const help = {
         ${ball(150, 120, 30, C.acc, "")}${bar(118, 170, 64)}${bar(128, 184, 44, .6)}${pill(116, 226, 68, 26, "#1B2A63", "측정", "#fff", 10)}`),
     };
     const sec = ["측정", "기록 관리", "설정"];
-    const lift = th && gt.liftSrc();
-    const s2t = th && scr(`${lift.map(u => `<image href="${u}" x="105" y="84" width="90" height="95.4"/>`).join("")}${bar(112, 200, 76)}${bar(122, 214, 56, .6)}`);
+    const s2t = th && scr(`${["frame", "leafL", "leafR"].map(u => `<image href="assets/lift-${u}.webp" x="105" y="84" width="90" height="95"/>`).join("")}${bar(112, 200, 76)}${bar(122, 214, 56, .6)}`);
     const P = [
       { s: 0, t: "두세요.", h: s1, p: ["휴대폰을 바닥에 내려놓거나 벽에 거치하세요."] },
       { s: 0, t: "보세요.", h: s2t || s2, p: ["1초 동안 안정되어 있는 환경에서 자동으로 측정을 시작합니다."] },

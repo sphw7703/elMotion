@@ -115,7 +115,7 @@
 :root[data-gt] .tg { background: none; }
 
 /* ───── 테마 그림과 하단 메뉴 (2026-12-26) ─────
-   그림은 themes.js(GT.icon·GT.lift)가 게이지와 같은 그림체로 그린다. 고른 탭의 원은 그 테마의 게이지 원판처럼: 어두운 판 + 색 테두리 */
+   그림은 themes.js(GT.icon)가 게이지와 같은 그림체로 그린다. 고른 탭의 원은 그 테마의 게이지 원판처럼: 어두운 판 + 색 테두리 */
 :root[data-gt] { --orb: radial-gradient(circle at 50% 32%, #232a3c, #0a0d16 78%); --orb-rim: rgba(255,255,255,.3); --orb-glow: rgba(0,0,0,0); }
 :root[data-gt="G1"] { --pop: rgba(248,247,255,.95); --eye: #6b46d8; --orb: linear-gradient(160deg, #fff, #f1ecff); --orb-rim: #fff; --orb-glow: rgba(140,110,230,.3); }
 :root[data-gt="G3"] { --pop: rgba(240,245,251,.95); --eye: #33445f; --orb: linear-gradient(160deg, #fff, #dfe8f3); --orb-rim: #fff; --orb-glow: rgba(70,95,135,.3); }
@@ -131,10 +131,6 @@
 :root[data-gt] .nav button.on img { transform: translateY(-21px) scale(1.02); }
 :root[data-gt].ui-flip .nav button.on img { transform: translateX(-13px) scale(1.02); }
 /* 대기 화면 엘리베이터: 정면 그림. 문 두 장은 문틀 안에서만 보인다 */
-:root[data-gt] .lift { aspect-ratio: 200 / 212; }
-:root[data-gt] .lift .clip { clip-path: inset(31.13% 28% 16.98% 28% round 2.6%); }
-:root[data-gt] .lift .dl { transform: translateX(calc(-20.6% * var(--o))); }
-:root[data-gt] .lift .dr { transform: translateX(calc(20.6% * var(--o))); }
 /* 사진 배경 위 글자 */
 :root[data-gt] .triple .lbl, :root[data-gt] .d-row .lbl { white-space: nowrap; }
 :root[data-gt][data-ui="dark"] .single .caption, :root[data-gt][data-ui="dark"] .single .sub, :root[data-gt][data-ui="dark"] .triple .lbl, :root[data-gt][data-ui="dark"] .incl .item .lbl, :root[data-gt][data-ui="dark"] .d-row .lbl, :root[data-gt][data-ui="dark"] .d-row .ev { text-shadow: 0 1px 12px rgba(0,0,0,.5); }
