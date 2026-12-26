@@ -1,5 +1,5 @@
 /* elMotion 서비스 워커: 온라인이면 항상 최신 파일, 신호가 끊기면(엘리베이터 안 등) 저장해 둔 파일로 실행 */
-const CACHE = "elmotion-v191";
+const CACHE = "elmotion-v192";
 const FILES = ["./", "index.html", "themes.js", "themes.css", "minlight.js", "minlight.css", "app.js", "phrases.js", "core.js", "render.js", "sim.js", "sync.js", "firebase-config.js", "manifest.webmanifest", "manifest-desktop.webmanifest",
   "assets/glass.webp", "assets/glass-dark.webp", "assets/fonts/NanumSquareNeo-Variable.woff", "assets/fonts/title-plex.woff2", "assets/fonts/title-orbit.woff2",
   "assets/fonts/num-sora.woff2", "assets/fonts/num-outfit.woff2", "assets/fonts/num-songmyung.woff2", "assets/fonts/num-rajdhani.woff2", "assets/fonts/num-rajdhani-light.woff2", "assets/fonts/num-orbitron.woff2", "assets/fonts/num-doto.woff2", "assets/fonts/num-audiowide.woff2", "assets/fonts/num-seg7.woff2", "assets/fonts/num-inter-light.woff2",
