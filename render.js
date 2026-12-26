@@ -439,7 +439,7 @@ const videoMaker = (() => {
   function aiLayout(g, text, w, fs, lh) {
     g.font = F(800, 22); const chipW = 22 + 24 + 9 + g.measureText("AI 평가").width + 22;
     g.font = F(800, fs); const lines = wrap(g, text, w - 30 - chipW - 26 - 36);
-    return { lines, fs, lh, w, h: Math.max(104, 26 + 10 + lines.length * lh + 26) };
+    return { cw: 30 + chipW + 26 + Math.max(...lines.map(l => g.measureText(l).width)) + 36, lines, fs, lh, w, h: Math.max(104, 26 + 10 + lines.length * lh + 26) };
   }
   function card(g, P, c, x, y, w, h, kc) {
     panel(g, P, x, y, w, h, 28);
@@ -766,8 +766,8 @@ void main() {
     // AI 평가: 클로즈업 때는 글자를 크게 한 상자(배율 KH)로 화면 가운데에, 줌아웃되며 자세히의 자리로 옮겨 간다
     const LP = aiLayout(g, ev.overall, CW, 34, 50);
     const ai = { x: MX, y: 80, w: CW, h: LP.h };
-    const KH = 1.5, LH = aiLayout(g, ev.overall, (W - 260) / KH, 34, 50);
-    const hero = { w: LH.w * KH, h: LH.h * KH }; hero.x = (W - hero.w) / 2; hero.y = (H - hero.h) / 2;
+    const KH = Math.min(1.5, (W - 260) / LP.cw);   // 클로즈업도 최종 자리와 같은 줄바꿈: 이동 중에 글자를 바꿔 끼우지 않는다 (2026-12-26)
+    const hero = { w: LP.cw * KH, h: LP.h * KH }; hero.x = (W - hero.w) / 2; hero.y = (H - hero.h) / 2;
     const NO = "기록이 없어요.";
     const gal = (v, gr) => (v == null ? { v: "—", u: "", e: NO, lv: -1 } : { v: v.toFixed(0), u: "gal", e: gr.s, lv: gr.lv });
     const cards = [
@@ -872,10 +872,7 @@ void main() {
           const R = { x: lerp(hero.x, ai.x, z), y: lerp(hero.y, ai.y, z), w: lerp(hero.w, ai.w, z), h: lerp(hero.h, ai.h, z) };
           aiFrame(g, P3, R.x, R.y, R.w, R.h, t);
           g.save(); rr(g, R.x, R.y, R.w, R.h, 34); g.clip();
-          const kz = lerp(KH, 1, z), zc = clamp(z, 0, 1);
-          const zh = clamp(1 - 2 * zc, 0, 1), zp = clamp(2 * zc - 1, 0, 1);          // 앞 절반은 큰 글이 사라지고, 뒤 절반에 보통 글이 나타남
-          if (zh > 0) { g.globalAlpha = fade * aiK * zh; aiContent(g, P3, R.x, R.y, t, LH, kz); }
-          if (zp > 0) { g.globalAlpha = fade * aiK * zp; aiContent(g, P3, R.x, R.y, t, LP, kz); }
+          aiContent(g, P3, R.x, R.y, t, LP, lerp(KH, 1, z));
           g.restore(); g.restore();
         }
         // 경사형 머리글 (알약 + 설명): 앱의 .incl-sec

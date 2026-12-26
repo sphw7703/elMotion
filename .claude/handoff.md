@@ -8,6 +8,7 @@
 - Cloudflare Workers(elmotion.madebyloen.workers.dev) 병행 중(정리는 사용자 결정).
 
 ## 배포본
+- **아직 안 푸시된 것(로컬)**: 영상의 AI 평가 카드가 위로 이동할 때 글자가 지워졌다 다시 뜨던 것 → 클로즈업도 최종 자리와 같은 줄바꿈(`aiLayout().cw`, `KH`), 글자 교차 전환 제거.
 - **푸시된 것 0.19.14** (CACHE v193, EVAL_VER 49): HDR 영상의 SDR #FFFFFF를 1000 → 500니트로(`VG.HDR.GAIN = 500/203 - 1`, 2026-12-26 사용자 지정). 기본·자운·새벽별 영상·시뮬레이션.
 - **푸시된 것 0.19.13** (CACHE v192, EVAL_VER 49): 0.19.12의 알약 `WHITE` .5가 글자·색을 바래게 한 버그 → 제거하고 `VG.HDR.SAT` 2.2(채도 올림, 최대 채널 1000니트, 어두운 글자는 제외). HDR 확인은 평균값 말고 되돌린 그림(scratchpad ai/p.js)으로.
 - **푸시된 것 0.19.12** (CACHE v191, EVAL_VER 49): HDR 영상에서 SDR #FFFFFF = 1000니트(`VG.HDR.GAIN = 1000/203 - 1`, 2026-12-26 사용자 지정), AI 평가 알약은 `PILL` 1.4 + `WHITE` .5(카드만큼 밝게). 기본·자운·새벽별(L1·L2)만 HDR.
