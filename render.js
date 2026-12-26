@@ -510,7 +510,7 @@ void main() {
     HDR: {
       CODECS: ["hvc1.2.4.L150.B0", "hvc1.2.4.L153.B0", "hvc1.2.4.L156.B0"],   // 10비트 HEVC: 2560×1190 60프레임은 레벨 5.0 이상 (크롬은 윈도우에서 8비트 HEVC만 되는 경우가 많다)
       VP9: ["vp09.02.51.10", "vp09.02.41.10", "vp09.02.10.10"],               // 10비트 VP9 프로파일 2: 크롬 소프트웨어 인코더가 어디서나 받아 준다 (2026-12-11)
-      GAIN: 1000 / 203 - 1, SAT: 2.2, REF: 203, N: 4096, T: null,   // SDR #FFFFFF = 1000니트 (2026-12-26 사용자 지정). 어두운 색·중간색은 SDR 밝기 그대로
+      GAIN: 500 / 203 - 1, SAT: 2.2, REF: 203, N: 4096, T: null,   // SDR #FFFFFF = 500니트 (2026-12-26 사용자 지정, 1000 → 500). 어두운 색·중간색은 SDR 밝기 그대로
       CS: { primaries: "bt2020", transfer: "pq", matrix: "bt2020-ncl", fullRange: false },
       use(themeOn) { return !themeOn; },   // 기본 테마(영상은 항상 라이트 디자인)만 HDR, 게이지 테마를 켠 영상은 SDR (2026-12-11)
       /** 10비트 프레임과 HEVC 인코더를 이 기기가 받아 주는지. 안 되면 null */
@@ -530,7 +530,7 @@ void main() {
         return (this.T = { lin, fac, pq, S: N / Math.sqrt(xmax) });
       },
       /** 8비트 sRGB 색(RGBX) → 10비트 4:2:0 (BT.2020·PQ·제한 범위). out: Uint16Array(W×H×1.5), 값은 아래 10비트 */
-      pill: null,   // 'AI 평가' 알약 자리: 옅은 색은 1000니트 흰색 옆에서 하얗게 보인다 → 채도를 SAT배로 올리고 가장 밝은 채널을 1000니트에. 어두운 글자는 손대지 않는다
+      pill: null,   // 'AI 평가' 알약 자리: 옅은 색은 밝은 흰색 옆에서 하얗게 보인다 → 채도를 SAT배로 올리고 가장 밝은 채널을 흰색 니트(500)에. 어두운 글자는 손대지 않는다
       toI420P10(src, W, H, out, P) {   // P: 밝게 올릴 알약 자리 (시뮬레이션 영상은 안 넘긴다)
         const R = P ? P.h / 2 : 0;
         const { lin, fac, pq, S } = this.tabs(), N = this.N, k = this.REF / 1e4, UP = W * H, cw = W >> 1, VP = UP + cw * (H >> 1);
