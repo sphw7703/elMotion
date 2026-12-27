@@ -8,6 +8,7 @@ const APP_VERSION = "0.19.15";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
+const GAP_MS = 1000, DRAFT = "draft";      // 센서가 이보다 오래 끊기면 일시정지 / 재던 것을 임시로 두는 칸 이름
 const CUT_MANUAL = Math.round(0.3 * FS);   // 수동 모드 종료 시 버려지는 마지막 0.3초
 const HOLD_MS = 300;                       // 측정 재개: 이만큼 길게 눌러야 한다
 const RECAL_N = Math.round(1.0 * FS);      // 재개 전 센서 보정 1초 (2026-11-26)
@@ -1073,8 +1074,15 @@ const ctl = {
       const a = e.accelerationIncludingGravity;
       if (!a || a.x == null || a.y == null || a.z == null) return;
       if (!this.gotEvent) { this.gotEvent = true; this.sensorOk = true; home.render(); }
+      const t = e.timeStamp || performance.now(), gap = t - this.lastT; this.lastT = t;
       if (this.demo || this.replay) return;      // 데모·시뮬레이션 재생 중에는 실제 센서를 쓰지 않는다
-      this.res.onEvent(e.timeStamp || performance.now(), a.x, a.y, a.z);
+      if (gap > GAP_MS && this.state === "measure" && this.phase === "run") { this.res.reset(); this.onGap(gap); return; }
+      this.res.onEvent(t, a.x, a.y, a.z);
+    });
+    // 다른 앱으로 가거나 화면이 꺼지면: 그때까지 잰 것을 임시로 저장해 둔다 (앱이 꺼져도 다음에 열 때 기록으로 남게)
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) this.keepDraft();
+      else if (this.state === "measure" && this.phase !== "pause") this.lockScreen();
     });
     setTimeout(() => { if (!this.gotEvent && (!this.needPermission || inPreview())) { this.sensorOk = false; home.render(); } }, 2500);
   },
@@ -1190,7 +1198,7 @@ const ctl = {
     this.an = new Core.RideAnalyzer(FS);
     this.vert = []; this.lat = []; this.lon = [];
     this.live = { acc: [], jerk: [], vibV: [], vibF: [], vibL: [], speed: [] };   // vibF: 앞뒤 흔들림 (둘째 수평축이 없으면 NaN)
-    this.o = null; this.startedAt = Date.now();
+    this.o = null; this.startedAt = Date.now(); this.newId();
     this.inclReset(true);
     this.lockScreen();
     home.render();
@@ -1214,6 +1222,7 @@ const ctl = {
     if (L.acc.length > LIVE_WIN * 2) for (const k in L) L[k].splice(0, LIVE_WIN);
     this.o = o;
     if (this.vert.length % 4 === 0) this.dirty = true;
+    if (this.vert.length % (5 * FS) === 0) this.keepDraft();      // 앱이 갑자기 꺼져도 5초 안쪽만 잃게
   },
   /** 일시정지: 0.3초 이상 눌렀다 떼면 멈추고, 버튼을 누르기 시작한 때(at)의 0.2초 전까지만 남긴다 */
   pause(at) {
@@ -1229,12 +1238,43 @@ const ctl = {
     try { navigator.vibrate && navigator.vibrate(30); } catch (e) { /* 무시 */ }
     home.render();
   },
+  /** 센서가 1초 넘게 끊겼다 이어짐(다른 앱에 다녀옴 등): 빠진 시간을 이어 붙이지 않고 일시정지한 뒤 알린다 (2026-12-27) */
+  onGap(ms) {
+    this.pause();
+    const s = Math.round(ms / 1000);
+    toast(`센서가 ${s < 60 ? `${s}초` : `${Math.round(s / 60)}분`} 동안 끊겨서 일시정지했어요.`, 5000);
+  },
+  /** 재던 것을 임시 저장 / 지우기 / 되살리기. 목록(meta)에는 넣지 않고 rides에 한 칸만 쓴다 (2026-12-27) */
+  keepDraft() {
+    if (this.state !== "measure" || this.replay || this.demo || !store.db || this.vert.length < FS) return;
+    store.req("rides", "readwrite", s => s.put({ id: DRAFT, rec: this.recOf(this.vert.length) })).catch(() => {});
+  },
+  dropDraft() { if (store.db) store.req("rides", "readwrite", s => s.delete(DRAFT)).catch(() => {}); },
+  async restoreDraft() {
+    if (!store.db) return;
+    try {
+      const d = await store.get(DRAFT); if (!d) return;
+      if (this.hasRide(d.rec) && !(await store.get(d.rec.id))) { await store.put(d.rec); records.render(); toast("지난번에 끝내지 못한 측정을 기록에 저장했어요.", 5000); }
+      this.dropDraft();
+    } catch (e) { /* 다음에 다시 */ }
+  },
+  /** 엘리베이터가 움직인 구간이 있는가 (가만히 둔 것은 되살리거나 묻지 않는다) */
+  hasRide(rec) { try { return rec.vert.length >= FS && analysisOf(rec).m.speedMax >= 3; } catch (e) { return false; } },
+  newId() { this.rid = `ride_${this.startedAt}_${Math.random().toString(36).slice(2, 6)}`; },
+  /** 지금까지 잰 앞 n개로 저장할 기록을 만든다 */
+  recOf(n) {
+    const demo = !!this.demo, cut = a => Float32Array.from(a.slice(0, n)), segs = this.segs.filter(s => s < n);
+    const rec = { id: this.rid, name: demo ? "데모 측정" : "", startedAt: this.startedAt, rate: FS, demo, vert: cut(this.vert), lat: cut(this.lat), lon: cut(this.lon), updatedAt: Date.now() };
+    rec.g = demo ? 0 : this.g0;                    // 출발 전 멈춰 있을 때 잰 중력 크기 (속력 눈금 맞춤용)
+    if (segs.length > 1) rec.segs = segs;
+    return rec;
+  },
   /** 리셋 (2026-11-25, 2026-11-26 언제나): 0.3초 이상 눌렀다 떼면, 지금까지 잰 것을 버리고 1초 보정 뒤 처음부터 다시 잰다 (경사형 판정도 처음부터) */
   reset() {
     if (this.state !== "measure" || this.phase !== "run") return;
     this.vert = []; this.lat = []; this.lon = []; this.segs = [0]; this.distOff = 0; this.inclReset(true);
     this.live = { acc: [], jerk: [], vibV: [], vibF: [], vibL: [], speed: [] };   // vibF: 앞뒤 흔들림 (둘째 수평축이 없으면 NaN)
-    this.o = null; this.startedAt = Date.now();
+    this.o = null; this.startedAt = Date.now(); this.newId(); this.dropDraft();
     this.phase = "calib"; this.rb = []; this.recalP = 0;     // 재개와 같은 0.5초 보정 → 새 분석기로 시작
     try { navigator.vibrate && navigator.vibrate(30); } catch (e) { /* 무시 */ }
     home.render();
@@ -1271,20 +1311,15 @@ const ctl = {
     const wasRun = this.phase === "run";
     this.state = "idle"; this.phase = "run"; this.needDisturb = true; this.progress = 0;
     this.unlockScreen();
-    const demo = !!this.demo; this.stopDemo();
     // 비정상 흔들림: 감지 0.2초 전까지 / 수동 모드에서 버튼으로 끝낼 때: 버튼을 누르며 생긴 흔들림을 빼려고 0.3초 전까지
     // 일시정지 중에 끝내면 이미 잘라 두었으니 더 자르지 않는다
     const cut = !wasRun ? 0 : reason === "abnormal" ? CUT : this.mode === "manual" ? CUT_MANUAL : 0;
     const n = Math.max(0, this.vert.length - cut);
-    const segs = this.segs.filter(s => s < n);
+    const rec = this.recOf(n); this.stopDemo();
     home.render();
-    if (n < FS) { toast("측정 시간이 너무 짧아 저장하지 않았어요."); return; }
+    if (n < FS) { this.dropDraft(); toast("측정 시간이 너무 짧아 저장하지 않았어요."); return; }
     if (reason === "abnormal") { toast("비정상적인 흔들림이 감지되어 측정을 종료했어요.", 4200); try { navigator.vibrate && navigator.vibrate(60); } catch (e) { /* 무시 */ } }
-    const rec = { id: `ride_${this.startedAt}_${Math.random().toString(36).slice(2, 6)}`, name: demo ? "데모 측정" : "", startedAt: this.startedAt, rate: FS, demo,
-      vert: Float32Array.from(this.vert.slice(0, n)), lat: Float32Array.from(this.lat.slice(0, n)), lon: Float32Array.from(this.lon.slice(0, n)), updatedAt: Date.now() };
-    rec.g = demo ? 0 : this.g0;                    // 출발 전 멈춰 있을 때 잰 중력 크기 (속력 눈금 맞춤용)
-    if (segs.length > 1) rec.segs = segs;
-    try { await store.put(rec); } catch (e) { toast("기록을 저장하지 못했어요."); }
+    try { await store.put(rec); this.dropDraft(); } catch (e) { toast("기록을 저장하지 못했어요."); }
     records.render();
     detail.open(rec, "home");
   },
@@ -2543,7 +2578,12 @@ const nav = {
       if (A) try { A.addListener("backButton", () => {
         const d = $("#dlgBack"); if (d && !d.hidden) { const c = d.querySelector("#dN, #dC"); if (c) c.click(); return; }
         if (ctl.replay) { ctl.endReplay(true); return; }
-        if (this.stack.length > 1) this.back(); else A.exitApp();
+        if (this.stack.length > 1) { this.back(); return; }
+        if (ctl.state === "measure" && ctl.hasRide(ctl.recOf(ctl.vert.length))) {   // 엘리베이터를 재는 중: 앱을 바로 끄지 않고 묻는다 (2026-12-27)
+          confirmDlg("측정을 끝낼까요?", "지금까지 측정한 내용은 기록으로 저장돼요.", "측정 종료", "계속 측정").then(y => { if (y && ctl.state === "measure") ctl.stop("manual"); });
+          return;
+        }
+        A.exitApp();
       }).catch(() => {}); } catch (e) { /* 플러그인 없음 */ }
     }
     window.addEventListener("resize", () => this.place());
@@ -2762,7 +2802,7 @@ const installer = {
   glassGuard.check();
   nav.init();
   home.render();
-  records.render();
+  records.render(); ctl.restoreDraft();
   stagger($(".nav")); stagger($("#pHome"));
   installer.init();
   heal.init();

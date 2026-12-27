@@ -205,12 +205,15 @@ const gsync = {
     for (let k = n; k < old; k++) await this.api(`/rides/${id}/parts/${k}`, { method: "DELETE" });
     return id;
   },
-  async pull(id) {
+  /** 지운 표시를 없앤다. when: 그때 지운 것일 때만 (그 사이 다시 지웠으면 남긴다) */
+  undead(rid, when) { const d = this.dead; if (d[rid] && (when == null || d[rid] === when)) { delete d[rid]; this.dead = d; } },
+  /** keep: 받는 사이에 이 기기에서 지웠으면 저장하지 않는다 */
+  async pull(id, keep) {
     const m = await this.getMeta(id); if (!m) throw new Error("missing");
     const n = +m.n || 1, parts = [];
     for (let k = 0; k < n; k++) parts.push(this.plain((await (await this.api(`/rides/${id}/parts/${k}`)).json()).fields).s || "");
     const rec = unpackRec(await unzipText(parts.join(""), m.z === "1"));
-    await store.put(rec, { quiet: true });
+    if (!(keep && this.dead[rec.id])) await store.put(rec, { quiet: true });
     return rec;
   },
   patchMeta(id, p) {
@@ -234,7 +237,7 @@ const gsync = {
     this.busy = true; this.setState("busy");
     let changed = false;
     try {
-      const now = Date.now(), dead = this.dead;
+      const now = Date.now();                                   // 지운 표시(this.dead)는 그때그때 다시 읽는다: 맞추는 사이에 지운 기록이 되살아나지 않게 (2026-12-27)
       const R = new Map();
       for (const f of await this.listRemote()) {
         const p = f.appProperties || {};
@@ -245,34 +248,35 @@ const gsync = {
       // 같은 파일(이름+용량)이면 id가 가장 작은 기록만 남긴다 — 두 기기가 같은 답을 내도록
       const owner = new Map();
       const vote = (key, rid) => { if (key && (!owner.has(key) || rid < owner.get(key))) owner.set(key, rid); };
-      for (const [rid, f] of R) if (!f.del && !dead[rid]) vote(f.key, rid);
-      for (const m of metas) if (!dead[m.id]) vote(m.srcKey, m.id);
+      for (const [rid, f] of R) if (!f.del && !this.dead[rid]) vote(f.key, rid);
+      for (const m of metas) if (!this.dead[m.id]) vote(m.srcKey, m.id);
       const dupe = (key, rid) => !!key && owner.get(key) !== rid;
 
       for (const [rid, f] of R) {
         const m = L.get(rid);
         if (f.del) {                                            // 지운 기록 (어느 기기에서든)
-          delete dead[rid];                                     // 서버에 이미 반영됨
+          this.undead(rid);                                     // 서버에 이미 반영됨
           if (now - f.del > this.KEEP) await this.drop(f.id);
           else if (m) { await store.del(rid, { quiet: true }); changed = true; }
           continue;
         }
-        if (dead[rid]) {                                        // 이 기기에서 지움
-          const when = dead[rid]; delete dead[rid];
-          if (f.upd > when) { await this.pull(f.id); changed = true; continue; }   // 그 뒤 다른 기기에서 되살림·고침 → 살린다
-          await this.patchMeta(f.id, { del: String(when) }); continue;
+        const when = this.dead[rid];
+        if (when) {                                             // 이 기기에서 지움
+          if (f.upd > when) { this.undead(rid, when); await this.pull(f.id, true); changed = true; continue; }   // 그 뒤 다른 기기에서 되살림·고침 → 살린다
+          await this.patchMeta(f.id, { del: String(when) }); this.undead(rid, when); continue;
         }
         if (dupe(f.key, rid)) { await this.drop(f.id); if (m) { await store.del(rid, { quiet: true }); changed = true; } continue; }
-        if (!m) { await this.pull(f.id); changed = true; continue; }                          // 다른 기기의 새 기록
+        if (!m) { await this.pull(f.id, true); changed = true; continue; }                          // 다른 기기의 새 기록
         const lu = m.updatedAt || 0;
-        if (f.upd > lu) { await this.pull(f.id); changed = true; }
+        if (f.upd > lu) { await this.pull(f.id, true); changed = true; }
         else if (lu > f.upd) { const rec = await store.get(rid); if (rec) await this.upload(rec); }
       }
       for (const m of metas) {                                  // 이 기기에만 있는 기록
-        if (R.has(m.id) || dead[m.id]) continue;
+        if (R.has(m.id) || this.dead[m.id]) continue;
         if (dupe(m.srcKey, m.id)) { await store.del(m.id, { quiet: true }); changed = true; continue; }
         const rec = await store.get(m.id); if (rec) await this.upload(rec);
       }
+      const dead = this.dead;
       for (const k of Object.keys(dead)) if (now - dead[k] > this.KEEP) delete dead[k];
       this.dead = dead;
       prefs.set("sync.last", String(Date.now()));
@@ -310,7 +314,7 @@ const gsync = {
           const rec = await this.pull(btn.dataset.fid);
           rec.updatedAt = Date.now(); await store.put(rec, { quiet: true });
           await this.upload(rec);                                  // del 0 + 새 수정 시각
-          const d = this.dead; delete d[rec.id]; this.dead = d;
+          this.undead(rec.id);
           btn.closest(".trash-row").remove(); await records.render(); toast("기록을 되살렸어요.");
         } catch (e) { btn.disabled = false; toast("되살리지 못했어요."); }
       });
