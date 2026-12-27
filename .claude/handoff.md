@@ -8,6 +8,9 @@
 - Cloudflare Workers(elmotion.madebyloen.workers.dev) 병행 중(정리는 사용자 결정).
 
 ## 배포본
+- **아직 안 푸시된 것** (로컬 커밋 6da13ac, 다음 번호 0.19.16): 기록이 사라지던 문제 3가지. ① 동기화 중 지운 기록이 되살아남(sync.js `undead`, `pull(id, keep)`, `this.dead`를 그때그때 읽음) ② 측정 중 뒤로 가기·앱 종료(app.js 뒤로 가기 확인 창 + `keepDraft`/`restoreDraft` 5초마다 임시 저장, 다시 열면 기록으로) ③ 센서가 1초 넘게 끊기면(`GAP_MS`) 일시정지하고 안내(`onGap`).
+- **화면 문제 시안 (2026-12-27, 승인 대기)**: 버그 8~13번. 시안 코드는 scratchpad `patch.py <A|B>`(HEAD에서 mockA·mockB를 만듦), 그림은 scratchpad `시안-*.png`. 8번 휴대폰 가로는 1안 아래 메뉴 / 2안 오른쪽 메뉴(`ui-land`, 추천). 10번은 승인 뒤 `tools/android/MainActivity.java`에 글자 130% 제한 추가.
+- **남은 버그**: 4 약한 신호에서 웹이 20초 넘게 안 열림(sw.js) · 5 수동 측정 대기 중 '취소' 버튼이 안 나옴(`renderActions` 키에 `ctl.state==="wait"` 없음) · 6 앱 뒤로 가기가 길게 누른 메뉴·약관·저장 위치 창을 안 닫음 · 7 앱에서 기록 여러 개 내보내면 저장 위치를 매번 물음.
 - **푸시된 것 0.19.15** (CACHE v194, EVAL_VER 49): 영상의 AI 평가 카드가 위로 이동할 때 글자가 지워졌다 다시 뜨던 것 → 클로즈업도 최종 자리와 같은 줄바꿈(`aiLayout().cw`, `KH`), 글자 교차 전환 제거.
 - **푸시된 것 0.19.14** (CACHE v193, EVAL_VER 49): HDR 영상의 SDR #FFFFFF를 1000 → 500니트로(`VG.HDR.GAIN = 500/203 - 1`, 2026-12-26 사용자 지정). 기본·자운·새벽별 영상·시뮬레이션.
 - **푸시된 것 0.19.13** (CACHE v192, EVAL_VER 49): 0.19.12의 알약 `WHITE` .5가 글자·색을 바래게 한 버그 → 제거하고 `VG.HDR.SAT` 2.2(채도 올림, 최대 채널 1000니트, 어두운 글자는 제외). HDR 확인은 평균값 말고 되돌린 그림(scratchpad ai/p.js)으로.
