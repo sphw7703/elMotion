@@ -44,16 +44,20 @@ const lowSpec = {
 };
 lowSpec.apply();
 /* 가로 화면 (태블릿 등): 가로가 세로보다 길고 충분히 넓으면 가로 전용 배치 */
-const WIDE_MQ = window.matchMedia ? matchMedia("(orientation: landscape) and (min-width: 820px) and (min-height: 400px)") : null;
+const WIDE_MQ = window.matchMedia ? matchMedia("(orientation: landscape) and (min-width: 820px) and (min-height: 400px), (orientation: landscape) and (min-width: 520px) and (max-height: 440px)") : null;
 /** 4:3비율 폴더블 (2026-11-30): 가로 화면이면서 가로세로비가 4:3 언저리(1.5 이하)인 큰 화면 — 폴드 펼침 등.
  *  간단히는 가로형(wide), 자세히가 보이는 동안만 세로형(phone) 배치로 바꾼다. dvOn = 지금 자세히가 보이는가 */
 let dvOn = false;
 const isF43 = () => {
-  if (!WIDE_MQ || !WIDE_MQ.matches) return false;
+  if (!WIDE_MQ || !WIDE_MQ.matches || innerHeight <= 440) return false;
   const w = innerWidth, h = innerHeight; return Math.max(w, h) / Math.max(1, Math.min(w, h)) <= 1.5;
 };
 /** 화면 종류 (해상도·비율·가로세로 회전으로 판단): flip 플립 커버(거의 정사각) · fold 폴더블 커버(세로로 아주 긴 화면(가로세로비 2.25 이상, 폴드 7·8 커버 포함)) · wide 태블릿 가로 · phone 일반 */
+let layW = 0;
+/** 글자를 입력하는 중(키보드가 떠서 높이만 줄어든 상태)인가: 배치를 그대로 둔다 (2026-12-27) */
+const typing = () => { const a = document.activeElement; return !!a && innerWidth === layW && (a.tagName === "TEXTAREA" || a.tagName === "INPUT" && /^(text|search|email|password|number|tel|url)$/.test(a.type)); };
 const uiMode = () => {
+  if (typing()) return document.documentElement.dataset.layout;
   if (lowSpec.flat()) return "phone";   // 최소 모드: 세로 화면 하나
   const w = innerWidth, h = innerHeight, lo = Math.min(w, h), hi = Math.max(w, h);
   if (lo > 0 && hi / lo <= 1.3 && hi <= 640) return "flip";
@@ -62,8 +66,12 @@ const uiMode = () => {
   return "phone";
 };
 const isWide = () => uiMode() === "wide";
+/** 눕힌 휴대폰: 태블릿 가로 배치를 낮은 화면에 맞게 줄이고(1안), 자세히는 한 쪽씩 넘겨 본다(2안) (2026-12-27 사용자 선택) */
+const isLow = () => isWide() && innerHeight <= 440;
+/** 자세히를 스크롤 대신 가로로 한 쪽씩 넘겨 보는 화면 */
+const isPaged = () => isFlip() || isLow();
 /** 가로 측정 화면의 게이지 지름. 일반과 경사형(게이지 테마)이 함께 쓴다 */
-const wideDial = () => Math.round(clamp(Math.min((innerHeight - 260) * .95, (innerWidth - 160) / 3.6), 150, 340));
+const wideDial = () => isLow() ? Math.round(clamp(innerHeight - 238, 84, 190)) : Math.round(clamp(Math.min((innerHeight - 260) * .95, (innerWidth - 160) / 3.6), 150, 340));
 /** 게이지 테마의 가로 측정 화면에서 제목과 게이지 사이에 더하는 여백의 비율(0~1). 낮은 화면은 단추가 하단 메뉴에 가리지 않게 줄인다 */
 const wideAir = d => clamp((innerHeight - 236 - 55 - d) / (d * .1222), 0, 1).toFixed(2);
 const isFlip = () => uiMode() === "flip";
@@ -99,10 +107,11 @@ const isFold = () => uiMode() === "fold";
 /** 화면 종류를 :root 클래스에 반영. 바뀌었으면 true */
 function applyMode() {
   const m = uiMode(), r = document.documentElement, was = r.dataset.layout;
-  r.dataset.layout = m;
+  r.dataset.layout = m; layW = innerWidth;
   for (const c of ["wide", "fold", "flip"]) r.classList.toggle(c === "wide" ? "wide" : "ui-" + c, m === c);
   r.classList.toggle("ui-f43", isF43());
-  return was !== m;
+  const low = isLow(), turned = r.classList.contains("ui-low") !== low; r.classList.toggle("ui-low", low);
+  return was !== m || turned;
 }
 applyMode();
 /** 보이는 화면을 모두 다시 그린다 (성능 모드·테마를 바꿨을 때). 앱을 새로 불러오지 않으므로 측정·보던 자리가 그대로다 (2026-12-24) */
@@ -773,7 +782,7 @@ class Chart {
     if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); this._grad = null; }
     const g = this.g; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     const o = this.o, v = o.values || [], n = v.length, rate = o.rate || FS;
-    const L = 44, R = W - 12, T = 12, B = H - 22, pw = R - L, ph = B - T;
+    const L = 44, R = W - 12, T = 12 + (this.o.marks ? 14 : 0), B = H - 22 - (this.o.marks ? 12 : 0), pw = R - L, ph = B - T;
     const [va, vb] = o.window ? [0, Math.max(o.window - 1, 1)] : this.range();
     const span = Math.max(vb - va, 1), ia = Math.max(0, Math.floor(va)), ib = Math.min(n - 1, Math.ceil(vb));
     let mx = 0; for (let i = ia; i <= ib; i++) { const a = Math.abs(v[i]); if (a > mx && !Number.isNaN(a)) mx = a; }
@@ -796,7 +805,7 @@ class Chart {
     g.textAlign = "center"; g.textBaseline = "top"; g.fillStyle = ink3;
     for (let t = Math.ceil(t0 / st) * st; t <= t1 + 1e-6; t += st) {
       const px = L + (t - t0) / (t1 - t0) * pw;
-      g.fillText(`${+t.toFixed(st < 0.1 ? 2 : 1)}s`, clamp(px, L + 8, R - 8), B + 6);
+      g.fillText(`${+t.toFixed(st < 0.1 ? 2 : 1)}s`, clamp(px, L + 8, R - 8), H - 16);
     }
     if (n < 2) return;
     // 평가 구간(정속 주행) 옅게 표시
@@ -852,11 +861,11 @@ class Chart {
       for (let i = ia; i <= ib; i++) { if (!inSpan(i) || Number.isNaN(v[i])) continue; if (hi < 0 || v[i] > v[hi]) hi = i; if (lo < 0 || v[i] < v[lo]) lo = i; }
       if (hi < 0) hi = lo = -1;            // 확대한 범위에 평가 구간이 없으면 표시하지 않음
       g.font = `800 11px ${cssVar("--font-num")}`; g.textAlign = "center";
-      const mark = (i, above) => {
+      const mark = (i, above, card) => {
         const val = v[i]; if (Number.isNaN(val) || Math.abs(val) < Math.pow(10, -o.dec)) return;
-        const px = x(i), py = y(val), label = `${Math.abs(val).toFixed(o.dec)} ${o.unit}`;
+        const px = x(i), py = y(val), label = `${Math.abs(card || val).toFixed(o.dec)} ${o.unit}`;
         const tw = g.measureText(label).width;
-        const ty = above ? Math.max(T + 12, py - 14) : Math.min(B - 2, py + 14);
+        const ty = above ? py - 9 : py + 14;
         g.strokeStyle = cssVar("--ink-2"); g.globalAlpha = .6; g.lineWidth = 1;
         g.beginPath(); g.moveTo(px, py); g.lineTo(px, above ? ty - 2 : ty - 10); g.stroke(); g.globalAlpha = 1;
         g.fillStyle = o.color; g.beginPath(); g.arc(px, py, 3.5, 0, 7); g.fill();
@@ -865,8 +874,19 @@ class Chart {
       };
       if (hi < 0) { /* 표시할 값 없음 */ }
       else if (o.marks === "peak") {     // 속력: 방향별 최고 속력만 (3 m/min 미만은 표시 안 함)
-        if (v[hi] >= 3) mark(hi, true);
-        if (v[lo] <= -3) mark(lo, false);
+        // 카드의 속력(정속 평균)과 같은 값을 정속 구간 가운데에 적는다. 양쪽 방향이 다 있으면 빠른 쪽만 (2026-12-27)
+        const spot = (k, sg) => {
+          if (!o.top) return k;
+          const at = o.top * .97; let a = k, b = k;
+          while (a > ia && v[a - 1] * sg >= at) a--;
+          while (b < ib && v[b + 1] * sg >= at) b++;
+          const m = (a + b) >> 1, w = Math.round((b - a) * .15); let q = m;
+          for (let i = m - w; i <= m + w; i++) if (Math.abs(v[i] * sg - o.top) < Math.abs(v[q] * sg - o.top)) q = i;
+          return q;
+        };
+        const up = v[hi] >= -v[lo];
+        if (v[hi] >= 3) mark(up ? spot(hi, 1) : hi, true, up ? o.top : 0);
+        if (v[lo] <= -3) mark(up ? lo : spot(lo, -1), false, up ? 0 : o.top);
       } else { mark(hi, true); mark(lo, false); }
     }
     // 탭한 지점
@@ -1399,7 +1419,7 @@ const home = {
       //  세로: 제목을 게이지 오른쪽 위 빈자리에 얹어 세로 공간을 아낀다 / 가로: 왼쪽 숫자를 앞 게이지의 빗변 옆 빈자리에 겹쳐 놓는다
       const old = wide ? clamp(Math.min(innerHeight - 300, (innerWidth - 220) / 3.9), 130, 300) : clamp((innerHeight - 60 - 70 - 110 - 3 * 76) / 3, 96, 170);
       const fit = wide ? Math.min((innerWidth - 60) / 3.97, innerHeight - 380) : Math.min((innerHeight - 250 - 3 * 34) / 3, innerWidth - 24 - 112 - 46);
-      let size = flip ? Math.round(Math.max(60, Math.min((innerWidth - 56 - 8 - 28 - 8) / 3.97, innerHeight - 200))) : Math.round(Math.max(90, Math.min(old * 1.3, fit)));
+      let size = flip ? Math.round(Math.max(60, Math.min((innerWidth - 56 - 8 - 28 - 8) / 3.97, innerHeight - 200))) : isLow() ? Math.round(clamp(Math.min((innerWidth - 110) / 3.97, innerHeight - 262), 76, 170)) : Math.round(Math.max(90, Math.min(old * 1.3, fit)));
       // 게이지 테마 (2026-12-26 사용자 요청): 세로 화면은 왼쪽 제목 칸 + 오른쪽 게이지 칸(side), 가로 화면은 일반 엘리베이터와 같은 크기·자리로 제목을 게이지 위에(top). 플립 커버는 원래대로
       const side = gt.on && !wide && !flip, top = gt.on && wide, cg = 10; let cw = 0;
       if (top) size = wideDial();
@@ -1434,8 +1454,8 @@ const home = {
           <div class="stat glass"><div class="l">상하 흔들림</div><div class="v" id="lvV">0.0<small>gal</small></div></div>
           <div class="stat glass"><div class="l">주행 거리</div><div class="v" id="lvD">0.0<small>m</small></div></div></div>`;
       const cc = (s, i) => `<div class="chart-card glass fade-in"${lowSpec.mid() ? ` style="animation-delay:${0.1 + i * 0.08}s"` : ""}><div class="h"><b>${s.title}</b><span>${s.unit}</span><em id="lv-${s.key}"></em></div><canvas class="chart" id="lc-${s.key}"></canvas></div>`;
-      if (isFlip()) {
-        // 플립 커버: 지표 한 쪽 + 그래프 한 쪽에 하나씩, 가로로 넘겨 본다
+      if (isPaged()) {
+        // 플립 커버·눕힌 휴대폰: 지표 한 쪽 + 그래프 한 쪽에 하나씩, 가로로 넘겨 본다
         const pg = SERIES.map((s, i) => `<section class="fl-pg">${cc(s, i)}</section>`);
         body.innerHTML = `<div class="fl-strip" id="flStripH"><section class="fl-pg">${stats}</section>${pg.join("")}</div><div class="fl-dots" id="flDotsH">${"<i></i>".repeat(pg.length + 1)}</div>`;
         flipDots($("#flStripH"), $("#flDotsH"));
@@ -1467,7 +1487,7 @@ const home = {
   centerCaption() {
     const w = $("#capWrap"), c = $("#cap"); if (!w || !c || !w.offsetParent) return;
     const prev = this.capDy || 0, r = c.getBoundingClientRect(), pt = ($("#pHome") || w).getBoundingClientRect().top;   // 페이지 윗단 기준: 플립은 페이지가 세로로 넘어가는 중에도 위치가 어긋나지 않게 (0.13.22)
-    const dy = Math.round(innerHeight / 2 - (r.top - pt + r.height / 2 - prev));
+    const dy = Math.round((isLow() ? Math.min(innerHeight / 2, innerHeight - 181) : innerHeight / 2) - (r.top - pt + r.height / 2 - prev));
     if (dy !== prev) { this.capDy = dy; w.style.transform = `translateY(${dy}px)`; }
   },
   updateSingle(tick) {   // tick: 센서 갱신에서 부름 → 글자가 그대로면 위치 다시 재지 않음 (2026-12-01)
@@ -2031,12 +2051,13 @@ const detail = {
     await records.render();
     toast("기록을 삭제했어요.");
   },
-  /** 간단히: 게이지 세 줄이 한 화면에 들어오게 크기를 줄인다 (2026-12-01). 세로(폰·폴더블 커버) 배치만 — 가로·플립은 원래 한 줄 */
+  /** 간단히: 게이지 세 줄이 한 화면에 들어오게 크기를 줄인다 (2026-12-01). 세로(폰·폴더블 커버)와 눕힌 휴대폰만 — 가로·플립은 원래 한 줄 */
   fitOne(gs, min = 76) {
-    if (isFlip() || isWide() && !gt.on) return;
+    const low = isLow(); if (isFlip() || isWide() && !gt.on && !low) return;
     const box = $("#detailIn"); if (!box || box.clientHeight < 200) return;
     const over = () => box.scrollHeight - box.clientHeight, set = g => gs.forEach(x => x.el.style.setProperty("--d", g + "px"));
     if (gt.on) this.fitAir(gs, box, over, set);
+    if (low && over() > 0) set(Math.max(64, Math.floor((parseFloat(gs[0].el.style.getPropertyValue("--d")) || gs[0].size) - over()) - 1));   // 한 줄로 나란히: 넘친 만큼 그대로 줄인다
     if (!isWide() && over() > 0) { const d = Math.max(min, Math.floor(gs[0].size - over() / gs.length) - 2); if (d < gs[0].size) set(d); }
     if (gt.on) this.fitTitles(box);
   },
@@ -2044,7 +2065,7 @@ const detail = {
   dial(incl) {
     if (isFlip()) return Math.round(clamp((innerWidth - 36) / (incl ? 3.5 : 3.4), 66, incl ? 100 : 104));
     const s = incl && !gt.on, w = isWide();   // 게이지 테마의 경사형은 일반 엘리베이터와 같은 크기
-    const d = w ? Math.round(clamp(Math.min(innerHeight * (s ? .36 : .4), innerWidth / (s ? 5.6 : 5.2)), s ? 140 : 160, s ? 250 : 280)) : Math.round(clamp(innerWidth * (s ? .33 : .36), s ? 110 : 120, s ? 140 : 160));
+    const d = isLow() ? Math.round(clamp(innerHeight - 270, 76, 170) / (gt.on ? 1.12 : 1)) : w ? Math.round(clamp(Math.min(innerHeight * (s ? .36 : .4), innerWidth / (s ? 5.6 : 5.2)), s ? 140 : 160, s ? 250 : 280)) : Math.round(clamp(innerWidth * (s ? .33 : .36), s ? 110 : 120, s ? 140 : 160));
     return gt.on ? Math.round(d * (w ? 1.12 : .97)) : d;
   },
   /** 게이지 테마의 기록 화면이 한 화면을 넘으면 게이지보다 여백(--air)을 먼저 줄인다. 가로는 키운 지름도 함께 되돌린다 */
@@ -2171,10 +2192,10 @@ const detail = {
       inclCards = ic;
       inclHtml = this.inclHead(I) + `<div class="m6 ic">${ic.map(card).join("")}</div><div class="incl-sec fade-in"><span class="tag">기본 지표</span><span class="s">수직 방향</span></div>`;
     }
-    if (isFlip()) {
-      // 플립 커버: 지표 카드는 한 쪽에 네 장(2×2), 그래프는 한 쪽에 하나씩. 가로로 넘겨 보고 맨 끝에서 한 번 더 왼쪽으로 쓸면 간단히
-      const all = inclCards.concat(cards), pg = [];
-      for (let i = 0; i < all.length; i += 4) pg.push(`<section class="fl-pg"><div class="m4">${all.slice(i, i + 4).map((c, k) => card(c, i + k)).join("")}</div></section>`);
+    if (isPaged()) {
+      // 플립 커버: 지표 카드는 한 쪽에 네 장(2×2), 눕힌 휴대폰은 열 장(5×2, 경사형 6장은 3×2). 그래프는 한 쪽에 하나씩. 가로로 넘겨 보고 맨 끝에서 한 번 더 왼쪽으로 쓸면 간단히
+      const pg = [], put = (a, per, cls) => { for (let i = 0; i < a.length; i += per) pg.push(`<section class="fl-pg"><div class="m4${cls}">${a.slice(i, i + per).map((c, k) => card(c, i + k)).join("")}</div></section>`); };
+      if (isLow()) { put(inclCards, 6, " c3"); put(cards, 10, ""); } else put(inclCards.concat(cards), 4, "");
       series.forEach(s => pg.push(`<section class="fl-pg"><div class="chart-card glass"><div class="h"><b>${s.title}</b><span>${s.unit}</span><em>${esc(comment[s.key] || "")}</em></div><canvas class="chart" id="dc-${s.key}"></canvas></div></section>`));
       body.innerHTML = `<div class="fl-strip" id="flStrip">${pg.join("")}</div><div class="fl-dots" id="flDots">${"<i></i>".repeat(pg.length)}</div>`;
       box.classList.add("fl-full"); flipDots($("#flStrip"), $("#flDots"));
@@ -2184,7 +2205,7 @@ const detail = {
         <div class="h"><b>${s.title}</b><span>${s.unit}</span><em>${esc(comment[s.key] || "")}</em></div>
         <canvas class="chart" id="dc-${s.key}" style="height:180px"></canvas></div>`).join("")}</div>`;
     numFx.play([...box.querySelectorAll(".m6-card .cn")].map(el => ({ el })));   // 지표 카드 숫자 (2026-11-30)
-    series.forEach(s => new Chart($(`#dc-${s.key}`), { values: S[s.key], rate: r.rate, color: serCol(s), half: s.half, dec: s.dec, unit: s.unit, animate: FULL, lazy: !FULL, tap: true, marks: s.key === "speed" || s.key === "speedF" ? "peak" : true, spans: (s.key === "vibV" || s.key === "vibL" || s.key === "vibF") && A.m.cruise.length ? A.m.cruise : null, pauses: A.m.pauses }));
+    series.forEach(s => new Chart($(`#dc-${s.key}`), { values: S[s.key], rate: r.rate, color: serCol(s), half: s.half, dec: s.dec, unit: s.unit, animate: FULL, lazy: !FULL, tap: true, marks: s.key === "speed" || s.key === "speedF" ? "peak" : true, top: s.key === "speed" ? A.m.speedMax : s.key === "speedF" && A.m.incl ? A.m.incl.speedMax : 0, spans: (s.key === "vibV" || s.key === "vibL" || s.key === "vibF") && A.m.cruise.length ? A.m.cruise : null, pauses: A.m.pauses }));
   },
 };
 
@@ -2549,7 +2570,7 @@ const nav = {
     swipe(pager, dir => this.go(clamp(this.page + dir, 0, 2)),
       dx => { const W = pager.parentElement.clientWidth; const edge = (this.page === 0 && dx > 0) || (this.page === 2 && dx < 0); pager.style.transform = `translateX(${-this.page * W + (edge ? dx * 0.3 : dx)}px)`; bgFx.drag(dx, W); },
       () => this.go(this.page),
-      e => !isFlip() && !this.overlay && !records.selecting && !records.searching && !e.target.closest("input, .seg, .switch"));
+      e => !isFlip() && !this.overlay && !records.selecting && !records.searching && !e.target.closest("input, .seg, .switch, .fl-strip"));
     // 플립 커버: 위아래로 쓸어 기록 관리 · 측정 · 설정 사이를 이동 (쪽 안의 스크롤이 끝에 닿았을 때)
     vpager($(".pager-wrap"), dir => this.go(clamp(this.page + dir, 0, 2)),
       e => isFlip() && !this.overlay && !records.selecting && !records.searching && !e.target.closest("input, .seg, .switch, .hold"),
@@ -2567,9 +2588,9 @@ const nav = {
     // 플립 커버: 왼쪽으로 쓸면 자세히, 자세히의 맨 끝에서 다시 왼쪽(또는 처음에서 오른쪽)으로 쓸면 간단히
     hswipe($("#pHome"), () => $("#flStripH"), () => { if (ctl.state === "measure" && !home.detail) { home.detail = true; home.render(); } },
       () => { home.detail = false; home.render(); },
-      e => isFlip() && this.page === 1 && !this.overlay && !e.target.closest("input, .hold"));
+      e => (isFlip() || isLow() && home.detail) && this.page === 1 && !this.overlay && !e.target.closest("input, .hold"));
     hswipe($("#detailIn"), () => $("#flStrip"), () => { if (detail.rec && !detail.detail) { detail.setDetail(true); nav.push("recordfull"); } },
-      () => nav.back(), e => isFlip() && !e.target.closest("input"));
+      () => nav.back(), e => (isFlip() || isLow() && detail.detail) && !e.target.closest("input"));
     if (location.hash) history.replaceState(null, "", location.pathname + location.search);   // 항상 홈에서 시작
     window.addEventListener("hashchange", () => this.onHash());
     // 안드로이드 앱: 하드웨어 뒤로가기를 앱이 직접 처리 — 기록을 보다가 뒤로 가면 앱이 닫히던 것 (0.16.12). 대화상자가 열려 있으면 그것부터 닫고, 홈에서만 앱을 나간다

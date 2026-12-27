@@ -175,6 +175,10 @@
 :root[data-gt]:not(.ui-flip) .incl-rows .d-row .g, :root[data-gt]:not(.ui-flip) .incl-rows #ds-spd { padding: 0; }
 :root[data-gt]:not(.wide):not(.ui-flip) .incl-rows .d-row .lbl { font-size: 33px; }
 /* 가운데 맞춘 제목: 마지막 글자 뒤의 자간만큼 왼쪽으로 치우치지 않게 */
+/* 눕힌 휴대폰 (2026-12-27): 제목은 게이지 크기에 맞춰 작게 */
+:root[data-gt].ui-low .triple .lbl, :root[data-gt].ui-low .incl.top .item .lbl { font-size: calc(24px * var(--gt-ts, 1)); line-height: 1.25; margin-bottom: 4px; }
+:root[data-gt].ui-low .d-rows { padding-top: 0; }
+:root[data-gt].ui-low .d-row .lbl { font-size: 21px; line-height: 26px; margin-bottom: 3px; }
 :root[data-gt] .triple .lbl, :root[data-gt].wide .incl.top .item .lbl, :root[data-gt].wide .d-row .lbl { text-indent: var(--gt-ls); }
 :root[data-gt][data-ui="dark"] .single .caption, :root[data-gt][data-ui="dark"] .single .sub, :root[data-gt][data-ui="dark"] .triple .lbl, :root[data-gt][data-ui="dark"] .incl .item .lbl, :root[data-gt][data-ui="dark"] .d-row .lbl, :root[data-gt][data-ui="dark"] .d-row .ev { text-shadow: 0 1px 12px rgba(0,0,0,.5); }
 /* 배경 사진이 밝은 테마는 살짝 어둡게: 빛줄기 위의 글자가 읽히게 (흐림 필터에 얹어 층을 늘리지 않는다) */

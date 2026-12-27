@@ -685,7 +685,7 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.wide .sheet .top h2 { font-size: 24px; }
 :root.wide .sheet .top .tt div { font-size: 14px; }
 :root.wide .ai-box { padding: 18px 22px; }
-:root.wide .ai-box p { font-size: 20px; line-height: 30px; }
+:root.wide .ai-box p { font-size: 20px; line-height: 1.5; }
 :root.wide .d-rows { flex-direction: row; justify-content: space-around; align-items: flex-start; gap: 20px; padding-top: 10px; }
 :root.wide .d-row { flex: 1; grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 12px; border-top: 0; padding: 8px 0; }
 :root.wide .d-row .lbl { font-size: 34px; margin-bottom: 8px; }
@@ -759,7 +759,7 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.ui-flip .set-group { padding: 0 12px; } :root.ui-flip .set-card { padding: 11px 0; } :root.ui-flip .set-row { flex-wrap: wrap; gap: 8px; } :root.ui-flip .set-h { margin: 14px 4px 6px; }
 :root.ui-flip .sheet-in { max-width: none; padding: 0 10px 10px 12px; }
 :root.ui-flip .ai-box { padding: 10px 12px; }
-:root.ui-flip .ai-box p { font-size: 13.5px; line-height: 20px; }
+:root.ui-flip .ai-box p { font-size: 13.5px; line-height: 1.5; }
 :root.ui-flip .d-rows { flex-direction: row; justify-content: space-around; align-items: flex-start; gap: 4px; }
 :root.ui-flip .d-row { flex: 1; min-width: 0; grid-template-columns: 1fr; justify-items: center; text-align: center; gap: 6px; border-top: 0; padding: 6px 0; }
 :root.ui-flip .d-row .lbl { font-size: 23px; }   /* 2026-11-27: 게이지 제목 200% */
@@ -852,6 +852,65 @@ body.selecting #recList { padding-bottom: 150px; }
 #splash { position: fixed; inset: 0; z-index: 99999; display: flex; align-items: center; justify-content: center; background: linear-gradient(180deg, #1E2E76 0%, #081030 100%); transition: opacity .35s ease; }
 #splash img { width: min(40vw, 190px); height: auto; }
 #splash.out { opacity: 0; pointer-events: none; }
+/* ───── 화면 문제 고침 (2026-12-27) ───── */
+/* 처음 안내: 낮은 화면은 그림 왼쪽·글 오른쪽, '다음'은 늘 보이게 */
+#sHelp .sheet-in { min-height: 0; }
+@media (max-height: 600px) and (max-width: 480px) { .help-slide .ill { width: min(250px, 64vw, 28vh); } }
+@media (max-height: 480px) {
+  #sHelp .sheet-in { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .help-slide { display: grid; grid-template-columns: auto minmax(0, max-content); justify-content: center; align-content: center; align-items: center; column-gap: min(36px, 5vw); text-align: left; padding: 0 min(28px, 5vw); }
+  .help-slide .ill { grid-row: 1 / span 9; width: min(230px, 56vh, 33vw); margin: 0; }
+  .help-slide h1 { font-size: clamp(21px, 9vh, 36px); margin: 0 0 6px; }
+  .help-eye { margin-bottom: 2px; }
+  .help-slide p { font-size: clamp(12.5px, 4.3vh, 17px); margin: 1px 0; }
+  .help-next { height: 40px; }
+}
+/* 큰 글자: 줄 간격을 글자 크기에 맞춤 (앱은 MainActivity가 130%까지만 키운다) */
+.ai-box p { line-height: 1.5; }
+/* 좁은 화면: 설정은 이름과 버튼이 한 줄에 안 들어가면 버튼을 아래 줄로, 목록의 한 줄 평은 게이지 아래로 */
+.d-row .lbl { word-break: keep-all; }
+.set-row { flex-wrap: wrap; }
+.set-row > .t { flex: 999 1 0; min-width: min-content; }
+.set-row > .seg { flex: 1 0 auto; } .set-row > .seg button { flex: 1 0 auto; }
+.pill-btn, .help-skip { white-space: nowrap; }
+@media (max-width: 345px) {
+  .select-bar .sb-row { grid-template-columns: auto 1fr 1.3fr; gap: 6px; } .select-bar .pill-btn { font-size: 13px; padding: 0 9px; }
+  :root:not(.ui-flip):not(.ui-fold) .rc-body, :root:not(.ui-flip):not(.ui-fold) .rc-body:has(.mini-tri) { flex-wrap: wrap; row-gap: 6px; }
+  :root:not(.ui-flip):not(.ui-fold) .rc-body .rc-line, :root:not(.ui-flip):not(.ui-fold) .rc-body:has(.mini-tri) .rc-line { flex: 1 1 0; min-width: 118px; margin-left: 0; }
+}
+/* 눕힌 휴대폰 (app.js isLow): 태블릿 가로 배치를 낮은 화면에 맞게 줄임 */
+:root.ui-low { --sl: max(24px, calc(env(safe-area-inset-left) + 8px)); --sr: max(24px, calc(env(safe-area-inset-right) + 8px)); }   /* 눕히면 카메라 구멍이 옆으로 온다 */
+:root.ui-low .page { padding: 0 var(--sr) 0 var(--sl); }
+:root.ui-low .top { height: 46px; } :root.ui-low .top h2, :root.ui-low .sheet .top h2 { font-size: 18px; } :root.ui-low .top .round-btn { width: 36px; height: 36px; } :root.ui-low .sheet .top .tt div { font-size: 12px; }
+:root.ui-low .live-pill, :root.ui-low .live-pill.glass { height: 32px; font-size: 14px; padding: 0 12px 0 10px; }
+:root.ui-low .nav { height: 52px; width: 400px; margin-bottom: calc(6px + env(safe-area-inset-bottom)); } :root.ui-low .nav img { width: 30px; height: 30px; } :root.ui-low .nav-orb { width: 54px; height: 54px; }
+:root.ui-low .single { min-height: 0; } :root.ui-low .lift { --lw: 84px; } :root.ui-low .single .caption { font-size: 26px; min-height: 34px; }
+:root.ui-low .triple { gap: 40px; } :root.ui-low .triple .lbl { font-size: 19px; margin-bottom: 2px; }
+:root.ui-low .act-row { margin: 0; } :root.ui-low .act-row .pill-btn { height: 38px; } :root.ui-low .act-row .pill-btn.round { width: 38px; } :root.ui-low .tog-text { height: 38px; font-size: 15px; }
+:root.ui-low .home-actions { padding: 0; }
+:root.ui-low .rec-card { padding: 10px 14px; } :root.ui-low .rec-list { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+:root.ui-low .sheet-in { padding-left: var(--sl); padding-right: var(--sr); }
+:root.ui-low .ai-box { padding: 9px 16px; margin: 0 0 4px; } :root.ui-low .ai-box p { font-size: 15px; }
+:root.ui-low .d-rows { padding-top: 0; } :root.ui-low .d-row { gap: 4px; padding: 2px 0; } :root.ui-low .d-row .lbl { font-size: 20px; margin-bottom: 2px; } :root.ui-low .d-row .ev b { font-size: 15px; } :root.ui-low .toggle-wrap { margin: 2px 0; }
+:root.ui-low .incl .tris { gap: 18px; } :root.ui-low .incl .item .lbl { font-size: 19px; margin-bottom: 4px; } :root.ui-low .incl .item .g { padding-bottom: 22px; } :root.ui-low .incl.top .item .g { padding: 0; }
+:root.ui-low .incl-sec { margin: 0; }
+/* 눕힌 휴대폰의 자세히: 지표 열 장을 한 쪽에, 그래프는 한 쪽에 하나씩 */
+:root.ui-low .sheet-in.fl-full { display: flex; flex-direction: column; overflow: hidden; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+:root.ui-low .fl-full .ai-box { display: none; }
+:root.ui-low .fl-full #dBody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+:root.ui-low .fl-full .toggle-wrap { position: absolute; z-index: 2; top: calc(4px + env(safe-area-inset-top)); right: calc(var(--sr) + 92px); margin: 0; }
+:root.ui-low .m4 { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; } :root.ui-low .fl-pg:has(.m4) { container-type: inline-size; } :root.ui-low .m4.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+:root.ui-low .m4 .m6-card { padding: 8px clamp(9px, 1.6vw, 14px); } :root.ui-low .m4 .m6-card .v { font-size: clamp(13px, 2.2vw, 22px); font-size: clamp(13px, 2.3cqw, 22px); letter-spacing: -.6px; white-space: nowrap; } :root.ui-low .m4 .m6-card .v small { font-size: clamp(9.5px, 1.3vw, 12.5px); } :root.ui-low .m4 .m6-card .l { font-size: 13px; } :root.ui-low .m4 .m6-card .e { font-size: 12.5px; text-wrap: balance; }
+:root.ui-low .fl-pg canvas.chart, :root.ui-low #detailIn .fl-pg canvas.chart { height: auto !important; }
+:root.ui-low #pHome:has(.fl-strip) { overflow: hidden; } :root.ui-low .home-body:has(.fl-strip) { min-height: 0; }
+:root.ui-low .fl-pg .stat-row { grid-template-columns: repeat(3, minmax(0, 1fr)); height: 100%; max-height: 150px; gap: 10px; } :root.ui-low .fl-pg .stat { flex-direction: column; justify-content: center; align-items: flex-start; padding: 8px 18px; } :root.ui-low .fl-pg .stat .v { font-size: 28px; }
+@media (max-width: 600px) { :root.ui-low .m4 .m6-card .v small { font-size: 8.5px; margin-left: 2px; } }
+@media (max-height: 380px) { :root.ui-low .single .home-actions { margin-top: 2px; } }
+:root.ui-low #detailIn:has(.incl-rows) .toggle-wrap { position: absolute; z-index: 2; top: calc(4px + env(safe-area-inset-top)); right: calc(var(--sr) + 92px); margin: 0; }   /* 경사형 결과는 한 줄 더 길어서 '자세히'를 머리줄로 */
+@media (max-height: 330px) {   /* 더 낮은 화면(브라우저 주소창이 있을 때 등)도 */
+  :root.ui-low #detailIn .toggle-wrap { position: absolute; z-index: 2; top: calc(4px + env(safe-area-inset-top)); right: calc(var(--sr) + 92px); margin: 0; }
+}
+@media (max-height: 300px) { :root.ui-low .lift { --lw: 50px; } }
 </style>
 </head>
 <body>
