@@ -1514,7 +1514,7 @@ const home = {
   renderActions() {
     const BI = n => (!ML.on && gt.on && GT.btn(gt.id, n)) || ICON[n];
     const measuring = ctl.state === "measure", ph = measuring ? ctl.phase : "";
-    const rp = ctl.replay, k = `${measuring}|${this.detail}|${ctl.mode}|${ph}|${rp ? "r" : ""}|${isWide()}|${gt.on ? gt.id : ""}`;
+    const rp = ctl.replay, k = `${ctl.state}|${this.detail}|${ctl.mode}|${ph}|${rp ? "r" : ""}|${isWide()}|${gt.on ? gt.id : ""}`;
     const box = $("#homeActions"); if (box.dataset.k === k) return; box.dataset.k = k;
     const tog = !measuring ? "" : `<button class="tog-text ${this.detail ? "up" : ""}" id="bTog">${ICON.chev}${this.detail ? "접을래요" : "자세히 볼래요"}</button>`;   // 화살표 + 글자만 (2026-11-25)
     const end = ctl.mode === "auto" ? "즉시 정지" : "측정 종료", sq = rp || (ph === "run" && !isWide());   // 버튼이 네 개인 좁은 화면에서는 정지를 둥근 아이콘으로 (2026-12-24)
@@ -1733,8 +1733,9 @@ const records = {
     });
   },
   async exportOne(id) {
+    if (isNative()) return saveNative([id]);
     const rec = await store.get(id); if (!rec) return;
-    if (await saveFile(fileNameOf(rec), Core.exportCsv(rec, analysisOf(rec))) && !isNative()) toast("파일을 내보냈어요.");
+    if (await saveFile(fileNameOf(rec), Core.exportCsv(rec, analysisOf(rec)))) toast("파일을 내보냈어요.");
   },
   async deleteOne(id) {
     if (!(await confirmDlg("이 기록을 삭제할까요?", "삭제한 기록은 되돌릴 수 없어요.", "삭제", "취소", true))) return;
@@ -1804,6 +1805,7 @@ const records = {
   },
   async exportSelected() {
     const ids = this.items.filter(m => this.sel.has(m.id)).map(m => m.id); let ok = 0;
+    if (isNative()) { if (await saveNative(ids)) nav.back(); return; }   // 앱: 저장 위치를 한 번만 묻는다. 취소하면 고른 기록이 그대로 남는다
     for (const id of ids) {
       const rec = await store.get(id); if (!rec) continue;
       const csv = Core.exportCsv(rec, analysisOf(rec));
@@ -1955,20 +1957,32 @@ async function saveBlobs(items, dialogTitle, stage) {
 function saveFailDlg(e, what = "영상") {
   dialog(`<h3>${esc(what)}을 저장하지 못했어요</h3><p>${esc(String((e && e.message) || e).slice(0, 160))}</p><div class="acts"><button class="solid" id="dOk">확인</button></div>`, (b, c) => { b.querySelector("#dOk").onclick = c; });
 }
+/** 앱: 기록 CSV를 하나 또는 여러 개 저장한다. 캐시에 모두 쓴 뒤 저장 위치를 한 번만 묻는다 (2026-12-27, 예전: 기록마다 물음).
+ *  돌려주는 값: 저장했으면 true, 취소·실패면 false */
+async function saveNative(ids) {
+  const uris = [], items = [], used = new Set(), busy = ids.length > 1 ? busyDlg("기록을 준비하는 중") : null;
+  try {
+    for (const id of ids) {
+      const rec = await store.get(id); if (!rec) continue;
+      if (busy) busy.say(`${items.length + 1}/${ids.length}`);
+      let name = fileNameOf(rec); for (let n = 2; used.has(name.toLowerCase()); n++) name = fileNameOf(rec).replace(/\.csv$/, ` (${n}).csv`);   // 이름이 같은 기록끼리 덮어쓰지 않게
+      used.add(name.toLowerCase());
+      const f = await withTimeout(Capacitor.Plugins.Filesystem.writeFile({ path: name, data: "\ufeff" + Core.exportCsv(rec, analysisOf(rec)), directory: "CACHE", encoding: "utf8" }), 40000, "파일 쓰기");
+      uris.push(f.uri); items.push({ name });
+    }
+    if (busy) busy.close();
+    if (!uris.length) return false;
+    const how = await nativeDeliver(uris, items, "기록 CSV 저장", "기록 CSV 저장·공유");
+    if (how === "dev") toast(uris.length > 1 ? `${uris.length}개 파일을 다운로드/elMotion 폴더에 저장했어요.` : "다운로드/elMotion 폴더에 저장했어요.", 3200);
+    return !!how;
+  } catch (e) { if (busy) busy.close(); if (!shareCancelled(e)) saveFailDlg(e, "파일"); return false; }
+}
 async function saveFile(filename, text) {
-  const data = "﻿" + text;
+  const data = "\ufeff" + text;
   if (inPreview()) {
     if (!downloads) { toast("이 미리보기에서는 파일을 저장할 수 없어요."); return false; }
     try { await downloads.save({ filename, data }); return true; }
     catch (e) { if (e && e.code === "declined") return false; toast("파일을 저장하지 못했어요."); return false; }
-  }
-  if (isNative()) {   // 안드로이드 앱: 웹뷰는 a[download]가 안 되어 캐시에 쓴 뒤 '기기에 저장'(다운로드/elMotion) 또는 공유 창 (2026-12-02, 저장 위치 선택 2026-12-07)
-    try {
-      const P = Capacitor.Plugins, r = await P.Filesystem.writeFile({ path: filename, data, directory: "CACHE", encoding: "utf8" });
-      const how = await nativeDeliver([r.uri], [{ name: filename }], "기록 CSV 저장", "기록 CSV 저장·공유");
-      if (how === "dev") toast("다운로드/elMotion 폴더에 저장했어요.", 3200);
-      return !!how;
-    } catch (e) { if (shareCancelled(e)) return false; saveFailDlg(e, "파일"); return false; }
   }
   try {
     const a = document.createElement("a");
@@ -2597,7 +2611,7 @@ const nav = {
     if (isNative()) {
       const A = Capacitor.Plugins && Capacitor.Plugins.App;
       if (A) try { A.addListener("backButton", () => {
-        const d = $("#dlgBack"); if (d && !d.hidden) { const c = d.querySelector("#dN, #dC"); if (c) c.click(); return; }
+        const d = $("#dlgBack"); if (d && !d.hidden) { const c = d.querySelector("#dN, #dC, #dX, #hC, #sX, #dOk"); if (c) c.click(); return; }   // 취소·닫기·확인 버튼을 대신 누른다. 버튼이 없는 진행 창은 그대로 둔다
         if (ctl.replay) { ctl.endReplay(true); return; }
         if (this.stack.length > 1) { this.back(); return; }
         if (ctl.state === "measure" && ctl.hasRide(ctl.recOf(ctl.vert.length))) {   // 엘리베이터를 재는 중: 앱을 바로 끄지 않고 묻는다 (2026-12-27)

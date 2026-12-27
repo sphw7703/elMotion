@@ -18,12 +18,38 @@ self.addEventListener("install", e => {
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
+/* 신호가 아주 약하면(접속은 되는데 답이 안 옴) 첫 화면이 끝없이 기다리던 것 (2026-12-27):
+   첫 화면(index.html)을 WAIT 안에 다 받지 못하면 저장해 둔 앱으로 열고, 그 창의 나머지 파일도 모두 저장본을 쓴다(버전이 섞이지 않게).
+   첫 화면을 받았는데 저장본과 내용이 다르면 막 배포된 새 버전이므로, 나머지 파일은 예전처럼 끝까지 기다린다. */
+const WAIT = 3000, mode = new Map();   // 창 id → "saved"(저장본으로 연 창) · "fresh"(새 버전을 받은 창)
+const setMode = (id, m) => { if (!id) return; mode.set(id, m); if (mode.size > 30) mode.delete(mode.keys().next().value); };
+const saved = req => caches.open(CACHE).then(c => c.match(req, { ignoreSearch: true })).then(r => r || caches.match(req, { ignoreSearch: true }));
+const online = async req => {   // 브라우저 HTTP 캐시(깃허브 10분)를 건너뛰고 서버에 확인. 본문까지 다 받아야 성공
+  const res = await fetch(req, { cache: "no-cache" }); if (!res.ok || res.type !== "basic") return { res };
+  const copy = res.clone(), out = res.clone(), body = await res.arrayBuffer();
+  return { res: out, copy, body };
+};
+const keep = (req, r) => { if (r.copy) caches.open(CACHE).then(c => c.put(req, r.copy)).catch(() => {}); return r.res; };
+const same = (a, b) => { if (a.byteLength !== b.byteLength) return false; const x = new Uint8Array(a), y = new Uint8Array(b); return x.every((v, i) => v === y[i]); };
+async function page(req, id) {
+  const old = await saved(req) || await saved("index.html"), net = online(req); net.catch(() => {});
+  if (!old) return keep(req, await net);   // 처음 여는 것: 끝까지 기다린다
+  const r = await Promise.race([net.catch(() => null), new Promise(ok => setTimeout(ok, WAIT, null))]);
+  if (!r) { setMode(id, "saved"); return old; }
+  if (r.body && !same(r.body, await old.clone().arrayBuffer())) setMode(id, "fresh");
+  return keep(req, r);
+}
+async function part(req, id) {
+  const m = mode.get(id), old = await saved(req);
+  if (m === "saved" && old) return old;
+  const net = online(req); net.catch(() => {});
+  if (!old || m === "fresh") { try { return keep(req, await net); } catch (e) { return old || Response.error(); } }   // 이미지 자리에 index.html을 주지 않음
+  const r = await Promise.race([net.catch(() => null), new Promise(ok => setTimeout(ok, WAIT, null))]);
+  if (!r) { setMode(id, "saved"); return old; }
+  return keep(req, r);
+}
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
-  e.respondWith(fetch(req, { cache: "no-cache" }).then(res => {   // 브라우저 HTTP 캐시(깃허브 10분)를 건너뛰고 서버에 확인
-    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
-    return res;
-  }).catch(() => caches.match(req, { ignoreSearch: true }).then(r =>
-    r || (req.mode === "navigate" ? caches.match("index.html") : Response.error()))));   // 이미지 자리에 index.html을 주지 않음
+  e.respondWith(req.mode === "navigate" ? page(req, e.resultingClientId) : part(req, e.clientId));
 });

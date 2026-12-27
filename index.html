@@ -618,7 +618,7 @@ body.selecting #recList { padding-bottom: 150px; }
 @media (max-height: 560px) {
   :root.wide .act-row { display: grid; grid-template-columns: 1fr 1fr; justify-content: normal; }
   :root.wide .act-row > #bTog { grid-column: 1; justify-self: end; margin-right: 48px; }
-  :root.wide .act-row > #bCancel { justify-self: start; margin-left: 48px; }
+  :root.wide .act-row > #bCancel { grid-column: 1 / -1; justify-self: center; }
   :root.wide .act-row > .act-grp { grid-column: 2; display: flex; align-items: center; gap: 8px; justify-self: start; margin-left: 48px; }
 }
 @media (max-width: 380px) { .act-row { gap: 6px; } .act-row .pill-btn:not(.round) { padding: 0 14px; } }   /* 측정 중 버튼 4개(자세히·리셋·일시정지·정지)가 좁은 폰에도 한 줄에 */
@@ -886,7 +886,8 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.ui-low .nav { height: 52px; width: 400px; margin-bottom: calc(6px + env(safe-area-inset-bottom)); } :root.ui-low .nav img { width: 30px; height: 30px; } :root.ui-low .nav-orb { width: 54px; height: 54px; }
 :root.ui-low .single { min-height: 0; } :root.ui-low .lift { --lw: 84px; } :root.ui-low .single .caption { font-size: 26px; min-height: 34px; }
 :root.ui-low .triple { gap: 40px; } :root.ui-low .triple .lbl { font-size: 19px; margin-bottom: 2px; }
-:root.ui-low .act-row { margin: 0; } :root.ui-low .act-row .pill-btn { height: 38px; } :root.ui-low .act-row .pill-btn.round { width: 38px; } :root.ui-low .tog-text { height: 38px; font-size: 15px; }
+:root.ui-low .act-row { margin: 0; } :root.ui-low .act-row > #bCancel { position: relative; top: -18px; } @media (max-height: 330px) { :root.ui-low .act-row > #bCancel { top: -30px; } }   /* 가운데 메뉴 단추에 닿지 않게 */
+ :root.ui-low .act-row .pill-btn { height: 38px; } :root.ui-low .act-row .pill-btn.round { width: 38px; } :root.ui-low .tog-text { height: 38px; font-size: 15px; }
 :root.ui-low .home-actions { padding: 0; }
 :root.ui-low .rec-card { padding: 10px 14px; } :root.ui-low .rec-list { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 :root.ui-low .sheet-in { padding-left: var(--sl); padding-right: var(--sr); }
