@@ -912,6 +912,57 @@ body.selecting #recList { padding-bottom: 150px; }
   :root.ui-low #detailIn .toggle-wrap { position: absolute; z-index: 2; top: calc(4px + env(safe-area-inset-top)); right: calc(var(--sr) + 92px); margin: 0; }
 }
 @media (max-height: 300px) { :root.ui-low .lift { --lw: 50px; } }
+/* ───── 폴더블 화면 (2026-12-29 사용자 선택, app.js foldKind) ───── */
+/* 또렷하게: 단위를 굵게, 숫자 뒤에 옅은 그늘, 날짜·설명은 진하게 */
+:root.ui-vis .sphere .u { font-weight: 700; color: #fff; font-size: calc(var(--d) * .135); text-shadow: 0 0 calc(var(--d) * .03) rgba(14, 20, 62, .6), 0 calc(var(--d) * .01) calc(var(--d) * .02) rgba(14, 20, 62, .7); }
+:root.ui-vis .sphere .n { text-shadow: 0 0 calc(var(--d) * .035) rgba(14, 20, 62, .5), 0 calc(var(--d) * .012) calc(var(--d) * .02) rgba(14, 20, 62, .6); }
+:root.ui-vis .sphere .nums { background: radial-gradient(ellipse 40% 30% at 52% 54%, rgba(24, 32, 84, .34), rgba(24, 32, 84, .16) 60%, transparent 100%); }
+:root.ui-vis .mini i { font-weight: 700; font-size: 9px; }
+:root.ui-vis .sheet .top .tt div, :root.ui-vis .rc-date, :root.ui-vis .tri-u, :root.ui-vis :is(.tri-v, .tri-h, .tri-s) i, :root.ui-vis :is(.m6-card, .stat) .v small { color: var(--ink-2); }
+:root.ui-vis .rc-line { font-size: 14px; font-weight: 700; color: var(--ink); }
+:root.ui-vis:not([data-gt]) :is(.triple, .d-row, .incl .item) .lbl { color: var(--ink); }
+/* 플립 커버 */
+:root.ui-flip .triple .lbl { font-size: calc(17px * var(--gt-ts, 1)); }
+:root.ui-flip .incl .item .lbl { font-size: 15px; }
+:root.ui-flip .toast { top: 6px; bottom: auto; padding: 9px 16px; }   /* 알림이 AI 평가와 단추를 가리지 않게 머리줄에 */
+:root.ui-flip #detailIn .toggle-wrap { display: none; }   /* 플립 커버에는 '자세히' 단추가 없어 빈 자리만 남는다 */
+:root.ui-flip #detailIn { padding-bottom: 6px; }
+:root.ui-flip .d-rows:not(.incl-rows) .lbl { font-size: 20px; }
+:root.ui-flip .d-rows:not(.incl-rows) .d-row > div:first-child { display: flex; flex-direction: column; align-items: center; }
+:root.ui-flip .incl .tris { padding-right: 20px; box-sizing: border-box; }   /* 속력 단위가 옆 메뉴에 닿지 않게 */
+:root.ui-flip .incl-rows { justify-content: center; gap: 0; padding-right: 26px; }
+:root.ui-flip .incl-rows .d-row { flex: none; width: 110px; }
+:root.ui-flip .incl-rows .d-row .lbl { font-size: 17px; white-space: nowrap; }
+:root.ui-flip .incl-rows .d-row .g, :root.ui-flip .incl-rows #ds-spd { padding: 0 0 22px 24px; }
+/* 경사형 결과: 짧은 화면은 '경사형 엘리베이터' 알약을 날짜 옆 글로 옮겨 한 줄을 아낀다 */
+:root:is(.ui-flip, .ui-cov, .ui-mid) #detailIn:has(.incl-rows) .incl-sec { display: none; }
+:root:is(.ui-flip, .ui-cov, .ui-mid) #detailIn:has(.incl-rows) .top .tt div::after { content: " · 경사형"; }
+/* mid 짧은 세로 화면: 제목을 게이지에 맞춰 줄임 */
+:root.ui-mid:not(.wide):not(.ui-flip) .triple { gap: 9px; }
+:root.ui-mid:not(.wide):not(.ui-flip) .triple .lbl { font-size: calc(var(--lt) * var(--gt-ts, 1)); }
+:root[data-gt].ui-mid:not(.wide):not(.ui-flip) .triple { gap: calc(7px + var(--e)); }
+:root[data-gt].ui-mid:not(.wide):not(.ui-flip) .triple .lbl { font-size: calc(var(--lt) * var(--gt-ts, 1) * .92); }
+/* cov 넓고 짧은 커버: 한 줄에 하나씩, 게이지 왼쪽 + 제목 오른쪽 */
+:root.ui-cov:not(.wide):not(.ui-flip) .triple { flex: 1; display: grid; grid-template-columns: auto max-content; justify-content: center; align-content: center; gap: 14px 24px; margin: 0; padding: 0; }
+:root.ui-cov .triple .item { display: grid; grid-column: 1 / -1; grid-template-columns: auto 160px; grid-template-columns: subgrid; align-items: center; column-gap: 24px; }
+:root.ui-cov:not(.wide):not(.ui-flip) .triple .lbl { order: 2; top: 0; font-size: calc(31px * var(--gt-ts, 1)); white-space: nowrap; }
+:root.ui-cov:not(.wide):not(.ui-flip) .d-row { gap: 0 24px; padding: calc(8px + 8px * var(--air, 0)) 0; }
+:root.ui-cov:not(.wide):not(.ui-flip) .d-rows:not(.incl-rows) .d-row, :root[data-gt].ui-cov:not(.wide):not(.ui-flip) .incl-rows .d-row { grid-template-columns: auto 190px; justify-content: center; }
+:root.ui-cov:not(.wide):not(.ui-flip) .d-row .lbl { font-size: 29px; margin-bottom: 5px; }
+:root.ui-cov .d-row .ev b { font-size: 18px; margin-bottom: 0; }
+:root.ui-cov:not(.ml):not(.ui-flip) .ai-box { flex-direction: row; gap: 10px; padding: 12px 14px; } :root.ui-cov .ai-box p { font-size: 15.5px; }
+:root.ui-cov .incl:not(.row):not(.side) .item .g { padding-left: 138px; }
+:root.ui-cov .incl-rows .g { padding: 2px 64px 24px 46px; } :root.ui-cov:not([data-gt]) .incl-rows .d-row { grid-template-columns: auto 190px; justify-content: center; }
+:root.ui-cov .toggle-wrap { margin: 6px 0 0; } :root.ui-cov .act-row { margin: 0; } :root.ui-cov .sheet-in { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+/* sq 크게 펼친 화면: 셋을 화면 폭 가득, 목록·그래프는 두 줄 */
+:root.ui-sq .page, :root.ui-sq .sheet-in { padding-left: 32px; padding-right: 32px; }
+:root.ui-sq .nav, :root.ui-sq .sim-bar { width: min(540px, calc(100% - 64px)); }
+:root.ui-sq .triple { gap: 28px; } :root.ui-sq .triple .lbl { font-size: 36px; margin-bottom: 14px; }
+:root.ui-sq .d-rows { gap: 24px; padding-top: 34px; } :root.ui-sq .d-row { gap: 18px; } :root.ui-sq .d-row .lbl { margin-bottom: 14px; }
+:root.ui-sq .rec-list { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+:root.ui-sq .m6-card { padding: 14px 14px 13px; } :root.ui-sq .m6-card .v { font-size: 23px; letter-spacing: -.03em; } :root.ui-sq .m6-card .l { font-size: 13px; white-space: nowrap; }
+:root.ui-sq .m6.ic > .m6-card { grid-column: span 4; }
+@media (max-width: 739px) { :root.ui-sq .m6:not(.ic) { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 </style>
 </head>
 <body>

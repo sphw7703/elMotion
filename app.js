@@ -56,11 +56,26 @@ const isF43 = () => {
 let layW = 0;
 /** 글자를 입력하는 중(키보드가 떠서 높이만 줄어든 상태)인가: 배치를 그대로 둔다 (2026-12-27) */
 const typing = () => { const a = document.activeElement; return !!a && innerWidth === layW && (a.tagName === "TEXTAREA" || a.tagName === "INPUT" && /^(text|search|email|password|number|tel|url)$/.test(a.type)); };
+/** 폴더블에서 따로 맞추는 화면 (2026-12-29 사용자 선택). 아이폰은 그대로 둔다
+ *  sq  크게 펼친 거의 정사각 화면(폴드 울트라 펼침): 가로 배치를 화면 폭 가득
+ *  cov 넓고 짧은 커버(폴드8 커버): 세로 배치, 게이지 왼쪽 + 제목 오른쪽
+ *  mid 짧은 세로 화면(플립 펼침, 작은 휴대폰): 배치는 그대로, 제목을 줄이고 게이지를 키움 */
+const isIPhone = /iPhone/.test(navigator.userAgent);
+const foldKind = () => {
+  if (typing()) return document.documentElement.dataset.fold || "";
+  if (isIPhone || lowSpec.flat()) return "";
+  const w = innerWidth, h = innerHeight, k = h / Math.max(1, w);
+  if (w >= 600 && h > 560 && k < 1.2 && !(WIDE_MQ && WIDE_MQ.matches)) return "sq";
+  if (w >= 440 && w < 600 && h > 540 && k < 1.6) return "cov";
+  if (w <= 480 && h >= 600 && h < 850 && k >= 1.75 && k < 2.25) return "mid";
+  return "";
+};
 const uiMode = () => {
   if (typing()) return document.documentElement.dataset.layout;
   if (lowSpec.flat()) return "phone";   // 최소 모드: 세로 화면 하나
   const w = innerWidth, h = innerHeight, lo = Math.min(w, h), hi = Math.max(w, h);
-  if (lo > 0 && hi / lo <= 1.3 && hi <= 640) return "flip";
+  const fk = foldKind(); if (fk) return fk === "sq" ? "wide" : "phone";
+  if (lo > 0 && hi <= 640 && (hi / lo <= 1.3 || w > h && w < 520)) return "flip";   // 플립 커버: 브라우저 주소창 때문에 납작해져도(421×320) 플립 배치
   if (w < h && h / w >= 2.25 && w <= 480) return "fold";
   if (WIDE_MQ && WIDE_MQ.matches) return dvOn && isF43() ? "phone" : "wide";   // 4:3 폴더블은 자세히에서 세로형
   return "phone";
@@ -71,10 +86,12 @@ const isLow = () => isWide() && innerHeight <= 440;
 /** 자세히를 스크롤 대신 가로로 한 쪽씩 넘겨 보는 화면 */
 const isPaged = () => isFlip() || isLow();
 /** 가로 측정 화면의 게이지 지름. 일반과 경사형(게이지 테마)이 함께 쓴다 */
-const wideDial = () => isLow() ? Math.round(clamp(innerHeight - 238, 84, 190)) : Math.round(clamp(Math.min((innerHeight - 260) * .95, (innerWidth - 160) / 3.6), 150, 340));
+const wideDial = () => foldKind() === "sq" ? Math.round(clamp(Math.min((innerWidth - 144) / 3, innerHeight - 330), 130, 340)) : isLow() ? Math.round(clamp(innerHeight - 238, 84, 190)) : Math.round(clamp(Math.min((innerHeight - 260) * .95, (innerWidth - 160) / 3.6), 150, 340));
 /** 게이지 테마의 가로 측정 화면에서 제목과 게이지 사이에 더하는 여백의 비율(0~1). 낮은 화면은 단추가 하단 메뉴에 가리지 않게 줄인다 */
 const wideAir = d => clamp((innerHeight - 236 - 55 - d) / (d * .1222), 0, 1).toFixed(2);
 const isFlip = () => uiMode() === "flip";
+/** 짧은 세로 화면(mid)의 게이지 제목 크기: 높이 700에서 26px, 850에서 원래 크기 39px */
+const midLbl = () => clamp(26 + (innerHeight - 700) * .0867, 26, 39);
 /** 가로·플립 화면의 게이지 제목을 한 줄로: 칸 너비를 넘으면 글자 크기를 줄여 맞춘다 (2026-12-11) */
 function fitLbls(root) {
   const all = (root || document).querySelectorAll(".incl .item .lbl, .triple .lbl");
@@ -107,11 +124,14 @@ const isFold = () => uiMode() === "fold";
 /** 화면 종류를 :root 클래스에 반영. 바뀌었으면 true */
 function applyMode() {
   const m = uiMode(), r = document.documentElement, was = r.dataset.layout;
+  const fk = foldKind(), fwas = r.dataset.fold; r.dataset.fold = fk;
   r.dataset.layout = m; layW = innerWidth;
+  for (const c of ["sq", "cov", "mid"]) r.classList.toggle("ui-" + c, fk === c);
+  r.classList.toggle("ui-vis", !!fk || m === "flip");   // 글자를 더 또렷하게 (단위·날짜·숫자 그늘)
   for (const c of ["wide", "fold", "flip"]) r.classList.toggle(c === "wide" ? "wide" : "ui-" + c, m === c);
   r.classList.toggle("ui-f43", isF43());
   const low = isLow(), turned = r.classList.contains("ui-low") !== low; r.classList.toggle("ui-low", low);
-  return was !== m || turned;
+  return was !== m || turned || fwas !== fk;
 }
 applyMode();
 /** 보이는 화면을 모두 다시 그린다 (성능 모드·테마를 바꿨을 때). 앱을 새로 불러오지 않으므로 측정·보던 자리가 그대로다 (2026-12-24) */
@@ -1419,7 +1439,7 @@ const home = {
       //  세로: 제목을 게이지 오른쪽 위 빈자리에 얹어 세로 공간을 아낀다 / 가로: 왼쪽 숫자를 앞 게이지의 빗변 옆 빈자리에 겹쳐 놓는다
       const old = wide ? clamp(Math.min(innerHeight - 300, (innerWidth - 220) / 3.9), 130, 300) : clamp((innerHeight - 60 - 70 - 110 - 3 * 76) / 3, 96, 170);
       const fit = wide ? Math.min((innerWidth - 60) / 3.97, innerHeight - 380) : Math.min((innerHeight - 250 - 3 * 34) / 3, innerWidth - 24 - 112 - 46);
-      let size = flip ? Math.round(Math.max(60, Math.min((innerWidth - 56 - 8 - 28 - 8) / 3.97, innerHeight - 200))) : isLow() ? Math.round(clamp(Math.min((innerWidth - 110) / 3.97, innerHeight - 262), 76, 170)) : Math.round(Math.max(90, Math.min(old * 1.3, fit)));
+      let size = flip ? Math.round(Math.max(60, Math.min((innerWidth - 56 - 8 - 28 - 28) / 3.97, innerHeight - 200))) : isLow() ? Math.round(clamp(Math.min((innerWidth - 110) / 3.97, innerHeight - 262), 76, 170)) : Math.round(Math.max(90, Math.min(old * 1.3, fit)));
       // 게이지 테마 (2026-12-26 사용자 요청): 세로 화면은 왼쪽 제목 칸 + 오른쪽 게이지 칸(side), 가로 화면은 일반 엘리베이터와 같은 크기·자리로 제목을 게이지 위에(top). 플립 커버는 원래대로
       const side = gt.on && !wide && !flip, top = gt.on && wide, cg = 10; let cw = 0;
       if (top) size = wideDial();
@@ -1442,8 +1462,10 @@ const home = {
       // 낮은 화면(690 이하)은 게이지 이름을 줄여(CSS) 아래 버튼이 하단 바에 가리지 않게 (2026-12-24)
       const size = isFlip() ? Math.round(clamp(Math.min((innerWidth - 56 - 8 - 28 - 12) / 3, innerHeight - 160), 60, 130))
         : isWide() ? wideDial()
+        : foldKind() === "cov" ? Math.round(clamp(Math.min((innerHeight - 244) / 3, innerWidth - 224), 90, 190))
+        : foldKind() === "mid" ? Math.round(clamp((innerHeight - 254 - midLbl() * 3.36) / 3, 76, 176))
         : Math.round(clamp((avail - (innerHeight <= 690 ? -12 : 34)) / 3, 76, isFold() ? Math.min(innerWidth - 70, 250) : 176));
-      body.innerHTML = `<div class="triple" style="--g:${size}px;--air:${wideAir(size)}">${[["acc", "가감속도"], ["lat", "종합 흔들림"], ["spd", "현재 속력"]].map(([k, t], i) =>
+      body.innerHTML = `<div class="triple" style="--lt:${midLbl().toFixed(1)}px;--g:${size}px;--air:${wideAir(size)}">${[["acc", "가감속도"], ["lat", "종합 흔들림"], ["spd", "현재 속력"]].map(([k, t], i) =>
         `<div class="item fade-in" style="animation-delay:${i * 0.1}s"><div class="lbl">${t}</div><div id="tr-${k}"></div></div>`).join("")}</div>`;
       this.trip = {}; this.liveAt = {};
       for (const k of ["acc", "lat", "spd"]) { const s = mkSphere(k, size); $(`#tr-${k}`).appendChild(s.el); s.level(0); if (k === "lat") s.text("0.0", null, "gal"); this.trip[k] = s; }
@@ -2067,17 +2089,20 @@ const detail = {
   },
   /** 간단히: 게이지 세 줄이 한 화면에 들어오게 크기를 줄인다 (2026-12-01). 세로(폰·폴더블 커버)와 눕힌 휴대폰만 — 가로·플립은 원래 한 줄 */
   fitOne(gs, min = 76) {
-    const low = isLow(); if (isFlip() || isWide() && !gt.on && !low) return;
+    const fk = foldKind(), flip = isFlip(), low = isLow() || flip || fk === "sq"; if (isWide() && !gt.on && !low) return;   // low: 셋을 한 줄로 나란히 놓고 화면에 맞추는 화면
     const box = $("#detailIn"); if (!box || box.clientHeight < 200) return;
     const over = () => box.scrollHeight - box.clientHeight, set = g => gs.forEach(x => x.el.style.setProperty("--d", g + "px"));
-    if (gt.on) this.fitAir(gs, box, over, set);
+    if (gt.on && !flip) this.fitAir(gs, box, over, set);
     if (low && over() > 0) set(Math.max(64, Math.floor((parseFloat(gs[0].el.style.getPropertyValue("--d")) || gs[0].size) - over()) - 1));   // 한 줄로 나란히: 넘친 만큼 그대로 줄인다
-    if (!isWide() && over() > 0) { const d = Math.max(min, Math.floor(gs[0].size - over() / gs.length) - 2); if (d < gs[0].size) set(d); }
-    if (gt.on) this.fitTitles(box);
+    for (let i = 0, d = gs[0].size; i < (fk ? 2 : 1) && !isWide() && !flip && over() > 0; i++) { d = Math.max(min, Math.floor(d - over() / gs.length) - 2); if (d < gs[0].size) set(d); }
+    if (gt.on && !flip) this.fitTitles(box);
   },
   /** 기록 화면 게이지 지름: 게이지 테마는 사용자가 맞춘 배수 (세로 97%, 가로 112%. 2026-12-26) */
   dial(incl) {
-    if (isFlip()) return Math.round(clamp((innerWidth - 36) / (incl ? 3.5 : 3.4), 66, incl ? 100 : 104));
+    if (isFlip()) return Math.round(clamp(incl ? (innerWidth - 66) / 3.9 : (innerWidth - 36) / 3.4, 66, incl ? 100 : 104));
+    const fk = foldKind();
+    if (fk === "sq" && !(incl && !gt.on)) return Math.round(clamp(Math.min((innerWidth - 168) / 3, innerHeight - 375), 120, 300));
+    if (fk === "cov") return Math.round(clamp(innerHeight * .2, 110, 150));
     const s = incl && !gt.on, w = isWide();   // 게이지 테마의 경사형은 일반 엘리베이터와 같은 크기
     const d = isLow() ? Math.round(clamp(innerHeight - 270, 76, 170) / (gt.on ? 1.12 : 1)) : w ? Math.round(clamp(Math.min(innerHeight * (s ? .36 : .4), innerWidth / (s ? 5.6 : 5.2)), s ? 140 : 160, s ? 250 : 280)) : Math.round(clamp(innerWidth * (s ? .33 : .36), s ? 110 : 120, s ? 140 : 160));
     return gt.on ? Math.round(d * (w ? 1.12 : .97)) : d;
@@ -2139,7 +2164,7 @@ const detail = {
       if (g.tgfx) nf.push({ tg: g }); else { if (g.vb) nf.push({ el: g.vb, right: true }); nf.push({ el: g.hb }); if (g.sb) nf.push({ el: g.sb }); }
       setTimeout(() => g.level(Math.max(r.lv, (r.k === "lat" ? r.f : r.v) === "—" ? 0 : 0.03)), 250 + i * 150);
     });
-    this.fitOne(gs, 96); numFx.play(nf);   // 경사형 게이지 최소 96px (76px의 약 125%, 2026-12-01)
+    this.fitOne(gs, /cov|mid/.test(foldKind()) ? 84 : 96); numFx.play(nf);   // 경사형 게이지 최소 96px (76px의 약 125%, 2026-12-01)
     fitLines(body);   // 게이지가 들어간 뒤의 칸 폭 기준으로 한 줄에 맞춤
   },
   simple(A) {
@@ -2754,7 +2779,8 @@ const heal = {
     this.apply(force);
   },
   apply(force) {
-    const flip = applyMode();
+    const turned = Math.abs(innerWidth - this.w) > 120;                  // 접거나 펼침: 배치 종류가 같아도(아이폰 듀오) 측정 중에 게이지 크기를 다시 맞춘다 (2026-12-29)
+    const flip = applyMode() || turned;
     if (flip) {
       home.layout = ""; home.render();                                   // 측정 중이어도 배치를 다시 (실시간 값은 다음 틱에 다시 채워짐)
       if (nav.overlay === "record" && detail.rec) detail.render();
