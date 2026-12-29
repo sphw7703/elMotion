@@ -2395,7 +2395,7 @@ const settings = {
     document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => {
       if (ctl.state === "measure") { toast("측정 중에는 측정 방식을 바꿀 수 없어요."); return; }
       prefs.set("mode", b.dataset.mode); ctl.state = "idle"; ctl.progress = 0; this.renderMode(); home.layout = ""; home.render(); });
-    const BLANK = { region: "[서버 위치]", mail: "[이메일]", date: "[시행일]" };   // TODO 사용자에게 받을 값 (배포 전에 꼭 채운다)
+    const BLANK = { region: "[서버 위치]", mail: "sphw7703@gmail.com", date: "[시행일]" };   // TODO 사용자에게 받을 값 (배포 전에 꼭 채운다)
     // 베타 약관 (2026-12-29 사용자 선택 1안): 저장 위치와 30일 보관은 sync.js와 맞춘다
     const TERMS = [
       ["베타 버전", "시험 중인 베타 버전입니다.|기능과 화면은 예고 없이 바뀔 수 있습니다.", "오류로 기록이 사라질 수 있습니다.|중요한 기록은 파일로 내보내 보관해야 합니다."],
