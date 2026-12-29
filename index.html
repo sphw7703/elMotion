@@ -869,10 +869,8 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.ask { background: linear-gradient(180deg, #EEF2F8, #DCE4F0); }
 :root.ask[data-ui="dark"] { background: linear-gradient(180deg, #131826, #0B0F18); }
 :root.ask body { transform-origin: 0 0; transform: translate(var(--ax), var(--ay)) scale(var(--ak)); clip-path: inset(0 round var(--ar)); will-change: transform; }
-/* 장면 사이 0.3초 크로스페이드: 틀 안(body)만 겹치고, 고르는 단추는 그동안에도 눌린다. 앱의 밀어 넘기기와 차례로 나타나기는 이 화면에서만 끈다 */
-:root.ask { view-transition-name: none; } :root.ask body { view-transition-name: ask; } :root.ask::view-transition { pointer-events: none; }
-:root.ask::view-transition-group(ask), :root.ask::view-transition-old(ask), :root.ask::view-transition-new(ask) { animation-duration: .3s; }
-:root.ask :is(.pager, .sheet, .app) { transition: none !important; } :root.ask:not(.go) :is(.fade-in, .pop.in) { animation: none !important; }
+/* 틀 속에서는 앱의 애니메이션이 그대로 나온다. 단계를 바꾸거나 시작할 때 첫 화면으로 돌아가는 순간만 끈다 */
+:root.cut :is(.pager, .sheet, .app, .nav-orb) { transition: none !important; }
 :root.ask.go body { transition: transform .45s cubic-bezier(.32,.72,0,1), clip-path .45s cubic-bezier(.32,.72,0,1); transform: translate(0px, 0px) scale(1); clip-path: inset(0 round 0px); }
 #ask { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; overflow: hidden; font: 500 15px/1.5 var(--font); color: #141B2E;
   padding: calc(30px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(22px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)); }

@@ -182,7 +182,7 @@ const numFx = {
       if (o.tg) { const q = this.parse(o.tg.main); if (q) T.push({ o, tg: o.tg, w: 0, txt: o.tg.main, last: "", ...q }); continue; }   // 테마 게이지: 그림 위 SVG 숫자
       const txt = o.el.textContent, q = this.parse(txt), node = o.el.firstChild; if (!q || !node || node.nodeType !== 3) continue;
       const r = o.el.getBoundingClientRect();
-      T.push({ o, node, w: o.svg ? 0 : r.width, txt, last: "", ...q });
+      T.push({ o, node, w: o.svg ? 0 : r.width / ask.view, txt, last: "", ...q });
     }
     for (const x of T) {
       if (x.w > 0) { x.o.el.style.minWidth = x.w + "px"; x.o.el.style.textAlign = x.o.right ? "right" : "left"; }   // 자릿수가 바뀌어도 자리가 흔들리지 않게 끝 값의 폭으로 고정
@@ -3044,11 +3044,11 @@ const installer = {
 /* ════════════════════════════════════════════════════════════════
    처음 켰을 때: 성능 모드 고르기 (2026-12-29)
    그림이나 영상이 아니라 앱 화면(body)을 그대로 줄여 휴대폰 틀 안에서 돌린다. 고른 단계로 바로 바꿔 그리므로 이 휴대폰에서 끊기는지 눈으로 볼 수 있다.
-   데모 측정(간단히 → 자세히) → 기록 목록 → 연 기록(간단히 → 자세히)을 1.5초씩, 사이에 0.3초 겹쳐 넘기며 되풀이한다. 측정값과 기록은 저장하지 않는다
+   데모 측정 · 설정 · 기록 관리 · 연 기록을 1초마다 한 번씩 조작하며 드나든다(op). 측정값과 기록은 저장하지 않는다
    ════════════════════════════════════════════════════════════════ */
 const ask = {
-  on: false, el: null, tm: 0, id: 0, vt: null, sel: 3, ready: null, ride: null,
-  STEP: 1500, FADE: 300, FROM: 288,                                 // 한 장면을 보여 주는 시간 / 겹쳐 넘기는 시간(index.html과 같은 값) / 되풀이할 때 신호를 시작할 자리 (두 번째 출발 직전)
+  on: false, el: null, tm: 0, sel: 3, ready: null, ride: null,
+  STEP: 1000, OPS: 11, FROM: 288,                                   // 조작 간격 / 한 바퀴의 조작 수 / 되풀이할 때 신호를 시작할 자리 (두 번째 출발 직전)
   NAMES: ["최소", "낮음", "보통", "높음", "극한"],
   /** 데모 신호 sec초. acc: [가속도, 시작, 끝, 오르내리는 시간], runs: 움직이는 동안(떨림이 있는 구간), k: 떨림 크기 */
   sig(sec, acc, runs, k = 1) {
@@ -3094,30 +3094,45 @@ const ask = {
     this.ride = { ...this.recs[0], rate: FS, ...this.sig(34, [[.72, 2, 5.24, .8], [-.69, 27.5, 30.88, .8]], [[2, 30.88]], .6) };   // 열어 볼 기록: 목록의 첫 기록
     this.recs[0] = metaOf(this.ride);
     ctl.preview(this.sig(10, [[.8, .3, 2, .7], [-.8, 2.4, 4.1, .7], [1.1, 4.8, 7.4, .8]], [[.3, 4.3], [4.8, 10.5]]));   // 짧게 한 번 움직이고 섰다가 다시 출발한다
-    this.scene(0);
-    const wait = () => { if (!this.on) return; if ($("#splash")) { this.tm = setTimeout(wait, 50); return; } this.scene(0); this.tm = setTimeout(() => this.loop(1), this.STEP); };   // 시작 그림이 걷힌 뒤부터 센다
+    this.first();
+    const wait = () => { if (!this.on) return; if ($("#splash")) { this.tm = setTimeout(wait, 50); return; } this.first(); this.tm = setTimeout(() => this.loop(1), this.STEP); };   // 시작 그림이 걷힌 뒤부터 센다
     wait();
   },
-  /** i번째 장면으로 겹쳐 넘기고, 다 넘어간 뒤 STEP만큼 보여 준다 */
+  /** 1초마다 한 번씩 조작한다. 보이지 않는 동안은 그 자리에서 기다린다 */
   loop(i) {
     clearTimeout(this.tm); if (!this.on || !ctl.replay) return;
-    const id = ++this.id, draw = () => { if (this.on) this.scene(i); };
-    const end = () => { if (!this.on || id !== this.id) return; this.vt = null; this.tm = setTimeout(() => this.loop((i + 1) % 5), this.STEP); };
-    if (document.startViewTransition && !document.hidden) {
-      const t = this.vt = document.startViewTransition(draw);
-      t.ready.catch(() => {}); t.updateCallbackDone.catch(e => setTimeout(() => { throw e; })); t.finished.then(end, end);   // 그리다 난 오류는 오류 보고에 남게 다시 던진다
-      return;
-    }
-    draw(); document.body.animate([{ opacity: 0 }, { opacity: 1 }], this.FADE); this.tm = setTimeout(end, this.FADE);   // 겹치기를 못 하는 브라우저: 새 장면만 서서히
+    const next = (i + 1) % this.OPS;
+    if (document.hidden) { this.tm = setTimeout(() => this.loop(i), this.STEP); return; }
+    this.tm = setTimeout(() => this.loop(next), this.STEP);            // 그리는 데 걸린 시간과 상관없이 간격을 지킨다
+    if (this.op(i) === false) this.loop(next);                         // 더 내릴 곳이 없는 화면은 바로 다음으로
   },
-  scene(i) {
-    const R = ctl.replay; if (!R) return;
-    this.use(); if (i < 3) this.shut();
-    if (i === 0) { home.detail = false; R.paused = true; nav.showPage(1); ctl.seekReplay(this.FROM); }
-    if (i === 1) { home.detail = true; home.render(); }
-    if (i === 2) { R.paused = true; records._key = ""; $("#recList").innerHTML = ""; nav.showPage(0); }
-    if (i === 3) { detail.rec = this.ride; detail.from = "records"; detail.detail = false; detail.render(); nav.showSheet("record"); $("#detailIn").scrollTop = 0; }
-    if (i === 4) { if (ML.on) { const b = $("#detailIn"), h = b.querySelector(".ml-h"); if (h) b.scrollTop += (h.getBoundingClientRect().top - b.getBoundingClientRect().top) / this.view - 12; } else detail.setDetail(true); }   // 최소 모드의 기록은 한 쪽이라 세부 지표로 내려 보여 준다
+  /** i번째 조작 (2026-12-29 사용자 녹화의 순서). 앱의 진짜 이동을 그대로 부르므로 앱의 애니메이션이 단계에 맞게 나온다 */
+  op(i) {
+    const R = ctl.replay, H = $("#pHome"), D = $("#detailIn");
+    if (i === 0) { ctl.seekReplay(this.FROM); nav.showPage(1); }                                          // 측정
+    if (i === 1) { home.detail = true; home.render(); unstick(H); }                                       // 자세히 볼래요
+    if (i === 2) return this.glide(H, H.clientHeight);
+    if (i === 3) { home.detail = false; home.render(); unstick(H); }                                      // 접을래요
+    if (i === 4) { R.paused = true; settings.perfShow(); nav.showPage(2); }                               // 설정
+    if (i === 5) nav.showPage(0);                                                                         // 기록 관리
+    if (i === 6) { detail.rec = this.ride; detail.from = "records"; detail.detail = false; detail.render(); D.scrollTop = 0; nav.showSheet("record"); }   // 첫 기록 열기
+    if (i === 7) { if (!ML.on) detail.setDetail(true); else { const h = D.querySelector(".ml-h"); return this.glide(D, h ? (h.getBoundingClientRect().top - D.getBoundingClientRect().top) / this.view - 12 : 0); } }   // 최소 모드의 기록은 한 쪽이라 세부 지표로 내린다
+    if (i === 8) return this.glide(D, D.clientHeight);
+    if (i === 9) { if (!ML.on) detail.setDetail(false); else return this.glide(D, -D.scrollTop); }
+    if (i === 10) this.shut();                                                                            // 뒤로
+  },
+  /** 손가락으로 민 것처럼 부드럽게 내리기 (쪽으로 넘기는 화면은 옆으로 한 쪽). 갈 곳이 없으면 false */
+  glide(box, by) {
+    const st = box.querySelector(".fl-strip"), k = st ? "scrollLeft" : "scrollTop", el = st || box, was = el[k];
+    const to = clamp(st ? was + st.clientWidth : was + by, 0, st ? st.scrollWidth - st.clientWidth : box.scrollHeight - box.clientHeight);
+    if (Math.abs(to - was) < 24) return false;
+    el.scrollTo({ [st ? "left" : "top"]: to, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  },
+  /** 처음 화면(측정)으로: 단계를 바꿨을 때는 넘어가는 움직임 없이 바로 */
+  first() {
+    const C = document.documentElement.classList; C.add("cut");
+    this.shut(); home.detail = false; this.use(); unstick($("#pHome")); this.op(0);
+    void document.body.offsetWidth; C.remove("cut");
   },
   /** 열어 둔 기록 닫기 */
   shut() { if (nav.overlay !== "record") return; detail.detail = false; nav.hideSheet(); },
@@ -3125,22 +3140,24 @@ const ask = {
   use() {
     if (this.sel === lowSpec.pick) return;
     const was = lowSpec.flat(); lowSpec.pick = this.sel; lowSpec.apply();
-    if (ctl.replay && was !== lowSpec.flat()) { applyMode(); gt.apply(); repaint(); }
+    if (!ctl.replay) return;
+    if (was !== lowSpec.flat()) { applyMode(); gt.apply(); repaint(); } else { records._key = ""; home.layout = ""; home.render(); }   // 게이지를 새 단계로 다시 띄운다
   },
   choose(n) {
     if (n === this.sel) return;
     this.sel = n; this.mark();
-    if (ctl.replay) this.loop(0); else this.use();                    // 아직 앱을 준비하는 중이면 적용만
+    if (!ctl.replay) return this.use();                               // 아직 앱을 준비하는 중이면 적용만
+    clearTimeout(this.tm); this.first(); this.tm = setTimeout(() => this.loop(1), this.STEP);
   },
   done() {
     if (!this.ready) return;                                          // 준비가 끝나기 전에 누른 것은 넘긴다
     clearTimeout(this.tm); removeEventListener("resize", this.fit); if (this.ro) this.ro.disconnect();
-    if (this.vt) { this.vt.skipTransition(); this.vt = null; } this.shut(); this.use(); lowSpec.set(this.sel);
-    const R = document.documentElement, then = this.ready; this.ready = null;
-    this.on = false; home.detail = false; home.leaving = false; home.layout = ""; ctl.endReplay(false); nav.showPage(1); repaint();
+    const R = document.documentElement, then = this.ready; this.ready = null; R.classList.add("cut");
+    this.shut(); this.use(); lowSpec.set(this.sel);
+    this.on = false; home.detail = false; home.leaving = false; home.layout = ""; ctl.endReplay(false); nav.showPage(1); repaint(); unstick($("#pHome"));
     charts.clear($("#detailIn")); $("#detailIn").innerHTML = ""; detail.rec = this.ride = null;
     records.render(); settings.perfShow(); if (isNative()) installer.orient();
-    void document.body.offsetWidth;                                   // 전환 효과를 끈 채로 처음 화면을 먼저 앉힌다
+    void document.body.offsetWidth; R.classList.remove("cut");        // 전환 효과를 끈 채로 처음 화면을 먼저 앉힌다
     const end = () => { R.classList.remove("ask", "go"); document.body.inert = false; this.el.remove(); this.el = null; nav.moveOrb(); then(); };
     if (lowSpec.n() < 3 || matchMedia("(prefers-reduced-motion: reduce)").matches) return end();
     R.classList.add("go"); setTimeout(end, 460);                      // 틀 속 화면이 커지며 그대로 앱이 된다
