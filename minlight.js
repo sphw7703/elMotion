@@ -44,6 +44,7 @@ const ML = (() => {
     if (H && H.k === k) return; const box = $("#mlHead"); box.classList.toggle("live", m);
     box.innerHTML = m ? `${gr ? `<button id="mhBack" aria-label="그래프 닫기">${I.back}</button>` : ""}<div class="mh-t">${ph === "run" ? "<i></i>" : ph === "pause" ? I.pause : ""}<b>0:00</b>${ctl.replay ? '<span class="mh-chip">시뮬레이션</span>' : ph === "run" ? "" : `<span class="mh-chip">${ph === "pause" ? "일시정지" : "보정 중"}</span>`}${inc ? '<span class="mh-chip" id="mhInc">경사</span>' : ""}</div>`
       : `<div class="mh-t"><b>측정 대기 중이에요</b>${I.check}</div><button id="mhHelp" aria-label="도움말">${I.help}</button>`;
+    box.insertAdjacentHTML("beforeend", `<button class="round-btn sos${gr ? " r" : ""}" id="mhBell" aria-label="오류 보고">${report.ICON}</button>`);
     H = { k, t: txt(box.querySelector(".mh-t b")), inc: inc ? txt($("#mhInc")) : null };
     if ($("#mhHelp")) $("#mhHelp").onclick = () => help.open();
     if (gr) $("#mhBack").onclick = () => { home.detail = false; home.render(); unstick($("#pHome")); };
@@ -157,7 +158,7 @@ const ML = (() => {
     const PK = { acc: num(Math.max(m.accMax, m.decMax), 2), jerk: num(m.jerk, 2), vibV: num(m.vibV && m.vibV.n ? m.vibV.pp95 : null, 1), vibL: num(m.vibL && m.vibL.n ? m.vibL.pp95 : null, 1), vibF: num(N ? N.vibF.n ? N.vibF.pp95 : null : m.vibF && m.vibF.n ? m.vibF.pp95 : null, 1), speed: num(m.speedMax, 1), fa: N ? num(Math.max(N.accMax, N.decMax), 2) : "", speedF: N ? num(N.speedMax, 1) : "" };
     const G = { acc: ev.acc.s, jerk: ev.jerk.s, vibV: ev.vibV.s, vibL: ev.vibL ? ev.vibL.s : "", speed: ev.speed.s, fa: N ? (ev.fa.a === ev.fa.d ? ev.fa.a : `${ev.fa.a}·${ev.fa.d}`) : "", vibF: ev.vibF ? ev.vibF.s : "", speedF: "" };
     const list = SERIES.filter(s => (s.key !== "vibL" || m.vibL) && (s.key !== "vibF" || (!N && m.vibF && m.vibF.n))).concat(N ? SERIES_INC : []); list.unshift(list.splice(list.findIndex(s => s.key === "speed"), 1)[0]);   // 속력 그래프를 맨 앞에
-    box.innerHTML = `<div class="ml-title" id="dHead"><button class="bk" id="dBack" aria-label="뒤로">${I.back}</button>${(N ? I.slope : I.lift).replace('"mi"', '"mi el"').replace('fill="currentColor"', 'fill="var(--b1)"')}<h2></h2></div>
+    box.innerHTML = `<div class="ml-title" id="dHead"><button class="bk" id="dBack" aria-label="뒤로">${I.back}</button>${(N ? I.slope : I.lift).replace('"mi"', '"mi el"').replace('fill="currentColor"', 'fill="var(--b1)"')}<h2></h2><button class="round-btn sos" aria-label="오류 보고">${report.ICON}</button></div>
       <div class="ml-sep"><span>${dateShort(r.startedAt)}</span><span>${clock(m.duration)}</span>${!N && floors >= 1 ? `<span>약 ${floors}층</span>` : ""}${r.demo ? "<span>데모</span>" : r.imported ? "<span>가져옴</span>" : ""}</div>
       <div class="ml-stat"><div class="a">${s3([[num(N ? along : m.speedMax, 1), "최고 속력", "m/min"], [vibTxt(m), "종합 흔들림", "gal"], [num(N ? N.distAlong : m.distance, 1), "이동 거리", "m"]])}</div><div>${s3([[num(m.accMax / sn, 2), "가속", "m/s²"], [num(m.decMax / sn, 2), "감속", "m/s²"], [num(m.jerk, 2), "저크", "m/s³"]])}</div></div>
       <div class="ml-ai"><h4>${I.star}AI 평가</h4><p>${esc(ev.overall)}</p>${say ? `<div><span>가감속</span>${esc(say)}</div>` : ""}</div>
@@ -178,8 +179,6 @@ const ML = (() => {
     [["#navRecords", "list"], ["#navHome", "lift"], ["#navSettings", "gear"]].forEach(([b, i]) => $(b).appendChild(el(I[i])));
     const h = $("#pSettings > .top h2"); h.insertBefore(el(I.gear, "ml-only"), h.firstChild);
     $("#simBar").insertBefore(el(`<button id="simStop" class="ml-only" aria-label="시뮬레이션 정지">${I.stop}</button>`), $("#simBar").firstElementChild); $("#simStop").onclick = () => ctl.endReplay(true);
-    const c = $("#pSettings .copy"), b = document.createElement("b"), s = el('<span class="cr"></span>'), br = c.querySelector("br"); while (c.firstChild !== br) b.appendChild(c.firstChild); while (br.nextSibling) s.appendChild(br.nextSibling);
-    c.insertBefore(b, br); c.insertBefore(el('<img class="ci ml-only" src="assets/app-icon-192.png" alt="">'), b); c.appendChild(s);
   }
 
   return {

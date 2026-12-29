@@ -2,7 +2,7 @@
    라이트와 다크는 구성·간격·크기가 모두 같고 색만 다르다. 색은 바로 아래 두 묶음(:root.ml / :root.ml[data-ui="dark"])에만 적는다
    오래된 폰(엑시노스 7420 기준) 규칙: 흐림(backdrop-filter·filter)·합성(mix-blend)·마스크를 쓰지 않는다.
    그림자는 움직이지 않는 판에만, 매 순간 바뀌는 숫자·막대는 contain 으로 가둬 그 자리만 다시 그린다. 움직임은 transform 만 */
-:root:not(.ml) .ml-only { display: none !important; } .copy > b { font-weight: inherit; }
+:root:not(.ml) .ml-only { display: none !important; }
 
 :root.ml {
   --b1: #4B7EF1; --b2: #7DA5F8; --blue: #2F67E6; --grad: linear-gradient(100deg, #4B7EF1, #7DA5F8); --red: linear-gradient(100deg, #E96762, #F3978F); --name: var(--grad);
@@ -49,7 +49,7 @@
 #mlHead.live .mh-t { font-size: 28px; }
 .mh-chip { font-size: 13px; font-weight: 800; letter-spacing: -.2px; margin-left: 12px; padding: 5px 11px; border-radius: 999px; color: #2F67E6; background: #fff; }
 #mhHelp { position: absolute; right: 14px; top: calc(var(--top) + 15px); width: 40px; height: 40px; display: grid; place-items: center; color: #fff; }
-#mhHelp svg { width: 22px; height: 22px; } #mhBack { position: absolute; left: 12px; top: calc(var(--top) + 13px); width: 44px; height: 44px; display: grid; place-items: center; color: #fff; }
+#mhBell { position: absolute; left: 14px; top: calc(var(--top) + 16px); width: 38px; height: 38px; } #mhBell.r { left: auto; right: 14px; } #mhHelp svg { width: 22px; height: 22px; } #mhBack { position: absolute; left: 12px; top: calc(var(--top) + 13px); width: 44px; height: 44px; display: grid; place-items: center; color: #fff; }
 
 /* 홈 */
 :root.ml #pHome { background: none; padding-bottom: 0; }
@@ -161,8 +161,7 @@
 :root.ml .seg, :root.ml .demo-btns { display: flex; padding: 5px; border-radius: 26px; background: var(--card); box-shadow: var(--sh); gap: 0; } :root.ml .seg .thumb { display: none; }
 :root.ml .seg button, :root.ml .demo-btns button { flex: 1; height: 44px; padding: 0 !important; border-radius: 21px; font-size: 15px !important; font-weight: 800; color: var(--ink-2); background: none; box-shadow: none; transition: none; }
 :root.ml .seg button.on, :root.ml #themeOpts button.on, :root.ml #perfSeg button.on, :root.ml #vdevSeg button.on { background: var(--grad); color: #fff; box-shadow: var(--sh-b); } :root.ml .demo-btns button { background: var(--tint); color: var(--blue); box-shadow: none; } :root.ml .demo-btns button + button { margin-left: 7px; }
-:root.ml .row-btn svg { width: 24px; height: 24px; padding: 2px; background: none; color: var(--b1); } :root.ml .copy { display: grid; grid-template-columns: 62px 1fr; grid-column-gap: 16px; align-items: center; text-align: left; margin: 36px 0 24px; font-size: 12px; font-weight: 600; line-height: 1.6; color: var(--ink-2); } :root.ml .copy br { display: none; } :root.ml .copy > .ci { grid-row: 1 / span 2; width: 62px; height: 62px; border-radius: 18px; box-shadow: var(--sh-b); }
-:root.ml .copy > b { font-size: 16.5px; font-weight: 800; color: var(--ink); align-self: end; } :root.ml .copy > .cr { align-self: start; }
+:root.ml .row-btn svg { width: 24px; height: 24px; padding: 2px; background: none; color: var(--b1); } :root.ml .copy { margin-bottom: 24px; }
 
 /* 아래에서 올라오는 창 · 알림 · 버튼 */
 :root.ml .dlg-back { place-items: end center; padding: 0; background: var(--dim); }
@@ -172,6 +171,9 @@
 :root.ml .dlg h3 { font-size: 21px; font-weight: 800; letter-spacing: -.5px; margin-bottom: 8px; word-break: keep-all; } :root.ml .dlg p { font-size: 14.5px; font-weight: 600; word-break: keep-all; }
 :root.ml .dlg input { height: 60px; margin: 12px 0 2px; padding: 0 19px; border: 0; border-radius: 22px; background: var(--field); font-size: 17px; font-weight: 800; } :root.ml .dlg input::placeholder { color: var(--ink-3); font-weight: 600; }
 :root.ml .dlg .acts { gap: 0; margin-top: 20px; } :root.ml .dlg .acts button { flex: 1; min-width: 0; height: 54px; padding: 0 8px; border-radius: 21px; font-size: 16px; font-weight: 800; color: var(--blue); background: var(--btn); box-shadow: var(--sh); white-space: nowrap; } :root.ml .dlg .acts button + button { margin-left: 11px; } :root.ml .dlg .acts button.solid, :root.ml .dlg .acts button.warn { flex: 1.5; color: #fff; background: var(--grad); box-shadow: var(--sh-b); } :root.ml .dlg .acts button.warn { background: var(--red); box-shadow: var(--sh-r); }
+/* 약관: 다른 모드처럼 가운데 창 (2026-12-29 사용자 지정) */
+:root.ml .dlg-back.mid { place-items: center; padding: 24px; } :root.ml .mid > .dlg { max-width: 340px; padding: 24px 22px 16px; border-radius: 26px; text-align: left; box-shadow: 0 24px 60px -18px rgba(20, 28, 56, .45); animation-name: fadeUp; } :root.ml .mid > .dlg::before { display: none; }
+:root.ml .mid > .dlg h3 { font-size: 18px; letter-spacing: -.3px; margin-bottom: 6px; } :root.ml .mid > .dlg p { font-size: 14px; font-weight: 500; } :root.ml .mid > .dlg .acts { margin-top: 14px; } :root.ml .mid > .dlg .acts button.solid { flex: none; height: 42px; padding: 0 18px; border-radius: 999px; font-size: 15px; }
 :root.ml .dlg .ml-acts { background: none; padding: 16px 0 4px; }
 :root.ml .toast { color: var(--ink); background: var(--pop); border: 0; border-radius: 22px; box-shadow: var(--sh-p); } :root.ml.ml-home .toast { top: calc(var(--top) + 9px); bottom: auto; }
 :root.ml .pill-btn { height: 50px; border-radius: 20px; font-weight: 800; color: #fff; background: var(--grad); box-shadow: var(--sh-b); } :root.ml .tag { background: var(--tint); color: var(--blue); }
@@ -182,7 +184,7 @@
 
 /* 9:16 화면 (갤럭시 S6 · 노트5: 360×616) */
 @media (max-height: 679px) {
-  #mlHead { padding-top: calc(var(--top) + 9px); padding-bottom: 12px; border-radius: 0 0 30px 30px; } #mhHelp { top: calc(var(--top) + 10px); } #mhBack { top: calc(var(--top) + 8px); }
+  #mlHead { padding-top: calc(var(--top) + 9px); padding-bottom: 12px; border-radius: 0 0 30px 30px; } #mhHelp { top: calc(var(--top) + 10px); } #mhBell { top: calc(var(--top) + 11px); } #mhBack { top: calc(var(--top) + 8px); }
   .ml-num b { font-size: 80px; } .ml-live .mc { height: 90px; padding-top: 12px; border-radius: 23px; } .ml-live .mc-v { height: 30px; line-height: 30px; margin-top: 1px; font-size: 25px; } .ml-live .mb { margin-top: 7px; } .ml-live .mc .dial { width: 44px; height: 44px; bottom: 10px; }
   .ml-ctl { height: 116px; } .ml-ctl .ml-big { width: 74px; height: 74px; } .ml-ctl > .r2 { width: 104px; height: 104px; margin: -52px; } .ml-side button { width: 48px; height: 48px; margin-bottom: 4px; }
   .ml-dial { width: 196px; height: 196px; } .ml-dial > .r2 { top: 30px; right: 30px; bottom: 30px; left: 30px; } .ml-dial > svg.rp { top: 22px; left: 22px; width: 152px; height: 152px; } .ml-idle .ml-big { width: 94px; height: 94px; }
@@ -190,7 +192,7 @@
 @media (max-width: 345px) { .ml-grid .mc-h, .ml-grid .mc-h em { font-size: 11px; } .ml-num b { font-size: 70px; } .ml-num.l5 b { font-size: 60px; } .ml-num.l6 b { font-size: 48px; } .ml-live .mc { height: 82px; padding: 10px 13px 0; } .ml-live .mc-v { font-size: 23px; } .ml-cards { grid-gap: 11px; } .ml-ctl { height: 106px; } .ml-sum b { font-size: 21px; } .ml-sum small.s { font-size: 11px; margin-left: 2px; } .ml-grid .mc-v { font-size: 24px; } :root.ml .pause-note { font-size: 12px; padding: 0 10px; letter-spacing: -.4px; } .ml-stat b { font-size: 19px; } .ml-stat .a b { font-size: 22px; } .ml-stat span { font-size: 11.5px; } .ml-stat i { font-size: 10px; } }
 /* 크고 긴 화면 · 세로로 쓰는 태블릿 */
 @media (min-width: 400px) and (min-height: 800px) { .ml-num b { font-size: 100px; } .ml-num.l5 b { font-size: 88px; } .ml-num.l6 b { font-size: 72px; } }
-@media (min-width: 521px) and (max-aspect-ratio: 3/4) { #mlHead, #mlSel { margin: 0 calc(240px - 50vw); padding-left: calc(50vw - 238px); padding-right: calc(50vw - 238px); } #mhHelp { right: calc(50vw - 246px); } #mhBack { left: calc(50vw - 246px); } }
+@media (min-width: 521px) and (max-aspect-ratio: 3/4) { #mlHead, #mlSel { margin: 0 calc(240px - 50vw); padding-left: calc(50vw - 238px); padding-right: calc(50vw - 238px); } #mhHelp { right: calc(50vw - 246px); } #mhBack { left: calc(50vw - 246px); } #mhBell { left: calc(50vw - 246px); } #mhBell.r { left: auto; right: calc(50vw - 246px); } }
 @media (min-width: 600px) and (min-height: 900px) { .ml-num b { font-size: 132px; } .ml-num.l5 b { font-size: 124px; } .ml-num.l6 b { font-size: 104px; } .ml-num small { font-size: 26px; } }
 @media (prefers-reduced-motion: reduce) { :root.ml .dlg { animation: none; } }
 
@@ -200,3 +202,7 @@
   :root.ml .sheet-in { max-width: calc(100vh * 9 / 16); min-width: 340px; }
 }
 @media (max-height: 430px) { :root.ml #homeBody { flex: none; } }
+:root.ml .dlg .rep dd, :root.ml .dlg .rep dt { text-align: left; } :root.ml .home-top .round-btn { flex: none; }
+:root.ml .ml-title .sos { flex: none; width: 38px; height: 38px; margin-left: auto; } :root.ml #btnPriv { margin-top: 12px; }
+/* 가로 화면의 도움말: 9:16 폭에 그림과 글이 나란히 놓여 글자가 한 자씩 꺾이던 것을 넓은 폭으로 (2026-12-29) */
+@media (min-aspect-ratio: 3/4) and (max-height: 600px) { :root.ml #sHelp .sheet-in { max-width: 720px; } :root.ml .help-slide h1 { font-size: clamp(21px, 8vh, 30px); } }

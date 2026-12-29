@@ -197,13 +197,111 @@ const numFx = {
   },
 };
 
+/* ───────── 오류 보고 (2026-12-29, 사용자 요청) ─────────
+   빨간 비상벨(.sos)을 누르면 보낼 내용을 먼저 보여 주고, '보내기'를 누르면 서버의 users/{계정}/reports/{번호}에 둔다 (지금 Firestore 규칙으로 쓸 수 있는 자리).
+   개발자는 Firebase 콘솔 → Firestore → 쿼리 빌더 → 컬렉션 그룹 'reports'에서 모든 보고를 본다.
+   신호가 없거나 로그인 전이면 이 기기에 두었다가 연결·로그인되면 보낸다. 보낸 보고는 90일이 지나면 다음 동기화 때 지운다 */
+const report = {
+  KEEP: 90 * 864e5, trail: [], busy: false,
+  errs: (() => { try { return (JSON.parse(prefs.get("err.log", "[]")) || []).filter(e => Date.now() - e.t < 7 * 864e5); } catch (e) { return []; } })(),
+  ICON: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.9c.8 0 1.45.65 1.45 1.45v.45a5.5 5.5 0 014.05 5.3v3.55l1.55 2.3a.85.85 0 01-.7 1.33H5.65a.85.85 0 01-.7-1.33l1.55-2.3V10.1a5.5 5.5 0 014.05-5.3v-.45c0-.8.65-1.45 1.45-1.45z"/><path d="M9.6 18.9h4.8a2.4 2.4 0 01-4.8 0z"/></svg>',
+
+  /* ───── 모으기: 앱 안에서 난 오류와 지나온 화면 ───── */
+  watch() {
+    window.addEventListener("error", e => { if (e.message && !/ResizeObserver loop/.test(e.message)) this.add(e.message, e.error && e.error.stack || `${e.filename || ""}:${e.lineno || 0}`); });
+    window.addEventListener("unhandledrejection", e => { const r = e.reason; this.add(String(r && r.message || r || "알 수 없는 오류"), r && r.stack); });
+  },
+  add(msg, stack) {
+    const cut = s => String(s || "").split(location.origin + "/").join("").replace(/\?[^\s:)]*(?=:\d)/g, "");
+    const at = (/([\w.-]+\.(?:js|html)?):(\d+)/.exec(cut(stack)) || [""])[0], m = cut(msg).replace(/^Uncaught (?:\(in promise\) )?/, "").slice(0, 200), l = this.errs[this.errs.length - 1];
+    if (l && l.m === m && l.at === at) { l.n++; l.t = Date.now(); }     // 같은 오류가 이어지면 횟수만 센다
+    else this.errs.push({ t: Date.now(), m, at, w: this.where(), s: cut(stack).split("\n").slice(0, 7).join("\n").slice(0, 900), n: 1 });
+    this.errs = this.errs.slice(-8); prefs.set("err.log", JSON.stringify(this.errs));
+  },
+  /** 지금 보고 있는 화면의 이름 */
+  where() {
+    try {
+      const d = $("#dlgBack"), h = d && !d.hidden && $("#dlg h3"), dl = h ? ` · ${h.textContent.slice(0, 20)}` : "";
+      if (nav.overlay === "help") return `도움말 ${help.i + 1}쪽${dl}`;
+      if (nav.overlay === "record") return `기록 보기${detail.detail ? " · 자세히" : ""}${dl}`;
+      if (nav.page === 0) return `기록 관리${records.selecting ? " · 선택" : records.searching ? " · 검색" : ""}${dl}`;
+      if (nav.page === 2) return `설정${dl}`;
+      if (ctl.replay) return `시뮬레이션${home.detail ? " · 자세히" : ""}${dl}`;
+      if (ctl.state !== "measure") return `측정 대기${dl}`;
+      return `${ctl.demo ? "데모 측정" : "측정"}${ctl.incl ? " · 경사형" : ""}${ctl.phase === "pause" ? " · 일시정지" : ""}${home.detail ? " · 자세히" : ""}${dl}`;
+    } catch (e) { return "앱을 켜는 중"; }
+  },
+  see() { const w = this.where(), l = this.trail[this.trail.length - 1]; if (l && l.w === w) return; this.trail.push({ t: Date.now(), w }); this.trail = this.trail.slice(-10); },
+  async device() {
+    const ua = navigator.userAgent, d = navigator.userAgentData; let h = {};
+    try { if (d && d.getHighEntropyValues) h = await d.getHighEntropyValues(["model", "platformVersion"]); } catch (e) { /* 알려 주지 않는 브라우저 */ }
+    const an = /Android ([\d.]+)(?:; ([^;)]+?))?(?: Build\/|\))/.exec(ua), ios = /(iPhone|iPad|iPod).*? OS (\d+(?:_\d+)?)/.exec(ua), br = /(SamsungBrowser|Edg|CriOS|Chrome|Firefox|Version)\/(\d+)/.exec(ua);
+    const os = an ? `Android ${h.platformVersion ? h.platformVersion.split(".")[0] : an[1]}` : ios ? `iOS ${ios[2].replace("_", ".")}` : /Windows/.test(ua) ? `Windows ${+(h.platformVersion || "").split(".")[0] >= 13 ? 11 : 10}` : /Mac OS X/.test(ua) ? "macOS" : (d && d.platform) || "알 수 없음";
+    const model = h.model || (an && an[2] && an[2] !== "K" ? an[2] : "") || (ios ? ios[1] : "") || (/Mobile/.test(ua) ? "휴대폰" : "컴퓨터");
+    return { model, os, browser: isNative() ? "앱" : br ? `${{ Edg: "Edge", CriOS: "Chrome", Version: "Safari", SamsungBrowser: "삼성 인터넷" }[br[1]] || br[1]} ${br[2]}` : "웹", ua, screen: `${innerWidth}×${innerHeight} @${+(devicePixelRatio || 1).toFixed(2)}` };
+  },
+  setup() { const g = gt.on && GT.META[gt.id]; return `${g ? g.n || g.name || gt.id : "기본 테마"} · ${document.documentElement.dataset.ui === "dark" ? "다크" : "라이트"} · 성능 ${["", "최소", "낮음", "보통", "높음", "극한"][lowSpec.n()]} · ${ctl.mode === "manual" ? "수동" : "자동"}`; },
+
+  /* ───── 화면 ───── */
+  async open() {
+    const where = this.where(), dv = await this.device(), u = fbauth.user, e = this.errs[this.errs.length - 1], who = u && (u.email || u.name || prefs.get("sync.who", ""));
+    const row = (k, v, s) => `<dt>${k}</dt><dd>${esc(v)}${s ? `<small>${esc(s)}</small>` : ""}</dd>`;
+    dialog(`<h3 class="rep-h"><i class="sos">${this.ICON}</i>오류 보고</h3>
+      <div class="rep-in"><dl class="rep">${row("화면", where)}${row("오류", e ? e.m : "저장된 오류가 없습니다.", e ? `${e.at || e.w}${this.errs.length > 1 ? ` 외 ${this.errs.length - 1}건` : ""}` : "")}${row("기기", dv.model, `${dv.os} · ${dv.browser} · ${innerWidth}×${innerHeight}`)}${row("앱", `elMotion ${APP_VERSION}`, this.setup())}${row("계정", who || "로그인하지 않았습니다.")}</dl>
+      <textarea id="repTxt" maxlength="500" rows="3" placeholder="어떤 문제가 있었나요?" aria-label="문제 설명"></textarea></div>
+      <p class="rep-n">${phr(u ? "위 내용을 개발자에게 보냅니다.|90일이 지나면 지웁니다." : "로그인하면 위 내용을|개발자에게 보냅니다.")}</p>
+      <div class="acts"><button id="dN">취소</button><button class="solid" id="repGo">${u ? "보내기" : "로그인하고 보내기"}</button></div>`, (b, close) => {
+      b.querySelector("#dN").onclick = close;
+      b.querySelector("#repGo").onclick = () => { const text = b.querySelector("#repTxt").value.trim(); close(); this.send(where, dv, text); };
+    });
+  },
+  async send(where, dv, text) {
+    const hm = t => new Date(t).toLocaleTimeString("ko-KR", { hour12: false });
+    const r = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), where, text, ver: APP_VERSION, setup: this.setup(), model: dv.model, os: dv.os, browser: dv.browser, screen: dv.screen, ua: dv.ua,
+      errs: this.errs.map(e => `[${new Date(e.t).toISOString()}] ${e.w}${e.n > 1 ? ` ×${e.n}` : ""}\n${e.m}\n${e.s}`).join("\n\n"), trail: this.trail.map(x => `${hm(x.t)} ${x.w}`).join("\n") };
+    this.q = [...this.q, r];
+    if (!fbauth.user) { toast("로그인하면 보고를 보냅니다."); nav.go(2); setTimeout(() => $("#syncCard").scrollIntoView({ block: "center" }), 350); return; }
+    toast(await this.flush() ? "오류 보고를 보냈습니다." : navigator.onLine ? "보고를 보내지 못했습니다. 다음에 다시 보냅니다." : "신호가 돌아오면 보냅니다.");
+  },
+
+  /* ───── 보내기 ───── */
+  get q() { try { return JSON.parse(prefs.get("rep.q", "[]")) || []; } catch (e) { return []; } },
+  set q(a) { prefs.set("rep.q", JSON.stringify(a.slice(-10))); },
+  async flush() {
+    if (this.busy || !fbauth.user || !navigator.onLine || !this.q.length) return !this.q.length;
+    this.busy = true;
+    try {
+      for (let r; (r = this.q[0]);) {
+        const u = fbauth.user, x = await gsync.api(`/reports/${r.id}`, { method: "PATCH", body: JSON.stringify({ fields: gsync.fields(Object.assign({}, r, { uid: u.uid, email: u.email, name: u.name, login: u.prov || "" })) }) });
+        if (!x.ok) throw new Error("report " + x.status);
+        this.q = this.q.filter(y => y.id !== r.id);
+      }
+      this.errs = []; prefs.set("err.log", "[]"); return true;
+    } catch (e) { return false; } finally { this.busy = false; }
+  },
+  /** 90일 지난 보고 지우기 (하루 한 번, 동기화 뒤) */
+  async sweep() {
+    if (Date.now() - +prefs.get("rep.sweep", "0") < 864e5) return;
+    try {
+      const r = await (await gsync.api("/reports?pageSize=100&mask.fieldPaths=at")).json();
+      for (const d of r.documents || []) if (Date.now() - Date.parse(gsync.plain(d.fields).at) > this.KEEP) await gsync.api(`/reports/${d.name.split("/").pop()}`, { method: "DELETE" });
+      prefs.set("rep.sweep", String(Date.now()));
+    } catch (e) { /* 다음에 다시 */ }
+  },
+};
+report.watch();
+
 function toast(msg, ms = 3200) {
+  if (/못했|실패|오류/.test(msg) && !/보고/.test(msg)) report.add("알림: " + msg.replace(/\n/g, " "), "");
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
   clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), ms);
 }
 
+/** 줄이 바뀌어도 되는 자리(|)에서만 줄을 바꾼다: 말 덩어리마다 한 칸으로 묶는다 */
+const phr = t => t.split("|").map(x => `<span class="ph">${x}</span>`).join(" ");
 function dialog(html, bind) {
   const back = $("#dlgBack"), box = $("#dlg");
+  back.classList.toggle("mid", html.includes('class="terms"'));   // 약관은 최소 모드에서도 가운데 창으로 (2026-12-29)
   box.innerHTML = html; back.hidden = false;
   const close = () => { back.hidden = true; box.innerHTML = ""; };
   back.onclick = e => { if (e.target === back) close(); };
@@ -1232,7 +1330,7 @@ const ctl = {
     if (this.armed && r.cal) this.begin(r.cal);
   },
   begin(cal) {
-    this.state = "measure"; this.phase = "run"; this.cal = cal; this.progress = 0;
+    this.state = "measure"; this.phase = "run"; this.cal = cal; this.progress = 0; report.see();
     this.segs = [0]; this.distOff = 0; this.g0 = cal.g || 0;
     this.abn = this.mode === "auto" && !this.replay ? new Core.AbnormalDetector(cal, FS) : null;
     this.an = new Core.RideAnalyzer(FS);
@@ -2058,6 +2156,7 @@ const detail = {
         <div class="tt"><h2></h2><div></div></div>
         ${vidOk() ? `<button class="round-btn pop" id="dVid" aria-label="영상 만들기" title="영상 만들기 (2560×1190 · 60프레임 · PC)">${ICON.film}</button>` : ""}
         <button class="round-btn pop" id="dSim" aria-label="시뮬레이션" title="시뮬레이션: 측정 때의 화면을 다시 보여 줘요">${ICON.sim}</button>
+        <button class="round-btn pop sos" aria-label="오류 보고" title="오류 보고">${report.ICON}</button>
         <button class="round-btn pop" id="dMore" aria-label="내보내기 · 이름 변경 · 삭제" title="내보내기 · 이름 변경 · 삭제">${ICON.more}</button></div>
       <div class="ai-box glass fade-in"><span class="ai-glow" aria-hidden="true"><i></i></span><span class="ai-chip">${ICON.aiStar}<span class="ai-t">AI 평가</span></span><p>${esc(ev.overall)}</p></div>
       <div id="dBody"></div>
@@ -2296,10 +2395,34 @@ const settings = {
     document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => {
       if (ctl.state === "measure") { toast("측정 중에는 측정 방식을 바꿀 수 없어요."); return; }
       prefs.set("mode", b.dataset.mode); ctl.state = "idle"; ctl.progress = 0; this.renderMode(); home.layout = ""; home.render(); });
-    $("#btnTerms").onclick = () => dialog(`<h3>약관 및 데이터 안내</h3>
-      <p>측정 기록은 이 기기의 브라우저 저장소에 보관돼요. 브라우저 데이터를 지우면 함께 지워져요.</p>
-      <p>측정값은 휴대폰 센서로 구한 참고값이에요. 공식 승차감 검사를 대신하지 않아요.</p>
+    const BLANK = { region: "[서버 위치]", name: "[이름]", mail: "[이메일]", date: "[시행일]" };   // TODO 사용자에게 받을 값 (배포 전에 꼭 채운다)
+    // 베타 약관 (2026-12-29 사용자 선택 1안): 저장 위치와 30일 보관은 sync.js와 맞춘다
+    const TERMS = [
+      ["베타 버전", "시험 중인 베타 버전입니다.|기능과 화면은 예고 없이 바뀔 수 있습니다.", "오류로 기록이 사라질 수 있습니다.|중요한 기록은 파일로 내보내 보관해야 합니다."],
+      ["측정값", "휴대폰 센서로 계산한 참고값입니다.|공식 승차감 검사나 안전 점검을|대신하지 않습니다."],
+      ["기록 보관", "기록은 이 기기에 저장합니다.|앱이나 브라우저 데이터를 지우면|함께 지워집니다."],
+      ["로그인", "로그인은 선택입니다.|로그인하지 않아도 측정할 수 있습니다.", "로그인하면 계정 정보와 기록을|Google Firebase 서버에 저장합니다.", "지운 기록은 30일 동안 서버에 남습니다."],
+      ["Apple로 로그인", "Apple이 전달하는|이름, 이메일, 계정 번호만 받습니다.", "'나의 이메일 가리기'를 고르면|Apple이 만든 전달용 주소만 받습니다.|실제 주소는 알 수 없습니다.", "연결은 Apple 계정 설정에서|언제든지 끊을 수 있습니다.|끊어도 서버의 기록은 남습니다.", "Google 계정과는|다른 계정으로 저장될 수 있습니다."],
+      ["오류 보고", "비상벨을 누르고 '보내기'를 고른 때만|개발자에게 보냅니다."],
+    ];
+    // 개인정보 처리방침 (2026-12-29): sync.js·report가 실제로 보내는 것과 맞춘다. 저장하는 항목이나 기간을 바꾸면 여기도 고친다
+    const PRIVACY = [
+      ["처리하는 정보와 목적", "로그인: 계정 번호, 이메일, 이름.|본인 확인과 기기 연동에 사용합니다.", "기록 동기화: 측정값, 측정 시각,|기록 이름, 가져온 파일의 구분값.|여러 기기에서 기록을 볼 때 사용합니다.", "오류 보고: 오류가 난 화면과 내용,|지나온 화면, 기기 모델, 운영체제,|브라우저, 화면 크기, 앱 설정,|계정 정보, 직접 쓴 설명.|오류를 고치는 데 사용합니다.", "접속 정보: IP 주소, 브라우저 정보.|부정 이용을 막는 데 사용합니다.", "로그인하지 않으면|기록을 서버로 보내지 않습니다."],
+      ["보유 기간과 파기", "계정 정보와 기록은|삭제를 요청할 때까지 보관합니다.", "지운 기록은 30일,|오류 보고는 90일이 지나면|다음 동기화 때 서버에서 지웁니다.", "계정을 지우면 Google의 백업에서도|180일 안에 지워집니다."],
+      ["제3자 제공", "개인정보를 다른 곳에|팔거나 제공하지 않습니다."],
+      ["처리 위탁과 국외 이전", "받는 곳: Google LLC.|firebase.google.com/support", "맡기는 일: 로그인, 기록과 오류 보고 저장,|부정 이용 방지.", `나라: 로그인 정보는 미국,|기록과 오류 보고는 ${BLANK.region}.`, "시기와 방법: 로그인, 동기화,|오류 보고를 할 때 암호화해 보냅니다.", "항목과 기간은 위와 같습니다.", "로그인하지 않으면 이전하지 않습니다.|측정 기능은 그대로 사용할 수 있습니다."],
+      ["Apple로 로그인", "Apple에서 받은 정보는|본인 확인, 기기 연동,|오류 보고에만 사용합니다.", "'나의 이메일 가리기'를 고르면|전달용 주소만 저장합니다."],
+      ["자동으로 저장하는 정보", "설정과 로그인 상태를|기기에 저장합니다.|앱이나 브라우저 데이터를 지우면|없어집니다.", "웹에서는 부정 이용을 막으려고|Google reCAPTCHA를 사용합니다.", "광고와 이용 분석 도구는|사용하지 않습니다."],
+      ["안전 조치", "주고받는 정보를 암호화합니다.", "앱에서는 본인 계정의 기록만|읽고 쓸 수 있습니다.", "개발자는 오류를 고치거나|삭제 요청을 처리할 때만|서버의 정보를 확인합니다."],
+      ["이용자의 권리", "개인정보의 열람, 정정, 삭제, 처리 정지를|언제든지 요구할 수 있습니다.|법정대리인도 요구할 수 있습니다.", "아래 문의처로 요청하면|본인 확인 뒤 지체 없이 처리합니다.", "만 14세 미만은|로그인하지 않고 사용합니다."],
+      ["보호책임자와 문의처", `보호책임자: ${BLANK.name}`, `이메일: ${BLANK.mail}`, "침해 신고와 상담은 국번 없이 118,|개인정보침해 신고센터에서 받습니다."],
+      ["시행일과 변경", `${BLANK.date}부터 시행합니다.`, "내용이 바뀌면|시행 7일 전에 앱에서 알립니다."],
+    ];
+    const paper = (t, L) => dialog(`<h3>${t}</h3>
+      <div class="terms" tabindex="0">${L.map(([h, ...p]) => `<h4>${h}</h4>${p.map(x => `<p>${phr(x)}</p>`).join("")}`).join("")}</div>
       <div class="acts"><button class="solid" id="dOk">확인</button></div>`, (b, close) => { b.querySelector("#dOk").onclick = close; });
+    $("#btnPriv").onclick = () => paper("개인정보 처리방침", PRIVACY);
+    $("#btnTerms").onclick = () => paper("베타 버전 약관", TERMS);
     const ps = $("#perfSeg");
     if (ps) {
       const show = () => ps.querySelectorAll("button").forEach(b => { const on = b.dataset.perf === String(lowSpec.n()); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
@@ -2412,13 +2535,13 @@ const help = {
         ${pill(108, 148, 38, 20, "#fff", "CSV", "#1B2A63", 10).replace('fill="#fff"', 'fill="#fff" stroke="#C9CDDB"')}${pill(154, 148, 38, 20, "#fff", "TXT", "#1B2A63", 10).replace('fill="#fff"', 'fill="#fff" stroke="#C9CDDB"')}
         ${card(99, 186, 102, 40)}${bar(108, 198, 46)}${bar(108, 210, 28, .6)}${card(99, 234, 102, 40)}${bar(108, 246, 40, .5)}`),
       sel: scr(`${[48, 98, 148].map((y, k) => `${card(99, y, 102, 42)}<circle cx="114" cy="${y + 21}" r="8" fill="${k < 2 ? "var(--accent)" : "#fff"}" stroke="${k < 2 ? "var(--accent)" : "#C9CDDB"}" stroke-width="1.6"/>${k < 2 ? `<path d="M110 ${y + 21} l3 3 l6 -6" fill="none" stroke="${th && GT.META[th].dark ? "#10131c" : "#fff"}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>` : ""}${bar(130, y + 12, 52)}${bar(130, y + 24, 34, .6)}`).join("")}
-        ${T(150, 212, 9, "처음과 끝 기록을 눌러요", "#5B627C")}${pill(99, 226, 46, 22, "#D23F47", "삭제", "#fff", 9)}${pill(151, 226, 50, 22, "#1B2A63", "내보내기", "#fff", 9)}`),
+        ${T(150, 212, 9, "처음과 끝 기록 고르기", "#5B627C")}${pill(99, 226, 46, 22, "#D23F47", "삭제", "#fff", 9)}${pill(151, 226, 50, 22, "#1B2A63", "내보내기", "#fff", 9)}`),
       theme: scr(`${card(99, 92, 102, 70)}${T(150, 114, 9, "테마 선택", "#1B2A63")}<rect x="105" y="124" width="90" height="26" rx="13" fill="#E3E9F2"/><rect x="107" y="126" width="30" height="22" rx="11" fill="#1B2A63"/>${T(122, 141, 8, "라이트")}${T(152, 141, 8, "다크", "#5B627C")}${T(178, 141, 8, "시스템", "#5B627C")}${ring(122, 137, 16)}`),
       mode: scr(`${card(99, 46, 102, 64)}${T(150, 66, 9, "측정 방식", "#1B2A63")}<rect x="108" y="74" width="84" height="26" rx="13" fill="#E3E9F2"/><rect x="110" y="76" width="40" height="22" rx="11" fill="#1B2A63"/>${T(130, 91, 9, "자동")}${T(171, 91, 9, "수동", "#5B627C")}
         ${card(99, 122, 102, 64)}${T(150, 142, 9, "데모 측정", "#1B2A63")}${pill(108, 152, 40, 24, "#fff", "일반", "#1B2A63", 9).replace('fill="#fff"', 'fill="#fff" stroke="#C9CDDB"')}${pill(152, 152, 40, 24, "#fff", "경사형", "#1B2A63", 9).replace('fill="#fff"', 'fill="#fff" stroke="#C9CDDB"')}${ring(172, 164, 16)}`),
       perf: scr(`${card(99, 70, 102, 96)}${T(150, 92, 9, "성능 모드", "#1B2A63")}<rect x="112" y="116" width="76" height="4" rx="2" fill="#C9CDDB"/><rect x="112" y="116" width="38" height="4" rx="2" fill="#1B2A63"/>
         ${[0, 1, 2, 3, 4].map(k => `<circle cx="${112 + k * 19}" cy="118" r="${k === 2 ? 8 : 4.5}" fill="${k <= 2 ? "#1B2A63" : "#C9CDDB"}"/>`).join("")}${T(112, 146, 8, "최소", "#5B627C")}${T(188, 146, 8, "극한", "#5B627C")}
-        ${T(150, 200, 9, "느리면 낮추고", "#5B627C")}${T(150, 214, 9, "멋을 원하면 높여요", "#5B627C")}`),
+        ${T(150, 200, 9, "느리면 낮추기", "#5B627C")}${T(150, 214, 9, "멋을 원하면 높이기", "#5B627C")}`),
       sync: scr(`${card(99, 44, 102, 118)}${T(150, 64, 9, "기기 연동", "#1B2A63")}
         <rect x="108" y="74" width="84" height="24" rx="12" fill="#fff" stroke="#C9CDDB"/>${T(150, 90, 9, "Google로 로그인", "#1B2A63")}<rect x="108" y="104" width="84" height="24" rx="12" fill="#fff" stroke="#C9CDDB"/>${T(150, 120, 9, "Apple로 로그인", "#1B2A63")}
         <circle cx="130" cy="146" r="9" fill="#E3E9F2"/><path d="M126 146 a4 4 0 1 1 1.4 3 M126 142 v4 h4" fill="none" stroke="#1B2A63" stroke-width="1.6" stroke-linecap="round"/><circle cx="170" cy="146" r="9" fill="#E3E9F2"/><path d="M165.5 143 h9 M167 143 v-2 h6 v2 M166 143 l.7 9 h6.6 l.7 -9" fill="none" stroke="#1B2A63" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
@@ -2428,23 +2551,24 @@ const help = {
     };
     const sec = ["측정", "기록 관리", "설정"];
     const s2t = th && scr(`${["frame", "leafL", "leafR"].map(u => `<image href="assets/lift-${u}.webp" x="105" y="84" width="90" height="95"/>`).join("")}${bar(112, 200, 76)}${bar(122, 214, 56, .6)}`);
+    // 문구: 2026-12-29 사용자 선택(2안, 짧은 '~합니다' 말투). | 는 줄이 바뀌어도 되는 자리다 (phr)
     const P = [
-      { s: 0, t: "두세요.", h: s1, p: ["휴대폰을 바닥에 내려놓거나 벽에 거치하세요."] },
-      { s: 0, t: "보세요.", h: s2t || s2, p: ["1초 동안 안정되어 있는 환경에서 자동으로 측정을 시작합니다."] },
-      { s: 0, t: "가져가세요.", h: s3, p: ["휴대폰을 가져가면 자동으로 측정이 끝나요.", `혹은 측정 중에 <span class="inline-stop"><i></i>즉시 정지</span> 를 누르면 즉시 정지돼요.`] },
-      { s: 0, t: "측정 화면", h: ill.live, p: ["가감속도·흔들림·속력이 실시간으로 보여요.", `${ML.on ? "화면을 위로 쓸면" : "위로 쓸거나 '자세히 볼래요'를 누르면"} 그래프가 나와요. 경사형 엘리베이터는 경사각이 따로 떠요.`] },
-      { s: 0, t: "측정 중 버튼", h: ill.btns, p: ["리셋(처음부터 다시)과 일시정지는 0.3초 이상 길게 눌렀다 떼면 동작해요.", "정지(측정 종료)는 한 번 누르면 바로 끝나요."] },
-      { s: 0, t: "수동 측정", h: ill.manual, p: ["설정에서 '수동'을 고르면 측정 시작을 누르고, 끝낼 때 측정 종료를 눌러요.", "시작 전에 취소할 수도 있어요."] },
-      { s: 1, t: "기록 목록", h: ill.list, p: ["측정이 끝나면 기록이 자동으로 저장돼요.", "카드에서 가감속도·흔들림·속력과 한 줄 평가를 한눈에 보고, 누르면 자세한 결과가 열려요."] },
-      !ML.on && { s: 1, t: "간단히 · 자세히", h: ill.detail, p: ["간단히 화면에서 위로 쓸면 자세히, 자세히에서 맨 아래까지 내려 한 번 더 쓸면 돌아와요.", "'자세히 볼래요' · '접을래요' 버튼으로도 바꿔요."] },
-      { s: 1, t: "이름과 검색", h: ill.search, p: ["기록을 길게 누르면 이름을 바꿀 수 있어요. 내보내는 파일 이름으로도 써요.", "돋보기로 파일 이름을 찾아요. 한글 초성(ㅂㄱ)만 써도 돼요."] },
-      { s: 1, t: "파일 가져오기", h: ill.imp, p: ["CSV·TXT 파일을 여러 개 한꺼번에 가져올 수 있어요.", "이름과 용량이 같은 파일은 한 번만 가져와요."] },
-      { s: 1, t: "내보내기 · 삭제", h: ill.sel, p: [ML.on ? "'선택'을 누르고 기록을 골라요. 하나만이면 길게 눌러도 돼요." : "'선택'을 누르고 시작 기록과 끝 기록을 차례로 누르면 그 사이가 한 번에 골라져요. 하나만이면 길게 눌러도 돼요.", "삭제한 기록은 되돌릴 수 없어요."] },
-      { s: 2, t: "테마", h: ill.theme, p: ["라이트, 다크, 시스템 설정 따르기 중에서 골라요."] },
-      { s: 2, t: "측정 방식 · 데모", h: ill.mode, p: ["측정 방식은 자동(내려놓으면 시작, 가져가면 끝)과 수동(버튼으로 시작·끝)이에요.", "데모 측정은 센서 없이 일반·경사형 신호로 화면을 미리 볼 수 있어요."] },
-      { s: 2, t: "성능 모드", h: ill.perf, p: ["최소·낮음·보통·높음·극한 다섯 단계예요.", "화면이 버벅이면 낮추고, 애니메이션을 더 보고 싶으면 높이세요."] },
-      { s: 2, t: "로그인과 동기화", h: ill.sync, p: ["Google 또는 Apple로 로그인하면 기기끼리 기록이 맞춰져요.", "새로 고침으로 바로 동기화하고, 지운 기록은 30일 안에 되살릴 수 있어요. 로그아웃도 여기서 해요."] },
-      { s: -1, t: "도움이 필요하면", h: ill.qm, p: ["측정 화면 오른쪽 위의 ? 버튼을 누르면 이 설명이 언제든 다시 나와요."] },
+      { s: 0, t: "두세요.", h: s1, p: ["휴대폰을 바닥에 놓거나|벽에 거치합니다."] },
+      { s: 0, t: "보세요.", h: s2t || s2, p: ["1초 동안 가만히 두면|측정을 시작합니다."] },
+      { s: 0, t: "가져가세요.", h: s3, p: ["휴대폰을 가져가면|측정을 종료합니다.", `<span class="inline-stop"><i></i>즉시 정지</span>를 눌러도 종료합니다.`] },
+      { s: 0, t: "측정 화면", h: ill.live, p: ["가감속도, 흔들림, 속력을|표시합니다.", "위로 쓸면|그래프가 나옵니다."] },
+      { s: 0, t: "측정 중 버튼", h: ill.btns, p: ["리셋과 일시정지는|길게 누릅니다.", "정지는 한 번만 누릅니다."] },
+      { s: 0, t: "수동 측정", h: ill.manual, p: ["'수동'은 버튼으로|시작하고 종료합니다."] },
+      { s: 1, t: "기록 목록", h: ill.list, p: ["기록은 자동으로 저장합니다.", "카드를 누르면|결과가 열립니다."] },
+      !ML.on && { s: 1, t: "간단히 · 자세히", h: ill.detail, p: ["위로 쓸면|자세히 화면이 열립니다.", "맨 아래에서 한 번 더 쓸면|돌아갑니다."] },
+      { s: 1, t: "이름과 검색", h: ill.search, p: ["길게 누르면|이름을 바꿀 수 있습니다.", "돋보기로|이름이나 초성을 검색합니다."] },
+      { s: 1, t: "파일 가져오기", h: ill.imp, p: ["CSV, TXT 파일을|가져옵니다.", "같은 파일은|한 번만 가져옵니다."] },
+      { s: 1, t: "내보내기 · 삭제", h: ill.sel, p: [ML.on ? "'선택'을 누르고|기록을 고릅니다." : "'선택'을 누르고|처음과 끝 기록을 고릅니다.", "로그인하지 않았다면|삭제한 기록은 되돌릴 수 없습니다."] },
+      { s: 2, t: "테마", h: ill.theme, p: ["라이트, 다크, 시스템 중에서|고릅니다."] },
+      { s: 2, t: "측정 방식 · 데모", h: ill.mode, p: ["측정 방식은|자동과 수동입니다.", "데모는 센서 없이|화면을 미리 봅니다."] },
+      { s: 2, t: "성능 모드", h: ill.perf, p: ["다섯 단계 중에서 고릅니다.", "화면이 버벅이면|단계를 낮춥니다."] },
+      { s: 2, t: "로그인과 동기화", h: ill.sync, p: ["로그인하면|기기끼리 기록을 맞춥니다.", "지운 기록은|30일 동안 보관합니다."] },
+      { s: -1, t: "도움이 필요하면", h: ill.qm, p: ["? 버튼을 누르면|이 설명이 나옵니다."] },
     ].filter(Boolean);
     this.P = P; this.N = P.length; this.sec = sec;
     const N = P.length, w = `calc(${N * 100}% + ${N * 40}px)`;
@@ -2477,7 +2601,7 @@ const help = {
     <div class="top"><div class="help-tabs" id="hTabs">${sec.map((n, i) => `<button data-s="${i}">${n}</button>`).join("")}</div><span style="flex:1"></span>
       ${this.first ? `<button class="help-skip" id="hSkip">건너뛰기</button>` : `<button class="round-btn" id="hClose" aria-label="닫기">${ICON.close}</button>`}</div>
     <div class="help-track" id="hTrack" style="width:${w}">
-      ${P.map((x, k) => `<div class="help-slide" style="width:${100 / N}%">${gt.on ? GT.paint(gt.id, x.h) : x.h}${eyebrow(k)}<h1>${x.t}</h1>${x.p.map(t => `<p>${t}</p>`).join("")}</div>`).join("")}
+      ${P.map((x, k) => `<div class="help-slide" style="width:${100 / N}%">${gt.on ? GT.paint(gt.id, x.h) : x.h}${eyebrow(k)}<h1>${x.t}</h1>${x.p.map(t => `<p>${phr(t)}</p>`).join("")}</div>`).join("")}
     </div>
     <div class="dots" id="hDots"></div>
     <button class="pill-btn primary help-next" id="hNext">다음</button>`;
@@ -2618,6 +2742,7 @@ const nav = {
     $("#navHome").onclick = () => this.go(1);
     $("#navSettings").onclick = () => this.go(2);
     $("#btnHelp").onclick = () => help.open();
+    document.addEventListener("click", e => { if (e.target.closest("button.sos")) report.open(); });   // 비상벨: 어느 화면에서든 같은 창
     // 홈(측정): 아래에서 위로 쓸면 간단히 ↔ 자세히
     const okHome = e => ctl.state === "measure" && !isFlip() && this.page === 1 && !this.overlay && !e.target.closest("input, .seg, .switch, .hold");
     vswipe($("#pHome"), () => { home.detail = !home.detail; home.render(); unstick($("#pHome")); }, okHome, () => home.detail);
@@ -2714,7 +2839,7 @@ const nav = {
       if (i === 2) { settings.renderMode(); settings.vdevCard(); settings.vdevNote(); }
       if (i === 1) ctl.needDisturb = false;
     }
-    ctl.dirty = true; home.updateSingle();
+    ctl.dirty = true; home.updateSingle(); report.see();
   },
   openSheet(kind) { this.showSheet(kind); this.push(kind); },
   closeSheet() { this.back(); },
@@ -2722,7 +2847,7 @@ const nav = {
     this.overlay = kind;
     const el = kind === "help" ? $("#sHelp") : $("#sDetail");
     el.classList.add("open"); el.setAttribute("aria-hidden", "false");
-    document.body.classList.add("sheet-open");
+    document.body.classList.add("sheet-open"); report.see();
     relay();
     bgFx.sync(); bgFx.pulseBlur();
   },
@@ -2731,7 +2856,7 @@ const nav = {
     this.overlay = null;
     const el = kind === "help" ? $("#sHelp") : $("#sDetail");
     el.classList.remove("open"); el.setAttribute("aria-hidden", "true");
-    document.body.classList.remove("sheet-open");
+    document.body.classList.remove("sheet-open"); report.see();
     if (kind === "record" && detail.from === "home") ctl.needDisturb = false;
     if (kind === "help") help.seen();                            // 튜토리얼을 한 번 닫으면 처음 켤 때 다시 뜨지 않는다 (2026-12-02)
     relay();

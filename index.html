@@ -387,7 +387,8 @@ canvas.chart { display: block; width: 100%; height: 150px; touch-action: pan-y; 
 .help-slide .ill { width: min(250px, 64vw, 34vh); aspect-ratio: 1; margin-bottom: 14px; flex: none; }
 .help-slide h1 { font-size: 34px; font-weight: 900; margin: 0 0 10px; letter-spacing: -1.2px; }
 .help-eye { font-size: 13px; font-weight: 800; color: var(--accent); margin-bottom: 6px; }
-.help-slide p { margin: 3px 0; color: var(--ink-2); font-size: 15px; line-height: 1.5; word-break: keep-all; }
+.help-slide p { margin: 4px 0; color: var(--ink-2); font-size: 15px; line-height: 1.5; word-break: keep-all; text-wrap: balance; }
+.ph { display: inline-block; }   /* 말 덩어리: 줄은 이 사이에서만 바뀐다 (app.js phr) */
 .help-slide .inline-stop { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 8px; background: var(--danger); color: #fff; font-size: 12.5px; font-weight: 800; vertical-align: middle; margin: 0 2px; }
 .help-slide .inline-stop i { width: 8px; height: 8px; border-radius: 2px; background: #fff; }
 .dots { display: flex; justify-content: center; gap: 6px; padding: 14px 0; }
@@ -406,6 +407,16 @@ canvas.chart { display: block; width: 100%; height: 150px; touch-action: pan-y; 
 .dlg { width: 100%; max-width: 340px; padding: 22px 20px 14px; border-radius: 18px; background: var(--surface); animation: fadeUp .25s ease both; }
 .dlg h3 { margin: 0 0 6px; font-size: 18px; font-weight: 800; letter-spacing: -.3px; }
 .dlg p { margin: 0 0 6px; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
+.terms { max-height: calc(100vh - 190px); max-height: calc(100dvh - 190px); overflow-y: auto; overscroll-behavior: contain; } .dlg .terms p { margin: 0 0 8px; word-break: keep-all; }
+/* 오류 보고: 승강기 비상벨처럼 금속 테를 두른 빨간 단추. 모든 테마에서 같은 모양 (2026-12-29) */
+.sos.sos.sos.sos.sos { color: #fff; border: 3px solid transparent; border-radius: 50%; background: radial-gradient(circle at 36% 26%, #ff8f86 0, #f23b34 36%, #cf1a16 76%, #b01210 100%) padding-box, linear-gradient(145deg, #fff, #a9b2c1 52%, #f3f5f9) border-box; box-shadow: 0 3px 9px -2px rgba(150,10,10,.5); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.home-top .live-pill { white-space: nowrap; } @media (max-width: 345px) { #dHead { gap: 6px; } #dHead .round-btn { width: 36px; height: 36px; } .home-top { gap: 5px; } .home-top .round-btn { width: 36px; height: 36px; } .live-pill.glass { padding: 0 10px 0 9px; font-size: 12.5px; gap: 6px; } .live-pill.incl-pill { padding: 0 10px; } }
+.sos svg { filter: drop-shadow(0 1px 1px rgba(90,0,0,.45)); } button.sos:active { transform: scale(.93); }
+.dlg .rep-h { display: flex; align-items: center; gap: 9px; } .rep-h .sos { width: 34px; height: 34px; display: grid; place-items: center; flex: none; } .rep-h .sos svg { width: 17px; height: 17px; }
+.rep { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 14px; margin: 12px 0 10px; font-size: 14px; line-height: 1.4; } .rep dt { color: var(--ink-3); font-weight: 700; } .rep dd { margin: 0; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; } .rep small { display: block; font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+.rep-in { max-height: calc(100vh - 240px); max-height: calc(100dvh - 240px); min-height: 96px; overflow-y: auto; }
+.dlg textarea { display: block; width: 100%; border: 1px solid var(--line); border-radius: 14px; background: rgba(20,28,56,.05); color: var(--ink); padding: 11px 13px; font: inherit; font-size: 15px; line-height: 1.45; resize: none; } :root[data-ui="dark"] .dlg textarea { background: rgba(255,255,255,.06); } .dlg .rep-n { margin: 8px 0 0; font-size: 13px; }
+.terms h4 { margin: 14px 0 3px; font-size: 14.5px; font-weight: 800; color: var(--ink); } .terms h4:first-child { margin-top: 8px; }
 .dlg input { width: 100%; height: 46px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 0 12px; font: inherit; margin: 8px 0 4px; }
 .dlg .acts { display: flex; justify-content: flex-end; gap: 6px; margin-top: 14px; }
 .dlg .acts button { height: 40px; padding: 0 16px; border-radius: 10px; font-weight: 800; color: var(--ink-2); }
@@ -983,6 +994,7 @@ body.selecting #recList { padding-bottom: 150px; }
             <button type="button" class="q-clear" id="recQClear" aria-label="지우기" hidden><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="var(--q-x)" stroke-width="2" stroke-linecap="round"/></svg></button>
           </label>
           <button class="round-btn pop" id="recQClose" aria-label="검색 닫기" title="검색 닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          <button class="round-btn pop sos" aria-label="오류 보고" title="오류 보고"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.9c.8 0 1.45.65 1.45 1.45v.45a5.5 5.5 0 014.05 5.3v3.55l1.55 2.3a.85.85 0 01-.7 1.33H5.65a.85.85 0 01-.7-1.33l1.55-2.3V10.1a5.5 5.5 0 014.05-5.3v-.45c0-.8.65-1.45 1.45-1.45z"/><path d="M9.6 18.9h4.8a2.4 2.4 0 01-4.8 0z"/></svg></button>
           <button class="round-btn pop" id="btnSearch" aria-label="기록 검색" title="기록 검색"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
           <button class="round-btn pop" id="btnImport" aria-label="파일 가져오기" title="파일 가져오기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11m0 0l-4-4m4 4l4-4"/><path d="M4 15v3a3 3 0 003 3h10a3 3 0 003-3v-3"/></svg></button>
           <button class="pill-btn" id="btnPick" hidden>선택</button>
@@ -994,6 +1006,7 @@ body.selecting #recList { padding-bottom: 150px; }
       <section class="page" id="pHome" aria-label="측정">
         <div class="top home-top">
           <span class="live-pill glass" id="livePill" hidden><i></i><span id="liveTime">0:00</span></span><span class="live-pill glass incl-pill" id="inclPill" hidden></span>
+          <button class="round-btn pop sos" aria-label="오류 보고" title="오류 보고"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.9c.8 0 1.45.65 1.45 1.45v.45a5.5 5.5 0 014.05 5.3v3.55l1.55 2.3a.85.85 0 01-.7 1.33H5.65a.85.85 0 01-.7-1.33l1.55-2.3V10.1a5.5 5.5 0 014.05-5.3v-.45c0-.8.65-1.45 1.45-1.45z"/><path d="M9.6 18.9h4.8a2.4 2.4 0 01-4.8 0z"/></svg></button>
           <button class="round-btn pop" id="btnHelp" aria-label="도움말"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9.2 9.2a2.9 2.9 0 115 2c-.9.8-2.2 1.4-2.2 2.9"/><circle cx="12" cy="17.6" r=".6" fill="currentColor"/></svg></button>
         </div>
         <div class="home-body" id="homeBody"></div>
@@ -1002,7 +1015,7 @@ body.selecting #recList { padding-bottom: 150px; }
 
       <!-- 설정 -->
       <section class="page" id="pSettings" aria-label="설정">
-        <div class="top"><h2>설정</h2></div>
+        <div class="top"><h2>설정</h2><button class="round-btn pop sos" aria-label="오류 보고" title="오류 보고"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.9c.8 0 1.45.65 1.45 1.45v.45a5.5 5.5 0 014.05 5.3v3.55l1.55 2.3a.85.85 0 01-.7 1.33H5.65a.85.85 0 01-.7-1.33l1.55-2.3V10.1a5.5 5.5 0 014.05-5.3v-.45c0-.8.65-1.45 1.45-1.45z"/><path d="M9.6 18.9h4.8a2.4 2.4 0 01-4.8 0z"/></svg></button></div>
         <h3 class="set-h">화면</h3>
         <div class="set-group glass">
           <div class="set-card" id="themeCard">
@@ -1064,6 +1077,7 @@ body.selecting #recList { padding-bottom: 150px; }
         </div>
         <button class="row-btn glass" id="btnInstall" hidden>앱으로 설치하기 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
         <button class="row-btn glass" id="btnTerms">약관 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button class="row-btn glass" id="btnPriv">개인정보 처리방침 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
         <p class="copy">elMotion <span id="appVer"></span><br>© Copyright. 로엔 (2026). All rights reserved.</p>
       </section>
     </div>

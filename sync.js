@@ -16,7 +16,7 @@ const fbauth = {
   get ready() { const c = this.cfg; return !!(c.apiKey && c.projectId && c.appId); },
   get native() { return typeof isNative === "function" && isNative(); },
   plug() { return window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.FirebaseAuthentication; },
-  pick(u) { return { uid: u.uid, email: u.email || "", name: u.displayName || "" }; },
+  pick(u) { return { uid: u.uid, email: u.email || "", name: u.displayName || "", prov: (u.providerData || []).map(p => p.providerId).join(" ") }; },
   /** 웹: Firebase SDK를 미리 불러 둔다 (로그인 팝업은 버튼을 누른 그 순간에 열어야 막히지 않아서) */
   webSdk() {
     if (!this._web) {
@@ -234,7 +234,7 @@ const gsync = {
     if (this.busy) { this.again = true; return; }
     if (!navigator.onLine) { this.setState("offline"); return; }
     if (!fbauth.user) { this.setState("need"); return; }
-    this.busy = true; this.setState("busy");
+    this.busy = true; this.setState("busy"); report.flush();
     let changed = false;
     try {
       const now = Date.now();                                   // 지운 표시(this.dead)는 그때그때 다시 읽는다: 맞추는 사이에 지운 기록이 되살아나지 않게 (2026-12-27)
@@ -280,7 +280,7 @@ const gsync = {
       for (const k of Object.keys(dead)) if (now - dead[k] > this.KEEP) delete dead[k];
       this.dead = dead;
       prefs.set("sync.last", String(Date.now()));
-      this.setState("ok");
+      this.setState("ok"); report.sweep();
     } catch (e) {
       this.setState(e && e.auth ? "need" : navigator.onLine ? "err" : "offline");
     } finally {

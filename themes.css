@@ -109,11 +109,10 @@
 @font-face { font-family: "gt-orbit"; src: url("assets/fonts/title-orbit.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 /* 게이지 숫자·단위 글꼴: 숫자와 단위 글자만. 어느 테마가 무엇을 쓰는지는 themes.js TUNE[테마].num */
 @font-face { font-family: "gn-sora"; src: url("assets/fonts/num-sora.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: "gn-outfit"; src: url("assets/fonts/num-outfit.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "gn-songmyung"; src: url("assets/fonts/num-songmyung.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "gn-rajdhani"; src: url("assets/fonts/num-rajdhani.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "gn-rajdhani-light"; src: url("assets/fonts/num-rajdhani-light.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: "gn-orbitron"; src: url("assets/fonts/num-orbitron.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "gn-michroma"; src: url("assets/fonts/num-michroma.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "gn-doto"; src: url("assets/fonts/num-doto.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "gn-audiowide"; src: url("assets/fonts/num-audiowide.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "gn-seg7"; src: url("assets/fonts/num-seg7.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
