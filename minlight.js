@@ -40,9 +40,9 @@ const ML = (() => {
 
   /* ───── 홈: 머리판 ───── */
   function head() {
-    const m = ctl.state === "measure", ph = m ? ctl.phase : "", inc = m && ctl.incl, gr = m && home.detail, k = `${m}|${ph}|${!!ctl.replay}|${gr}|${!!inc}`;
+    const m = ctl.state === "measure", ph = m ? ctl.phase : "", inc = m && ctl.incl, gr = m && home.detail, k = `${m}|${ph}|${!!ctl.sim}|${gr}|${!!inc}`;
     if (H && H.k === k) return; const box = $("#mlHead"); box.classList.toggle("live", m);
-    box.innerHTML = m ? `${gr ? `<button id="mhBack" aria-label="그래프 닫기">${I.back}</button>` : ""}<div class="mh-t">${ph === "run" ? "<i></i>" : ph === "pause" ? I.pause : ""}<b>0:00</b>${ctl.replay ? '<span class="mh-chip">시뮬레이션</span>' : ph === "run" ? "" : `<span class="mh-chip">${ph === "pause" ? "일시정지" : "보정 중"}</span>`}${inc ? '<span class="mh-chip" id="mhInc">경사</span>' : ""}</div>`
+    box.innerHTML = m ? `${gr ? `<button id="mhBack" aria-label="그래프 닫기">${I.back}</button>` : ""}<div class="mh-t">${ph === "run" ? "<i></i>" : ph === "pause" ? I.pause : ""}<b>0:00</b>${ctl.sim ? '<span class="mh-chip">시뮬레이션</span>' : ph === "run" ? "" : `<span class="mh-chip">${ph === "pause" ? "일시정지" : "보정 중"}</span>`}${inc ? '<span class="mh-chip" id="mhInc">경사</span>' : ""}</div>`
       : `<div class="mh-t"><b>측정 대기 중이에요</b>${I.check}</div><button id="mhHelp" aria-label="도움말">${I.help}</button>`;
     box.insertAdjacentHTML("beforeend", `<button class="round-btn sos${gr ? " r" : ""}" id="mhBell" aria-label="오류 보고">${report.ICON}</button>`);
     H = { k, t: txt(box.querySelector(".mh-t b")), inc: inc ? txt($("#mhInc")) : null };

@@ -735,6 +735,7 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.ui-flip #pHome { overflow: hidden; }
 :root.ui-flip .top { height: 44px; gap: 6px; }
 :root.ui-flip .top h2 { font-size: 18px; }
+@media (max-width: 350px) { .rec-top { gap: 5px; } .rec-top h2 { font-size: 18px; white-space: nowrap; letter-spacing: -.04em; } }   /* 아주 좁은 화면: 비상벨이 들어와도 제목을 한 줄로 */
 .top.own .round-btn { width: 36px; height: 36px; }   /* 주인 모드: 버튼이 하나 더 있어 날짜 줄이 세 줄이 되지 않게 */
 .top.own .round-btn svg { width: 18px; height: 18px; }
 :root.ui-flip .top .round-btn { width: 34px; height: 34px; }
@@ -863,6 +864,30 @@ body.selecting #recList { padding-bottom: 150px; }
 #splash { position: fixed; inset: 0; z-index: 99999; display: flex; align-items: center; justify-content: center; background: linear-gradient(180deg, #1E2E76 0%, #081030 100%); transition: opacity .35s ease; }
 #splash img { width: min(40vw, 190px); height: auto; }
 #splash.out { opacity: 0; pointer-events: none; }
+/* 처음 켰을 때 성능 모드 고르기 (app.js ask, 2026-12-29): 앱 화면(body)을 줄여 틀 안에 넣는다. 위에 얹는 #ask는 흐림·움직임 없이 가볍게 */
+:root.ask { background: linear-gradient(180deg, #EEF2F8, #DCE4F0); }
+:root.ask[data-ui="dark"] { background: linear-gradient(180deg, #131826, #0B0F18); }
+:root.ask body { transform-origin: 0 0; transform: translate(var(--ax), var(--ay)) scale(var(--ak)); clip-path: inset(0 round var(--ar)); will-change: transform; }
+:root.ask.go body { transition: transform .45s cubic-bezier(.32,.72,0,1), clip-path .45s cubic-bezier(.32,.72,0,1); transform: translate(0px, 0px) scale(1); clip-path: inset(0 round 0px); }
+#ask { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; overflow: hidden; font: 500 15px/1.5 var(--font); color: #141B2E;
+  padding: calc(30px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(22px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)); }
+:root[data-ui="dark"] #ask { color: #F2F4F8; }
+:root.go #ask { opacity: 0; pointer-events: none; transition: opacity .18s; }
+#ask h2 { margin: 0; font-size: 25px; font-weight: 800; line-height: 1.35; letter-spacing: -.02em; text-align: center; }
+#ask p { margin: 6px 0 0; color: #4C5872; text-align: center; } :root[data-ui="dark"] #ask p { color: #AEB7C6; }
+#ask .st { position: relative; flex: 1; min-height: 0; align-self: stretch; margin: 20px 0; }
+#ask .pic { position: absolute; inset: 0; margin: auto; box-sizing: content-box; border: 6px solid #1A2136; box-shadow: 0 18px 34px -18px rgba(27,42,99,.55); } :root[data-ui="dark"] #ask .pic { border-color: #39425A; box-shadow: none; }
+#ask .sg { display: flex; align-self: center; width: 100%; max-width: 420px; padding: 5px; border-radius: 999px; background: rgba(27,42,99,.08); } :root[data-ui="dark"] #ask .sg { background: rgba(255,255,255,.07); }
+#ask .sg button { flex: 1; height: 44px; border-radius: 999px; font-weight: 700; color: #4C5872; } :root[data-ui="dark"] #ask .sg button { color: #AEB7C6; }
+#ask .sg button.on { background: linear-gradient(160deg, #2A3C86, #1B2A63); color: #fff; } :root[data-ui="dark"] #ask .sg button.on { background: linear-gradient(160deg, #4A62C8, #30449A); color: #fff; }
+#ask .go { width: 100%; max-width: 420px; height: 56px; margin-top: 14px; flex: none; border-radius: 999px; background: linear-gradient(160deg, #2A3C86, #1B2A63); color: #fff; font-size: 17px; font-weight: 800; } :root[data-ui="dark"] #ask .go { background: #EDF0F6; color: #131A2B; }
+@media (max-height: 620px) { #ask { padding-top: calc(16px + env(safe-area-inset-top)); padding-bottom: calc(14px + env(safe-area-inset-bottom)); } #ask h2 { font-size: 20px; } #ask p { margin-top: 2px; font-size: 13.5px; } #ask .st { margin: 12px 0; } #ask .sg button { height: 38px; font-size: 14px; } #ask .go { height: 48px; margin-top: 10px; } }
+@media (orientation: landscape) and (max-height: 480px) {
+  #ask { display: grid; grid-template: 1fr auto auto auto auto 1fr / minmax(180px, 38%) 1fr; column-gap: 24px; } #ask > * { grid-column: 1; } #ask h2 { grid-row: 2; } #ask p { grid-row: 3; margin-bottom: 14px; } #ask .sg { grid-row: 4; } #ask .go { grid-row: 5; }
+  #ask .st { grid-column: 2; grid-row: 1 / -1; margin: 0; align-self: stretch; }
+  #ask .sg button { font-size: 13px; }
+}
+@media (orientation: landscape) and (max-width: 560px) { #ask { column-gap: 16px; padding-left: calc(14px + env(safe-area-inset-left)); padding-right: calc(14px + env(safe-area-inset-right)); } #ask h2 { font-size: 18.5px; } #ask p { font-size: 12.5px; line-height: 1.4; } #ask h2, #ask p { word-break: keep-all; text-wrap: balance; } #ask .go { height: 44px; font-size: 15.5px; } }
 /* ───── 화면 문제 고침 (2026-12-27) ───── */
 /* 처음 안내: 낮은 화면은 그림 왼쪽·글 오른쪽, '다음'은 늘 보이게 */
 #sHelp .sheet-in { min-height: 0; }

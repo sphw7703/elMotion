@@ -34,7 +34,10 @@ const prefs = {
     보통·높음은 유리 게이지의 곱하기·화면 합성(mix-blend-mode)을 일반 합성으로 바꾼 '가벼운 유리'(glass-lite, 보통은 한 걸음 더: 물 마스크도 없앤 glass-bare): 합성이 움직일 때 GPU를 많이 써서 (2026-12-01 실기기 확인)
     옛 값 lowspec "1"(저사양) → 낮음, "2"(중사양) → 보통, 그 밖에는 높음 */
 const lowSpec = {
-  n() { const v = prefs.get("perf", ""); if (v === "1" || v === "2" || v === "3" || v === "4" || v === "5") return +v; const o = prefs.get("lowspec", "0"); return o === "1" ? 2 : o === "2" ? 3 : 4; },
+  pick: 0,                             // 처음 켰을 때 묻는 화면(ask)에서 지금 고른 단계. 저장하기 전이거나 저장이 안 되는 환경에서만 쓴다 (2026-12-29)
+  saved() { const v = prefs.get("perf", ""); if (/^[1-5]$/.test(v)) return +v; const o = prefs.get("lowspec", "0"); return o === "1" ? 2 : o === "2" ? 3 : 0; },
+  n() { return this.saved() || this.pick || 4; },
+  set(n) { this.pick = n; prefs.set("perf", String(n)); this.apply(); },
   flat() { return this.n() === 1; },
   none() { return this.n() === 2; },
   water() { return this.n() >= 3; },   // 물 높이가 부드럽게 오르내림: 보통·높음·극한 (최소·낮음은 찬 상태로 바로)
@@ -42,6 +45,7 @@ const lowSpec = {
   full() { return this.n() === 5; },
   apply() { const c = document.documentElement.classList, n = this.n(); for (let i = 1; i <= 5; i++) c.toggle("perf" + i, i === n); c.toggle("flat", n === 1); c.toggle("glass-lite", n === 3 || n === 4); c.toggle("glass-bare", n === 3); c.toggle("lowspec", n < 4); c.toggle("lowspec-none", n === 2); if (typeof bgFx !== "undefined") bgFx.apply(); },
 };
+if (!lowSpec.saved()) lowSpec.pick = 3;   // 고른 적이 없으면 유리 흐림이 없는 보통으로 띄우고 바로 묻는다
 lowSpec.apply();
 /* 가로 화면 (태블릿 등): 가로가 세로보다 길고 충분히 넓으면 가로 전용 배치 */
 const WIDE_MQ = window.matchMedia ? matchMedia("(orientation: landscape) and (min-width: 820px) and (min-height: 400px), (orientation: landscape) and (min-width: 520px) and (max-height: 440px)") : null;
@@ -98,7 +102,7 @@ function fitLbls(root) {
   all.forEach(e => { e.style.fontSize = ""; });
   (root || document).querySelectorAll(".incl.side").forEach(b => {   // 왼쪽 제목 칸: 가장 긴 제목이 들어가는 크기로 셋을 같게 (2026-12-26)
     const L = [...b.querySelectorAll(".item .lbl")], cw = parseFloat(b.style.getPropertyValue("--cw")); if (!L.length || !cw) return;
-    const w = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; };
+    const w = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width / ask.view; };
     L.forEach(e => e.style.fontSize = "40px"); const cs = getComputedStyle(document.documentElement), v = k => parseFloat(cs.getPropertyValue(k)) || 0, u = parseFloat(b.style.getPropertyValue("--d")) / 166, lim = cw + 16 * u;   // 삼각형의 왼쪽 위는 비어 있어 제목이 게이지 칸에 조금 들어가도 된다
     const m = Math.max(...L.map(w)), fs = Math.min(32 * (v("--gt-tri") || 1), Math.floor(400 * lim / (m || lim)) / 10);   // --gt-tri·tx·ty: 테마가 정한 경사형 제목 크기 배수와 자리 (themes.css, 게이지 166px 기준)
     const x = clamp(v("--gt-tx") * u, 0, Math.max(0, lim - m * fs / 40)), y = v("--gt-ty") * u;
@@ -108,7 +112,7 @@ function fitLbls(root) {
   const groups = new Map();
   all.forEach(e => {
     if (e.closest(".incl") && !e.closest(".incl.row")) return;
-    const lim = e.closest(".triple, .incl.top") ? (e.parentElement.querySelector(".sphere,.tg") || e.parentElement).getBoundingClientRect().width * (gt.on && isWide() ? 1.2 : 1.15) : e.clientWidth;
+    const lim = e.closest(".triple, .incl.top") ? (e.parentElement.querySelector(".sphere,.tg") || e.parentElement).getBoundingClientRect().width / ask.view * (gt.on && isWide() ? 1.2 : 1.15) : e.clientWidth;
     if (!lim) return;
     let fs = parseFloat(getComputedStyle(e).fontSize), f0 = fs;
     for (let i = 0; i < 4 && e.scrollWidth > lim + 0.5; i++) { fs = Math.max(10, fs * lim / e.scrollWidth * 0.98); e.style.fontSize = fs + "px"; }
@@ -221,12 +225,13 @@ const report = {
   /** 지금 보고 있는 화면의 이름 */
   where() {
     try {
+      if (ask.on) return "성능 모드 고르기";
       const d = $("#dlgBack"), h = d && !d.hidden && $("#dlg h3"), dl = h ? ` · ${h.textContent.slice(0, 20)}` : "";
       if (nav.overlay === "help") return `도움말 ${help.i + 1}쪽${dl}`;
       if (nav.overlay === "record") return `기록 보기${detail.detail ? " · 자세히" : ""}${dl}`;
       if (nav.page === 0) return `기록 관리${records.selecting ? " · 선택" : records.searching ? " · 검색" : ""}${dl}`;
       if (nav.page === 2) return `설정${dl}`;
-      if (ctl.replay) return `시뮬레이션${home.detail ? " · 자세히" : ""}${dl}`;
+      if (ctl.sim) return `시뮬레이션${home.detail ? " · 자세히" : ""}${dl}`;
       if (ctl.state !== "measure") return `측정 대기${dl}`;
       return `${ctl.demo ? "데모 측정" : "측정"}${ctl.incl ? " · 경사형" : ""}${ctl.phase === "pause" ? " · 일시정지" : ""}${home.detail ? " · 자세히" : ""}${dl}`;
     } catch (e) { return "앱을 켜는 중"; }
@@ -1277,7 +1282,15 @@ const ctl = {
     bar.onchange = () => this.seekReplay(+bar.value);
     this.simMark();
   },
-  simMark() { const R = this.replay; if (!R) return; $("#simSeek").value = R.i; $("#simCur").textContent = simClock(R.i); },
+  /** 시뮬레이션 화면을 보는 중 (성능 모드 고르기의 미리보기는 측정 화면과 똑같이 보여야 해서 뺀다) */
+  get sim() { return this.replay && !this.replay.pv ? this.replay : null; },
+  /** 성능 모드 고르기: 데모 신호를 진짜 측정 화면에 흘린다. 센서·저장·화면 켜 두기는 쓰지 않는다 */
+  preview(rec) {
+    this.res.reset(); this.stab.reset(); this.needDisturb = false; home.leaving = false; home.layout = "";
+    this.replay = { rec, n: rec.vert.length, hasLat: true, hasLon: true, tri: false, cuts: new Set(), i: 0, t0: 0, paused: true, pa: 0, ended: false, tm: setInterval(() => this.replayTick(), 16), pv: true };
+    this.begin({ project: (x, y, z) => [x, y, z] });
+  },
+  simMark() { const R = this.sim; if (!R) return; $("#simSeek").value = R.i; $("#simCur").textContent = simClock(R.i); },
   /** 타임라인에서 고른 자리로: 뒤로 가면 처음부터 다시 흘려 보낸다 (분석 결과가 측정 때와 같게) */
   seekReplay(to) {
     const R = this.replay; if (!R) return;
@@ -1339,7 +1352,7 @@ const ctl = {
     this.live = { acc: [], jerk: [], vibV: [], vibF: [], vibL: [], speed: [] };   // vibF: 앞뒤 흔들림 (둘째 수평축이 없으면 NaN)
     this.o = null; this.startedAt = Date.now(); this.newId();
     this.inclReset(true);
-    this.lockScreen();
+    if (!this.replay || !this.replay.pv) this.lockScreen();
     home.render();
   },
   onMeasure(x, y, z) {
@@ -1489,11 +1502,11 @@ const simClock = i => { const s = Math.floor(i / FS); return `${Math.floor(s / 6
 const home = {
   detail: false, layout: "",
   render() {
-    document.querySelector(".app").classList.toggle("replaying", !!ctl.replay);
+    document.querySelector(".app").classList.toggle("replaying", !!ctl.sim);
     if (relay()) return;                                              // 4:3 폴더블: 자세히 ↔ 간단히 배치 전환
     const st = ctl.state, measuring = st === "measure";
     const want = ML.on ? ML.want() : measuring ? (this.detail ? "live-detail" : ctl.incl ? "live-incl" : "live-simple") : "single";
-    $("#livePill").hidden = !measuring || !!ctl.replay;                // 시뮬레이션에는 '측정 중' 표시를 뺀다
+    $("#livePill").hidden = !measuring || !!ctl.sim;                // 시뮬레이션에는 '측정 중' 표시를 뺀다
     const ip = $("#inclPill"); ip.hidden = !(measuring && ctl.incl); if (!ip.hidden) ip.textContent = `경사 ${ctl.incl.deg}°`;
     const held = measuring && ctl.phase !== "run";
     $("#livePill").classList.toggle("paused", held);
@@ -1608,7 +1621,7 @@ const home = {
   centerCaption() {
     const w = $("#capWrap"), c = $("#cap"); if (!w || !c || !w.offsetParent) return;
     const prev = this.capDy || 0, r = c.getBoundingClientRect(), pt = ($("#pHome") || w).getBoundingClientRect().top;   // 페이지 윗단 기준: 플립은 페이지가 세로로 넘어가는 중에도 위치가 어긋나지 않게 (0.13.22)
-    const dy = Math.round((isLow() ? Math.min(innerHeight / 2, innerHeight - 181) : innerHeight / 2) - (r.top - pt + r.height / 2 - prev));
+    const dy = Math.round((isLow() ? Math.min(innerHeight / 2, innerHeight - 181) : innerHeight / 2) - ((r.top - pt + r.height / 2) / ask.view - prev));
     if (dy !== prev) { this.capDy = dy; w.style.transform = `translateY(${dy}px)`; }
   },
   updateSingle(tick) {   // tick: 센서 갱신에서 부름 → 글자가 그대로면 위치 다시 재지 않음 (2026-12-01)
@@ -1635,7 +1648,7 @@ const home = {
   renderActions() {
     const BI = n => (!ML.on && gt.on && GT.btn(gt.id, n)) || ICON[n];
     const measuring = ctl.state === "measure", ph = measuring ? ctl.phase : "";
-    const rp = ctl.replay, k = `${ctl.state}|${this.detail}|${ctl.mode}|${ph}|${rp ? "r" : ""}|${isWide()}|${gt.on ? gt.id : ""}`;
+    const rp = ctl.sim, k = `${ctl.state}|${this.detail}|${ctl.mode}|${ph}|${rp ? "r" : ""}|${isWide()}|${gt.on ? gt.id : ""}`;
     const box = $("#homeActions"); if (box.dataset.k === k) return; box.dataset.k = k;
     const tog = !measuring ? "" : `<button class="tog-text ${this.detail ? "up" : ""}" id="bTog">${ICON.chev}${this.detail ? "접을래요" : "자세히 볼래요"}</button>`;   // 화살표 + 글자만 (2026-11-25)
     const end = ctl.mode === "auto" ? "즉시 정지" : "측정 종료", sq = rp || (ph === "run" && !isWide());   // 버튼이 네 개인 좁은 화면에서는 정지를 둥근 아이콘으로 (2026-12-24)
@@ -1767,7 +1780,7 @@ const records = {
   searching: false, q: "",
   /** 저장소에서 다시 읽고 그린다 */
   async render() {
-    try { this.all = await store.list(); } catch (e) { this.all = []; }
+    if (ask.on) this.all = ask.recs; else try { this.all = await store.list(); } catch (e) { this.all = []; }
     this.draw(true);
   },
   hayOf(m) { return [m.name || fmtDate(m.startedAt), m.name ? fmtDate(m.startedAt) : "", fileNameOf(m), m.src && m.src.name].filter(Boolean); },
@@ -2438,10 +2451,10 @@ const settings = {
     const ps = $("#perfSeg");
     if (ps) {
       const show = () => ps.querySelectorAll("button").forEach(b => { const on = b.dataset.perf === String(lowSpec.n()); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
-      show();
+      show(); this.perfShow = show;
       ps.querySelectorAll("button").forEach(b => b.onclick = () => {
         const was = lowSpec.flat(), page = $("#pSettings"), y = ps.getBoundingClientRect().top;
-        prefs.set("perf", b.dataset.perf); lowSpec.apply(); show(); if (was === lowSpec.flat()) return;
+        lowSpec.set(+b.dataset.perf); show(); if (was === lowSpec.flat()) return;
         // 최소 모드 ↔ 그 밖: 앱을 새로 불러오지 않고 화면만 다시 그린다. 누른 버튼은 손가락 밑에 그대로 둔다 (2026-12-24)
         applyMode(); gt.apply(); gtPick.mark(); if (isNative()) installer.orient(); stagger(page);
         page.scrollTop += ps.getBoundingClientRect().top - y;
@@ -2773,6 +2786,7 @@ const nav = {
     if (isNative()) {
       const A = Capacitor.Plugins && Capacitor.Plugins.App;
       if (A) try { A.addListener("backButton", () => {
+        if (ask.on) { A.exitApp(); return; }
         const d = $("#dlgBack"); if (d && !d.hidden) { const c = d.querySelector("#dN, #dC, #dX, #hC, #sX, #dOk"); if (c) c.click(); return; }   // 취소·닫기·확인 버튼을 대신 누른다. 버튼이 없는 진행 창은 그대로 둔다
         if (ctl.replay) { ctl.endReplay(true); return; }
         if (this.stack.length > 1) { this.back(); return; }
@@ -2838,7 +2852,7 @@ const nav = {
   place() { $("#pager").style.transform = isFlip() ? `translateY(${-this.page * 33.3334}%)` : `translateX(${-this.page * 33.3334}%)`; },
   showPage(i) {
     const changed = i !== this.page;
-    if (ctl.replay && i !== 1) ctl.endReplay(false);       // 시뮬레이션 중 다른 화면으로 나가면 멈춘다
+    if (ctl.sim && i !== 1) ctl.endReplay(false);       // 시뮬레이션 중 다른 화면으로 나가면 멈춘다
     this.page = i; this.place(); if (ML.on) ML.page(i); if (i === 2) gtPick.show();
     ["#navRecords", "#navHome", "#navSettings"].forEach((s, k) => $(s).classList.toggle("on", k === i)); gt.icons();
     ["#pRecords", "#pHome", "#pSettings"].forEach((s, k) => { const el = $(s); if (el) el.classList.toggle("cur", k === i); });
@@ -2987,10 +3001,86 @@ const installer = {
 };
 
 /* ════════════════════════════════════════════════════════════════
+   처음 켰을 때: 성능 모드 고르기 (2026-12-29)
+   그림이나 영상이 아니라 앱 화면(body)을 그대로 줄여 휴대폰 틀 안에서 돌린다. 고른 단계로 바로 바꿔 그리므로 이 휴대폰에서 끊기는지 눈으로 볼 수 있다.
+   데모 측정 → 자세히 → 기록 목록을 1초씩 되풀이한다. 측정값과 기록은 저장하지 않는다
+   ════════════════════════════════════════════════════════════════ */
+const ask = {
+  on: false, el: null, tm: 0, ready: null,
+  STEP: 1000, FROM: 288,                                            // 한 장면 1초 / 되풀이할 때 신호를 시작할 자리 (두 번째 출발 직전)
+  NAMES: ["최소", "낮음", "보통", "높음", "극한"],
+  /** 데모 신호 10초: 짧게 한 번 움직이고 섰다가 다시 출발한다 */
+  rec() {
+    const n = 600, vert = new Float32Array(n), lat = new Float32Array(n), lon = new Float32Array(n), w = f => 2 * Math.PI * f;
+    const hump = (t, a, b, r) => t <= a || t >= b ? 0 : Math.min(1, (1 - Math.cos(Math.PI * Math.min(1, Math.min(t - a, b - t) / r))) / 2);
+    for (let i = 0; i < n; i++) {
+      const t = i / FS, run = hump(t, .3, 4.3, .5) + hump(t, 4.8, 10.5, .5);
+      vert[i] = .8 * hump(t, .3, 2, .7) - .8 * hump(t, 2.4, 4.1, .7) + 1.1 * hump(t, 4.8, 7.4, .8) + run * (.05 * Math.sin(w(5.3) * t) + .03 * Math.sin(w(7.1) * t + 1));
+      lat[i] = run * (.06 * Math.sin(w(2.3) * t) + .035 * Math.sin(w(4.7) * t + 2)); lon[i] = run * (.04 * Math.sin(w(1.9) * t + 1) + .04 * Math.sin(w(5.9) * t));
+    }
+    return { vert, lat, lon };
+  },
+  recs: [[.72, .69, 7.4, 105.2, 34, "아주 편안해요."], [.94, .98, 12.6, 151.8, 41, "편안한 편이에요."], [.51, .48, 9.1, 60.3, 27, "아주 좋아요."], [1.12, 1.05, 16.8, 239.6, 58, "무난해요."],
+    [.66, .71, 6.2, 90.4, 22, "훌륭해요."], [.83, .8, 10.9, 119.7, 36, "만족스러워요."], [.58, .62, 8.3, 60.1, 19, "아주 쾌적해요."], [.97, .91, 13.5, 180.2, 47, "좋은 편이에요."]]
+    .map(([a, d, v, s, t, o], i) => ({ id: "ask" + i, name: "", startedAt: Date.now() - (i * 19 + 2) * 36e5, duration: t, demo: true, accPeak: Math.max(a, d), accMax: a, decMax: d, latP98: v, speedMax: s, overall: o, incl: null, evalVer: Core.EVAL_VER })),
+  /** 지금 앱 화면이 줄어든 배율 (평소 1): getBoundingClientRect로 잰 값을 원래 크기로 되돌릴 때 */
+  get view() { const a = this.el && document.querySelector(".app"); return a && a.offsetWidth ? a.getBoundingClientRect().width / a.offsetWidth : 1; },
+  /** 앱을 준비하기 전에 틀부터 띄운다 */
+  open() {
+    this.on = true; const R = document.documentElement, e = this.el = document.createElement("div");
+    e.id = "ask"; e.setAttribute("role", "dialog"); e.setAttribute("aria-modal", "true"); e.setAttribute("aria-labelledby", "askT");
+    e.innerHTML = `<h2 id="askT">성능 모드를 골라 주세요</h2><p>설정에서 언제든 바꿀 수 있어요.</p><div class="st"><i class="pic"></i></div>
+      <div class="sg" role="group" aria-labelledby="askT">${this.NAMES.map((n, i) => `<button data-n="${i + 1}">${n}</button>`).join("")}</div><button class="go">시작하기</button>`;
+    R.append(e); R.classList.add("ask"); document.body.inert = true;
+    const s = $("#splash"); if (s) R.append(s);                      // 시작 그림은 줄이지 않고 화면 전체를 덮는다
+    e.querySelectorAll(".sg button").forEach(b => b.onclick = () => this.choose(+b.dataset.n));
+    e.querySelector(".go").onclick = () => this.done();
+    this.fit = this.fit.bind(this); addEventListener("resize", this.fit); this.mark(); this.fit();
+    if (window.ResizeObserver) { this.ro = new ResizeObserver(this.fit); this.ro.observe(e.querySelector(".st")); }   // 돌리거나 접으면 크기가 몇 번에 나눠 바뀐다
+  },
+  mark() { this.el.querySelectorAll(".sg button").forEach(b => { const on = +b.dataset.n === lowSpec.pick; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); },
+  /** 휴대폰 틀: 이 화면과 같은 비율로, 남는 자리에 꽉 차게 */
+  fit() {
+    const st = this.el.querySelector(".st"), pic = st.firstElementChild, B = pic.offsetWidth - pic.clientWidth, W = innerWidth, H = innerHeight;
+    const k = Math.max(.1, Math.min((st.clientWidth - B) / W, (st.clientHeight - B) / H));
+    pic.style.width = W * k + "px"; pic.style.height = H * k + "px";
+    const a = Math.min(22, Math.min(W, H) * k * .085); pic.style.borderRadius = a + B / 2 + "px";
+    const r = pic.getBoundingClientRect(), S = document.documentElement.style;
+    S.setProperty("--ax", r.left + B / 2 + "px"); S.setProperty("--ay", r.top + B / 2 + "px"); S.setProperty("--ak", k); S.setProperty("--ar", a / k + "px");
+  },
+  play(then) { this.ready = then; ctl.preview(this.rec()); this.loop(0); },
+  loop(i) {
+    clearTimeout(this.tm); const R = ctl.replay; if (!this.on || !R) return;
+    if (i === 0) { home.detail = false; R.paused = true; nav.showPage(1); ctl.seekReplay(this.FROM); }
+    if (i === 1) { home.detail = true; home.render(); }
+    if (i === 2) { R.paused = true; records._key = ""; $("#recList").innerHTML = ""; nav.showPage(0); }
+    this.tm = setTimeout(() => this.loop((i + 1) % 3), this.STEP);
+  },
+  choose(n) {
+    if (n === lowSpec.pick) return;
+    const was = lowSpec.flat(); lowSpec.pick = n; lowSpec.apply(); this.mark();
+    if (!ctl.replay) return;                                          // 아직 앱을 준비하는 중
+    if (was !== lowSpec.flat()) { applyMode(); gt.apply(); repaint(); }
+    this.loop(0);
+  },
+  done() {
+    if (!this.ready) return;                                          // 준비가 끝나기 전에 누른 것은 넘긴다
+    clearTimeout(this.tm); removeEventListener("resize", this.fit); if (this.ro) this.ro.disconnect(); lowSpec.set(lowSpec.pick);
+    const R = document.documentElement, then = this.ready; this.ready = null;
+    this.on = false; home.detail = false; home.leaving = false; home.layout = ""; ctl.endReplay(false); nav.showPage(1); repaint();
+    records.render(); settings.perfShow(); if (isNative()) installer.orient();
+    const end = () => { R.classList.remove("ask", "go"); document.body.inert = false; this.el.remove(); this.el = null; nav.moveOrb(); then(); };
+    if (lowSpec.n() < 3 || matchMedia("(prefers-reduced-motion: reduce)").matches) return end();
+    R.classList.add("go"); setTimeout(end, 460);                      // 틀 속 화면이 커지며 그대로 앱이 된다
+  },
+};
+
+/* ════════════════════════════════════════════════════════════════
    시작
    ════════════════════════════════════════════════════════════════ */
 (async () => {
   gt.apply();
+  if (!lowSpec.saved()) ask.open();
   if (document.fonts) document.fonts.ready.then(() => { charts.redrawAll(); home.centerCaption(); });
   if (theme.mq) theme.mq.addEventListener("change", () => { if (theme.pref === "system") theme.apply(); });
   await store.open();
@@ -3000,7 +3090,7 @@ const installer = {
   glassGuard.check();
   nav.init();
   home.render();
-  records.render(); ctl.restoreDraft();
+  records.render();
   stagger($(".nav")); stagger($("#pHome"));
   installer.init();
   heal.init();
@@ -3024,6 +3114,10 @@ const installer = {
   requestAnimationFrame(() => { $("#navOrb").classList.add("ready"); nav.moveOrb(); });
   $("#fileIn").onchange = e => { const f = [...e.target.files]; e.target.value = ""; records.importFiles(f); };
   $("#btnPick").onclick = () => records.toggleSelect();
-  if (prefs.get("tut.seen", "0") !== "1") setTimeout(() => { if (!nav.overlay && nav.page === 1) help.open(true); }, 900);   // 처음 켰을 때만 튜토리얼 (건너뛰기 가능)
+  const begin = () => {
+    ctl.restoreDraft();
+    if (prefs.get("tut.seen", "0") !== "1") setTimeout(() => { if (!nav.overlay && nav.page === 1) help.open(true); }, 900);   // 처음 켰을 때만 튜토리얼 (건너뛰기 가능)
+  };
+  if (ask.on) ask.play(begin); else begin();
   ctl.dirty = true;   // 첫 그리기 (그 뒤로는 dirty가 켜질 때만 한 프레임 예약)
 })();
