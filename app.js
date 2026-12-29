@@ -204,7 +204,8 @@ const numFx = {
 /* ───────── 오류 보고 (2026-12-29, 사용자 요청) ─────────
    빨간 비상벨(.sos)을 누르면 보낼 내용을 먼저 보여 주고, '보내기'를 누르면 서버의 users/{계정}/reports/{번호}에 둔다 (지금 Firestore 규칙으로 쓸 수 있는 자리).
    개발자는 Firebase 콘솔 → Firestore → 쿼리 빌더 → 컬렉션 그룹 'reports'에서 모든 보고를 본다.
-   신호가 없거나 로그인 전이면 이 기기에 두었다가 연결·로그인되면 보낸다. 보낸 보고는 90일이 지나면 다음 동기화 때 지운다 */
+   신호가 없거나 로그인 전이면 이 기기에 두었다가 연결·로그인되면 보낸다. 보낸 보고는 90일이 지나면 다음 동기화 때 지운다
+   저장된 오류가 없어도 스크린샷을 첨부하면 보낼 수 있다 (2026-12-29, 사용자 요청). 콘솔에서는 shot 값을 복사해 브라우저 주소창에 붙이면 그림이 보인다 */
 const report = {
   KEEP: 90 * 864e5, trail: [], busy: false,
   errs: (() => { try { return (JSON.parse(prefs.get("err.log", "[]")) || []).filter(e => Date.now() - e.t < 7 * 864e5); } catch (e) { return []; } })(),
@@ -247,24 +248,63 @@ const report = {
   },
   setup() { const g = gt.on && GT.META[gt.id]; return `${g ? g.n || g.name || gt.id : "기본 테마"} · ${document.documentElement.dataset.ui === "dark" ? "다크" : "라이트"} · 성능 ${["", "최소", "낮음", "보통", "높음", "극한"][lowSpec.n()]} · ${ctl.mode === "manual" ? "수동" : "자동"}`; },
 
+  /* ───── 스크린샷 ─────
+     문서 하나가 1MB를 넘지 못해 글자가 읽히는 크기로 줄인다. 다시 그려서 만들므로 사진에 든 위치 정보는 빠진다. 보내기 전에는 기록 저장소(rides)의 따로 둔 칸에 넣는다 */
+  SHOT: 6e5, pics: new Map(),
+  async shrink(file) {
+    const url = URL.createObjectURL(file), im = new Image();
+    try {
+      await new Promise((res, rej) => { im.onload = res; im.onerror = () => rej(new Error("image")); im.src = url; });
+      const W = im.naturalWidth, H = im.naturalHeight, c = document.createElement("canvas"), g = c.getContext("2d");
+      for (let k = Math.min(1, Math.sqrt(16e5 / (W * H))); ; k *= .8) {
+        c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k));
+        g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+        const s = c.toDataURL("image/jpeg", .82); if (s.length < this.SHOT) return s;
+      }
+    } finally { URL.revokeObjectURL(url); }
+  },
+  /** 보내기 전 스크린샷 넣기 · 꺼내기 · 지우기 */
+  async pic(id, shot) {
+    const key = "rep:" + id;
+    if (shot === undefined) { if (this.pics.has(id)) return this.pics.get(id); const v = store.db && await store.req("rides", "readonly", s => s.get(key)); return v ? v.shot : ""; }
+    if (shot) this.pics.set(id, shot); else this.pics.delete(id);
+    if (store.db) await store.req("rides", "readwrite", s => shot ? s.put({ id: key, shot }) : s.delete(key)).catch(() => {});
+  },
+
   /* ───── 화면 ───── */
   async open() {
     const where = this.where(), dv = await this.device(), u = fbauth.user, e = this.errs[this.errs.length - 1], who = u && (u.email || u.name || prefs.get("sync.who", ""));
-    const off = e ? "" : " disabled";   // 저장된 오류가 없으면 보내지 못한다 (2026-12-29, 사용자 요청)
+    let shot = "";   // 저장된 오류도 스크린샷도 없으면 보내지 못한다 (2026-12-29, 사용자 요청)
+    const PIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l4.6-4 3.4 2.8 3.2-3.3 5 4.4"/></svg>';
     const row = (k, v, s) => `<dt>${k}</dt><dd>${esc(v)}${s ? `<small>${esc(s)}</small>` : ""}</dd>`;
     dialog(`<h3 class="rep-h"><i class="sos">${this.ICON}</i>오류 보고</h3>
       <div class="rep-in"><dl class="rep">${row("화면", where)}${row("오류", e ? e.m : "저장된 오류가 없습니다.", e ? `${e.at || e.w}${this.errs.length > 1 ? ` 외 ${this.errs.length - 1}건` : ""}` : "")}${row("기기", dv.model, `${dv.os} · ${dv.browser} · ${innerWidth}×${innerHeight}`)}${row("앱", `elMotion ${APP_VERSION}`, this.setup())}${row("계정", who || "로그인하지 않았습니다.")}</dl>
-      <textarea id="repTxt" maxlength="500" rows="3" placeholder="어떤 문제가 있었나요?" aria-label="문제 설명"${off}></textarea></div>
-      <p class="rep-n">${phr(!e ? "오류가 생기면|보낼 수 있습니다." : u ? "위 내용을 개발자에게 보냅니다.|90일이 지나면 지웁니다." : "로그인하면 위 내용을|개발자에게 보냅니다.")}</p>
-      <div class="acts"><button id="dN">취소</button><button class="solid" id="repGo"${off}>${u || !e ? "보내기" : "로그인하고 보내기"}</button></div>`, (b, close) => {
-      b.querySelector("#dN").onclick = close;
-      b.querySelector("#repGo").onclick = () => { const text = b.querySelector("#repTxt").value.trim(); close(); this.send(where, dv, text); };
+      <div class="rep-p"><button id="repPic"><i>${PIC}</i><span></span></button><button id="repX" aria-label="스크린샷 빼기">✕</button></div><input type="file" id="repIn" accept="image/*" hidden>
+      <textarea id="repTxt" maxlength="500" rows="3" placeholder="어떤 문제가 있었나요?" aria-label="문제 설명"></textarea></div>
+      <p class="rep-n"></p>
+      <div class="acts"><button id="dN">취소</button><button class="solid" id="repGo"></button></div>`, (b, close) => {
+      const q = s => b.querySelector(s), go = q("#repGo"), inp = q("#repIn");
+      const mark = () => {
+        const on = !!(e || shot);
+        go.disabled = q("#repTxt").disabled = !on; go.textContent = u || !on ? "보내기" : "로그인하고 보내기";
+        q(".rep-n").innerHTML = phr(!on ? "스크린샷을 첨부하면|보낼 수 있습니다." : u ? "위 내용을 개발자에게 보냅니다.|90일이 지나면 지웁니다." : "로그인하면 위 내용을|개발자에게 보냅니다.");
+        q("#repPic i").innerHTML = shot ? `<img src="${shot}" alt="">` : PIC; q("#repPic span").innerHTML = shot ? phr("스크린샷을|첨부했습니다.") : "스크린샷 첨부"; q("#repX").hidden = !shot;
+      };
+      mark();
+      q("#dN").onclick = close; q("#repPic").onclick = () => inp.click(); q("#repX").onclick = () => { shot = ""; mark(); q("#repPic").focus(); };
+      inp.onchange = async () => {
+        const f = inp.files[0]; inp.value = ""; if (!f) return;
+        const s = await this.shrink(f).catch(() => ""); if (!inp.isConnected) return;   // 줄이는 사이 창을 닫았으면 그만둔다
+        if (s) { shot = s; mark(); } else toast("이 그림은 첨부할 수 없습니다.");
+      };
+      go.onclick = () => { const text = q("#repTxt").value.trim(); close(); this.send(where, dv, text, shot); };
     });
   },
-  async send(where, dv, text) {
+  async send(where, dv, text, shot) {
     const hm = t => new Date(t).toLocaleTimeString("ko-KR", { hour12: false });
     const r = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), where, text, ver: APP_VERSION, setup: this.setup(), model: dv.model, os: dv.os, browser: dv.browser, screen: dv.screen, ua: dv.ua,
       errs: this.errs.map(e => `[${new Date(e.t).toISOString()}] ${e.w}${e.n > 1 ? ` ×${e.n}` : ""}\n${e.m}\n${e.s}`).join("\n\n"), trail: this.trail.map(x => `${hm(x.t)} ${x.w}`).join("\n") };
+    if (shot) { r.pic = 1; await this.pic(r.id, shot); }
     this.q = [...this.q, r];
     if (!fbauth.user) { toast("로그인하면 보고를 보냅니다."); nav.go(2); setTimeout(() => $("#syncCard").scrollIntoView({ block: "center" }), 350); return; }
     toast(await this.flush() ? "오류 보고를 보냈습니다." : navigator.onLine ? "보고를 보내지 못했습니다. 다음에 다시 보냅니다." : "신호가 돌아오면 보냅니다.");
@@ -272,15 +312,16 @@ const report = {
 
   /* ───── 보내기 ───── */
   get q() { try { return JSON.parse(prefs.get("rep.q", "[]")) || []; } catch (e) { return []; } },
-  set q(a) { prefs.set("rep.q", JSON.stringify(a.slice(-10))); },
+  set q(a) { a.slice(0, -10).forEach(r => r.pic && this.pic(r.id, "")); prefs.set("rep.q", JSON.stringify(a.slice(-10))); },
   async flush() {
     if (this.busy || gsync.erasing || !fbauth.user || !navigator.onLine || !this.q.length) return !this.q.length;
     this.busy = true;
     try {
       for (let r; (r = this.q[0]);) {
-        const u = fbauth.user, x = await gsync.api(`/reports/${r.id}`, { method: "PATCH", body: JSON.stringify({ fields: gsync.fields(Object.assign({}, r, { uid: u.uid, email: u.email, name: u.name, login: u.prov || "" })) }) });
+        const u = fbauth.user, { pic, ...o } = r; if (pic) o.shot = await this.pic(r.id);
+        const x = await gsync.api(`/reports/${r.id}`, { method: "PATCH", body: JSON.stringify({ fields: gsync.fields(Object.assign(o, { uid: u.uid, email: u.email, name: u.name, login: u.prov || "" })) }) });
         if (!x.ok) throw new Error("report " + x.status);
-        this.q = this.q.filter(y => y.id !== r.id);
+        this.q = this.q.filter(y => y.id !== r.id); if (pic) this.pic(r.id, "");
       }
       this.errs = []; prefs.set("err.log", "[]"); return true;
     } catch (e) { return false; } finally { this.busy = false; }
@@ -312,7 +353,7 @@ function dialog(html, bind) {
   const close = () => { back.hidden = true; box.innerHTML = ""; };
   back.onclick = e => { if (e.target === back) close(); };
   bind(box, close);
-  const f = box.querySelector("input") || box.querySelector(".acts .solid:enabled") || box.querySelector(".acts button");
+  const f = box.querySelector("input:not([hidden])") || box.querySelector(".acts .solid:enabled") || box.querySelector(".acts button");
   if (f) setTimeout(() => f.focus(), 30);
   return close;
 }
@@ -1304,7 +1345,7 @@ const ctl = {
     const now = performance.now(); if (now < R.t0) return;
     this.feedReplay(Math.min(R.n, Math.floor((now - R.t0) * FS / 1000)));
     this.simMark();
-    if (R.i >= R.n && !R.ended) { R.ended = true; setTimeout(() => { if (this.replay === R && R.ended) this.endReplay(true); }, 900); }   // 끝나고 잠깐 둔 뒤 기록으로 돌아간다
+    if (R.i >= R.n && !R.ended && !R.pv) { R.ended = true; setTimeout(() => { if (this.replay === R && R.ended) this.endReplay(true); }, 900); }   // 끝나고 잠깐 둔 뒤 기록으로 돌아간다
   },
   feedReplay(target) {
     const R = this.replay, rec = R.rec;
@@ -2425,7 +2466,7 @@ const settings = {
       ["1. 개인정보 수집 항목 및 이용 목적", "",
         ["로그인 정보", "이메일 주소, 이름, 계정 번호, Google 프로필 이미지", "로그인은 선택입니다.", "사용자 식별과|기록 동기화에 사용합니다.", "Apple의 '나의 이메일 가리기'를 고르면|전달용 주소만 저장합니다."],
         ["측정 기록", "측정값, 측정 시각, 기록 이름, 가져온 파일의 구분값", "로그인하지 않으면|이용자의 기기에만 저장합니다.", "로그인하면 동기화를 위해|서버에도 저장합니다."],
-        ["오류 보고", "오류가 난 화면과 내용, 지나온 화면, 기기 모델, 운영체제, 브라우저, 화면 크기, 앱 설정, 계정 정보, 직접 쓴 설명", "'보내기'를 누른 때만 보냅니다.|오류를 고치는 데 사용합니다."],
+        ["오류 보고", "오류가 난 화면과 내용, 지나온 화면, 기기 모델, 운영체제, 브라우저, 화면 크기, 앱 설정, 계정 정보, 직접 쓴 설명, 첨부한 스크린샷", "'보내기'를 누른 때만 보냅니다.|오류를 고치는 데 사용합니다."],
         ["접속 정보", "IP 주소, 브라우저 정보", "로그인 보호와 부정 이용 방지에 사용합니다."]],
       ["2. 개인정보 보관 · 처리 위탁 및 제3자 제공", "이용자의 개인정보를 제3자에게 판매하거나 제공하지 않습니다. 광고와 이용 분석 도구도 사용하지 않습니다. 기능 제공을 위해 아래 외부 서비스를 연동합니다.",
         ["Google Firebase", "회원 인증, 기록 동기화, 오류 보고 저장"],
@@ -3003,19 +3044,19 @@ const installer = {
 /* ════════════════════════════════════════════════════════════════
    처음 켰을 때: 성능 모드 고르기 (2026-12-29)
    그림이나 영상이 아니라 앱 화면(body)을 그대로 줄여 휴대폰 틀 안에서 돌린다. 고른 단계로 바로 바꿔 그리므로 이 휴대폰에서 끊기는지 눈으로 볼 수 있다.
-   데모 측정 → 자세히 → 기록 목록을 1초씩 되풀이한다. 측정값과 기록은 저장하지 않는다
+   데모 측정(간단히 → 자세히) → 기록 목록 → 연 기록(간단히 → 자세히)을 1.5초씩, 사이에 0.3초 겹쳐 넘기며 되풀이한다. 측정값과 기록은 저장하지 않는다
    ════════════════════════════════════════════════════════════════ */
 const ask = {
-  on: false, el: null, tm: 0, ready: null,
-  STEP: 1000, FROM: 288,                                            // 한 장면 1초 / 되풀이할 때 신호를 시작할 자리 (두 번째 출발 직전)
+  on: false, el: null, tm: 0, id: 0, vt: null, sel: 3, ready: null, ride: null,
+  STEP: 1500, FADE: 300, FROM: 288,                                 // 한 장면을 보여 주는 시간 / 겹쳐 넘기는 시간(index.html과 같은 값) / 되풀이할 때 신호를 시작할 자리 (두 번째 출발 직전)
   NAMES: ["최소", "낮음", "보통", "높음", "극한"],
-  /** 데모 신호 10초: 짧게 한 번 움직이고 섰다가 다시 출발한다 */
-  rec() {
-    const n = 600, vert = new Float32Array(n), lat = new Float32Array(n), lon = new Float32Array(n), w = f => 2 * Math.PI * f;
+  /** 데모 신호 sec초. acc: [가속도, 시작, 끝, 오르내리는 시간], runs: 움직이는 동안(떨림이 있는 구간), k: 떨림 크기 */
+  sig(sec, acc, runs, k = 1) {
+    const n = sec * FS, vert = new Float32Array(n), lat = new Float32Array(n), lon = new Float32Array(n), w = f => 2 * Math.PI * f;
     const hump = (t, a, b, r) => t <= a || t >= b ? 0 : Math.min(1, (1 - Math.cos(Math.PI * Math.min(1, Math.min(t - a, b - t) / r))) / 2);
     for (let i = 0; i < n; i++) {
-      const t = i / FS, run = hump(t, .3, 4.3, .5) + hump(t, 4.8, 10.5, .5);
-      vert[i] = .8 * hump(t, .3, 2, .7) - .8 * hump(t, 2.4, 4.1, .7) + 1.1 * hump(t, 4.8, 7.4, .8) + run * (.05 * Math.sin(w(5.3) * t) + .03 * Math.sin(w(7.1) * t + 1));
+      const t = i / FS, run = k * runs.reduce((q, [a, b]) => q + hump(t, a, b, .5), 0);
+      vert[i] = acc.reduce((q, [v, a, b, r]) => q + v * hump(t, a, b, r), 0) + run * (.05 * Math.sin(w(5.3) * t) + .03 * Math.sin(w(7.1) * t + 1));
       lat[i] = run * (.06 * Math.sin(w(2.3) * t) + .035 * Math.sin(w(4.7) * t + 2)); lon[i] = run * (.04 * Math.sin(w(1.9) * t + 1) + .04 * Math.sin(w(5.9) * t));
     }
     return { vert, lat, lon };
@@ -3027,7 +3068,7 @@ const ask = {
   get view() { const a = this.el && document.querySelector(".app"); return a && a.offsetWidth ? a.getBoundingClientRect().width / a.offsetWidth : 1; },
   /** 앱을 준비하기 전에 틀부터 띄운다 */
   open() {
-    this.on = true; const R = document.documentElement, e = this.el = document.createElement("div");
+    this.on = true; this.sel = lowSpec.pick; const R = document.documentElement, e = this.el = document.createElement("div");
     e.id = "ask"; e.setAttribute("role", "dialog"); e.setAttribute("aria-modal", "true"); e.setAttribute("aria-labelledby", "askT");
     e.innerHTML = `<h2 id="askT">성능 모드를 골라 주세요</h2><p>설정에서 언제든 바꿀 수 있어요.</p><div class="st"><i class="pic"></i></div>
       <div class="sg" role="group" aria-labelledby="askT">${this.NAMES.map((n, i) => `<button data-n="${i + 1}">${n}</button>`).join("")}</div><button class="go">시작하기</button>`;
@@ -3038,7 +3079,7 @@ const ask = {
     this.fit = this.fit.bind(this); addEventListener("resize", this.fit); this.mark(); this.fit();
     if (window.ResizeObserver) { this.ro = new ResizeObserver(this.fit); this.ro.observe(e.querySelector(".st")); }   // 돌리거나 접으면 크기가 몇 번에 나눠 바뀐다
   },
-  mark() { this.el.querySelectorAll(".sg button").forEach(b => { const on = +b.dataset.n === lowSpec.pick; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); },
+  mark() { this.el.querySelectorAll(".sg button").forEach(b => { const on = +b.dataset.n === this.sel; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); },
   /** 휴대폰 틀: 이 화면과 같은 비율로, 남는 자리에 꽉 차게 */
   fit() {
     const st = this.el.querySelector(".st"), pic = st.firstElementChild, B = pic.offsetWidth - pic.clientWidth, W = innerWidth, H = innerHeight;
@@ -3048,27 +3089,58 @@ const ask = {
     const r = pic.getBoundingClientRect(), S = document.documentElement.style;
     S.setProperty("--ax", r.left + B / 2 + "px"); S.setProperty("--ay", r.top + B / 2 + "px"); S.setProperty("--ak", k); S.setProperty("--ar", a / k + "px");
   },
-  play(then) { this.ready = then; ctl.preview(this.rec()); this.loop(0); },
+  play(then) {
+    this.ready = then;
+    this.ride = { ...this.recs[0], rate: FS, ...this.sig(34, [[.72, 2, 5.24, .8], [-.69, 27.5, 30.88, .8]], [[2, 30.88]], .6) };   // 열어 볼 기록: 목록의 첫 기록
+    this.recs[0] = metaOf(this.ride);
+    ctl.preview(this.sig(10, [[.8, .3, 2, .7], [-.8, 2.4, 4.1, .7], [1.1, 4.8, 7.4, .8]], [[.3, 4.3], [4.8, 10.5]]));   // 짧게 한 번 움직이고 섰다가 다시 출발한다
+    this.scene(0);
+    const wait = () => { if (!this.on) return; if ($("#splash")) { this.tm = setTimeout(wait, 50); return; } this.scene(0); this.tm = setTimeout(() => this.loop(1), this.STEP); };   // 시작 그림이 걷힌 뒤부터 센다
+    wait();
+  },
+  /** i번째 장면으로 겹쳐 넘기고, 다 넘어간 뒤 STEP만큼 보여 준다 */
   loop(i) {
-    clearTimeout(this.tm); const R = ctl.replay; if (!this.on || !R) return;
+    clearTimeout(this.tm); if (!this.on || !ctl.replay) return;
+    const id = ++this.id, draw = () => { if (this.on) this.scene(i); };
+    const end = () => { if (!this.on || id !== this.id) return; this.vt = null; this.tm = setTimeout(() => this.loop((i + 1) % 5), this.STEP); };
+    if (document.startViewTransition && !document.hidden) {
+      const t = this.vt = document.startViewTransition(draw);
+      t.ready.catch(() => {}); t.updateCallbackDone.catch(e => setTimeout(() => { throw e; })); t.finished.then(end, end);   // 그리다 난 오류는 오류 보고에 남게 다시 던진다
+      return;
+    }
+    draw(); document.body.animate([{ opacity: 0 }, { opacity: 1 }], this.FADE); this.tm = setTimeout(end, this.FADE);   // 겹치기를 못 하는 브라우저: 새 장면만 서서히
+  },
+  scene(i) {
+    const R = ctl.replay; if (!R) return;
+    this.use(); if (i < 3) this.shut();
     if (i === 0) { home.detail = false; R.paused = true; nav.showPage(1); ctl.seekReplay(this.FROM); }
     if (i === 1) { home.detail = true; home.render(); }
     if (i === 2) { R.paused = true; records._key = ""; $("#recList").innerHTML = ""; nav.showPage(0); }
-    this.tm = setTimeout(() => this.loop((i + 1) % 3), this.STEP);
+    if (i === 3) { detail.rec = this.ride; detail.from = "records"; detail.detail = false; detail.render(); nav.showSheet("record"); $("#detailIn").scrollTop = 0; }
+    if (i === 4) { if (ML.on) { const b = $("#detailIn"), h = b.querySelector(".ml-h"); if (h) b.scrollTop += (h.getBoundingClientRect().top - b.getBoundingClientRect().top) / this.view - 12; } else detail.setDetail(true); }   // 최소 모드의 기록은 한 쪽이라 세부 지표로 내려 보여 준다
+  },
+  /** 열어 둔 기록 닫기 */
+  shut() { if (nav.overlay !== "record") return; detail.detail = false; nav.hideSheet(); },
+  /** 고른 단계를 앱에 적용 */
+  use() {
+    if (this.sel === lowSpec.pick) return;
+    const was = lowSpec.flat(); lowSpec.pick = this.sel; lowSpec.apply();
+    if (ctl.replay && was !== lowSpec.flat()) { applyMode(); gt.apply(); repaint(); }
   },
   choose(n) {
-    if (n === lowSpec.pick) return;
-    const was = lowSpec.flat(); lowSpec.pick = n; lowSpec.apply(); this.mark();
-    if (!ctl.replay) return;                                          // 아직 앱을 준비하는 중
-    if (was !== lowSpec.flat()) { applyMode(); gt.apply(); repaint(); }
-    this.loop(0);
+    if (n === this.sel) return;
+    this.sel = n; this.mark();
+    if (ctl.replay) this.loop(0); else this.use();                    // 아직 앱을 준비하는 중이면 적용만
   },
   done() {
     if (!this.ready) return;                                          // 준비가 끝나기 전에 누른 것은 넘긴다
-    clearTimeout(this.tm); removeEventListener("resize", this.fit); if (this.ro) this.ro.disconnect(); lowSpec.set(lowSpec.pick);
+    clearTimeout(this.tm); removeEventListener("resize", this.fit); if (this.ro) this.ro.disconnect();
+    if (this.vt) { this.vt.skipTransition(); this.vt = null; } this.shut(); this.use(); lowSpec.set(this.sel);
     const R = document.documentElement, then = this.ready; this.ready = null;
     this.on = false; home.detail = false; home.leaving = false; home.layout = ""; ctl.endReplay(false); nav.showPage(1); repaint();
+    charts.clear($("#detailIn")); $("#detailIn").innerHTML = ""; detail.rec = this.ride = null;
     records.render(); settings.perfShow(); if (isNative()) installer.orient();
+    void document.body.offsetWidth;                                   // 전환 효과를 끈 채로 처음 화면을 먼저 앉힌다
     const end = () => { R.classList.remove("ask", "go"); document.body.inert = false; this.el.remove(); this.el = null; nav.moveOrb(); then(); };
     if (lowSpec.n() < 3 || matchMedia("(prefers-reduced-motion: reduce)").matches) return end();
     R.classList.add("go"); setTimeout(end, 460);                      // 틀 속 화면이 커지며 그대로 앱이 된다
