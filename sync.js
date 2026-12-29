@@ -6,12 +6,13 @@
    - 같은 파일: 가져온 파일의 이름과 용량이 모두 같으면 같은 기록으로 보고 하나만 남긴다 (id가 작은 쪽).
    - 지우기: 어느 기기에서 지우든 모든 기기에서 지운다. 서버에는 30일 동안 남겨 '지운 기록'에서 되살릴 수 있다.
    - 고친 기록(이름 바꾸기 등): 나중에 고친 쪽이 이긴다.
+   - 계정 삭제: 서버의 rides(조각 포함)·reports를 모두 지우고 로그인 계정까지 지운다. 이 기기의 기록은 그대로 둔다 (gsync.erase).
    - 신호가 없을 때(엘리베이터 안)는 그대로 쓰고, 신호가 돌아오면 맞춘다.
    - 웹(브라우저)은 Firebase 웹 SDK 팝업 로그인, 안드로이드 앱은 @capacitor-firebase/authentication 네이티브 로그인. 서버 통신은 둘 다 Firestore REST + 로그인 ID 토큰. */
 const FB_SDK = "11.0.2";
 
 const fbauth = {
-  user: null, _web: null, webReady: false,
+  user: null, _web: null, webReady: false, known: false,
   get cfg() { return window.ELM_FIREBASE || {}; },
   get ready() { const c = this.cfg; return !!(c.apiKey && c.projectId && c.appId); },
   get native() { return typeof isNative === "function" && isNative(); },
@@ -37,6 +38,7 @@ const fbauth = {
     try {
       if (this.native) { const r = await this.plug().getCurrentUser(); this.user = r && r.user ? this.pick(r.user) : null; }
       else { const w = await this.webSdk(); this.user = w.au.currentUser ? this.pick(w.au.currentUser) : null; }
+      this.known = true;                                                   // 로그인 상태를 확실히 읽었다 (인터넷이 없어 못 읽은 것과 구분)
     } catch (e) { this.user = null; }
     return this.user;
   },
@@ -50,16 +52,56 @@ const fbauth = {
     }
     if (!this.webReady) { this.webSdk().catch(() => {}); const e = new Error("not-ready"); e.notReady = true; throw e; }
     const { A, au } = await this._web;
-    let prov;
-    if (kind === "apple") { prov = new A.OAuthProvider("apple.com"); prov.addScope("email"); prov.addScope("name"); }
-    else prov = new A.GoogleAuthProvider();
-    const r = await A.signInWithPopup(au, prov);
+    const r = await A.signInWithPopup(au, this.prov(A, kind));
     this.user = this.pick(r.user); return this.user;
   },
+  prov(A, kind) {
+    if (kind !== "apple") return new A.GoogleAuthProvider();
+    const p = new A.OAuthProvider("apple.com"); p.addScope("email"); p.addScope("name"); return p;
+  },
+  /** 계정 삭제 전 본인 확인: 같은 계정으로 한 번 더 로그인한다 (Firebase는 방금 로그인한 사람만 계정을 지울 수 있게 한다).
+      돌려주는 값: Apple 연결을 끊을 때 쓰는 토큰 (Google이면 "") */
+  async reauth() {
+    const u = this.user, apple = /apple\.com/.test(u.prov || "");
+    if (this.native) {
+      const P = this.plug(), r = apple ? await P.signInWithApple() : await P.signInWithGoogle({ useCredentialManager: false });
+      if (r.user.uid !== u.uid) {                                          // 다른 계정을 골랐다: 앱은 이미 그 계정으로 바뀌었으므로 로그아웃한다 (방금 새로 생긴 계정이면 지운다)
+        if (r.additionalUserInfo && r.additionalUserInfo.isNewUser) await P.deleteUser().catch(() => {});
+        await this.signOut(); const e = new Error("user-mismatch"); e.other = true; throw e;
+      }
+      return (apple && r.credential && r.credential.accessToken) || "";
+    }
+    if (!this.webReady) { this.webSdk().catch(() => {}); const e = new Error("not-ready"); e.notReady = true; throw e; }
+    const { A, au } = await this._web, prov = this.prov(A, apple ? "apple" : "google");
+    if (!apple && u.email) prov.setCustomParameters({ login_hint: u.email });
+    const r = await A.reauthenticateWithPopup(au.currentUser, prov), c = apple && A.OAuthProvider.credentialFromResult(r);
+    return (c && c.accessToken) || "";
+  },
+  /** 계정 지우기. 앱 플러그인의 deleteUser는 실패해도 성공처럼 끝나므로 로그인이 풀렸는지로 확인한다. 돌려주는 값: Apple 연결까지 끊었는가 */
+  async remove(token) {
+    let cut = !/apple\.com/.test(this.user.prov || "");
+    try {
+      if (this.native) {
+        const P = this.plug();
+        if (token) cut = await P.revokeAccessToken({ token }).then(() => true, () => false);
+        await P.deleteUser();
+        const r = await P.getCurrentUser(); if (r && r.user) throw new Error("delete-failed");
+      } else {
+        const { A, au } = await this.webSdk();
+        if (token) cut = await A.revokeAccessToken(au, token).then(() => true, () => false);
+        await A.deleteUser(au.currentUser);
+      }
+    } catch (e) { if (!this.gone(e)) throw e; }
+    this.user = null; return cut;
+  },
+  /** 서버에 계정이 이미 없는가 */
+  gone(e) { return /user.not.found|token.expired|user.disabled|invalid.refresh.token|no user record/i.test(String((e && e.code) || "") + " " + String((e && e.message) || "")); },
   async idToken(force) {
-    if (this.native) { const r = await this.plug().getIdToken({ forceRefresh: !!force }); return r && r.token; }
-    const { au } = await this.webSdk();
-    return au.currentUser ? au.currentUser.getIdToken(!!force) : null;
+    try {
+      if (this.native) { const r = await this.plug().getIdToken({ forceRefresh: !!force }); return r && r.token; }
+      const { au } = await this.webSdk();
+      return au.currentUser ? await au.currentUser.getIdToken(!!force) : null;
+    } catch (e) { if (!this.gone(e)) throw e; this.user = null; return null; }   // 다른 기기에서 계정을 지웠다
   },
   /** App Check 토큰: 정식 앱·웹에서 온 요청임을 서버가 확인하게 한다. 못 받으면 null (강제 적용 전에는 토큰 없이도 동작) */
   async appToken() {
@@ -94,7 +136,7 @@ const isCancel = e => !!e && (/cancel|closed|dismiss/i.test(String(e.code || "")
 const gsync = {
   KEEP: 30 * 864e5,                 // 지운 기록을 서버에 남겨 두는 기간
   CH: 700000,                       // 본문 조각 하나의 글자 수
-  busy: false, again: false, timer: 0, state: "", checking: false,
+  busy: false, again: false, timer: 0, state: "", checking: false, erasing: "",
 
   get ready() { return fbauth.ready; },
   get on() { return prefs.get("sync.on", "0") === "1"; },
@@ -111,7 +153,8 @@ const gsync = {
     this.checking = true; this.render();
     fbauth.restore().then(u => {
       this.checking = false;
-      if (u && prefs.get("sync.out", "0") === "1") fbauth.signOut();     // 직접 로그아웃했는데 세션이 남아 있으면 연동을 켜지 않고 다시 로그아웃
+      if (!u && fbauth.known && this.half) this.erased();                                // 계정은 지워졌는데 마무리 전에 앱이 꺼졌다
+      else if (u && prefs.get("sync.out", "0") === "1") fbauth.signOut();     // 직접 로그아웃했는데 세션이 남아 있으면 연동을 켜지 않고 다시 로그아웃
       else if (u) this.on = true;                                        // 로그인 상태가 남아 있으면 연동 켬
       this.render(); if (this.live) this.soon(800);
     });
@@ -138,7 +181,7 @@ const gsync = {
     } finally { clearTimeout(wd); }
     const u = fbauth.user;
     prefs.set("sync.who", u.email || u.name || (kind === "apple" ? "Apple 계정" : "Google 계정"));
-    prefs.set("sync.out", "0");
+    prefs.set("sync.out", "0"); prefs.set("sync.half", "0");
     this.on = true; this.render(); toast("로그인했어요. 동기화할게요.");
     this.run();
   },
@@ -148,6 +191,74 @@ const gsync = {
     const ok = await fbauth.signOut();
     this.on = false; this.state = ""; this.render();
     toast(ok ? "로그아웃했어요." : "로그아웃을 끝내지 못했어요. 이 기기에서는 동기화를 껐고, 다음 실행 때 다시 시도할게요.", ok ? undefined : 6000);
+  },
+  /* ───── 계정 삭제 (2026-12-29, 사용자 요청) ─────
+     본인 확인 → 맞추기 세우기 → 서버의 기록·지운 기록·오류 보고 → Apple 연결 → 계정 순서. 이 기기의 기록은 건드리지 않는다.
+     중간에 끊기면 sync.half = "1"로 남아 맞추기가 서 있고(지운 기록을 다시 올리지 않게), 다시 누르면 이어서 지운다 */
+  get half() { return prefs.get("sync.half", "0") === "1"; },
+  askErase() {
+    if (this.erasing) return;
+    if (!navigator.onLine) { toast("인터넷에 연결한 뒤 계정을 삭제해 주세요."); return; }
+    dialog(`<h3>계정을 삭제할까요?</h3><p>${phr("지운 계정과 서버의 기록은|되돌릴 수 없어요.")}</p>
+      <dl class="rep"><dt>지워요</dt><dd>${phr("서버의 기록과 지운 기록,|보낸 오류 보고,|로그인 계정")}</dd><dt>남아요</dt><dd>이 기기의 기록</dd></dl>
+      <p>${phr("본인 확인을 위해|한 번 더 로그인해요.")}</p>
+      <div class="acts"><button id="dN">취소</button><button class="warn" id="dY">계정 삭제</button></div>`, (b, close) => {
+      b.querySelector("#dN").onclick = close;
+      b.querySelector("#dY").onclick = () => { close(); this.erase(); };   // 누른 그 순간에 로그인 창을 열어야 막히지 않는다
+    });
+  },
+  async erase() {
+    let tok;
+    try { tok = await fbauth.reauth(); }
+    catch (e) {
+      if (fbauth.gone(e)) { this.erased(); toast("이미 삭제된 계정이에요. 로그아웃했어요."); }
+      else if (e && e.notReady) toast("로그인을 준비하고 있어요. 잠시 뒤 다시 눌러 주세요.");
+      else if (e && e.other) { this.on = false; this.state = ""; this.render(); toast("다른 계정을 골라 삭제를 멈추고 로그아웃했어요. 지울 계정으로 다시 로그인해 주세요.", 6000); }
+      else if (/mismatch/.test(String(e && e.code))) toast("지금 로그인한 계정과 달라요. 같은 계정을 골라 주세요.", 5000);
+      else toast(isCancel(e) ? "계정 삭제를 취소했어요." : "본인 확인을 하지 못했어요. 계정은 그대로 있어요.\n" + String((e && (e.code || e.message)) || "").slice(0, 120), 6000);
+      return;
+    }
+    this.erasing = "계정을 지우고 있어요..."; prefs.set("sync.half", "1"); clearTimeout(this.timer); this.again = false; this.render();
+    try {
+      while (this.busy || report.busy) await new Promise(res => setTimeout(res, 100));   // 하던 맞추기는 다음 요청에서 멈춘다 (api)
+      await this.wipe();
+      const cut = await fbauth.remove(tok);
+      this.erased();
+      toast("계정을 삭제했어요. 이 기기의 기록은 그대로 있어요." + (cut ? "" : "\nApple 연결은 Apple 계정 설정에서 끊어 주세요."), 6000);
+    } catch (e) { this.erasing = ""; this.render(); toast("계정 삭제를 끝내지 못했어요. 연결을 확인하고 다시 눌러 주세요.", 6000); }
+  },
+  /** 서버에 둔 것 모두 지우기. 이 기기의 기록 번호로도 한 번 지워 예전 버전이 올리다 끊긴 조각까지 없애고, 지우는 사이 다른 기기가 올린 것이 없는지 다시 본다 */
+  async wipe() {
+    const DEL = { method: "DELETE" }, enc = encodeURIComponent;
+    const names = async path => {
+      const out = []; let pt = "";
+      do {
+        const r = await (await this.api(`${path}?pageSize=300&mask.fieldPaths=rid${pt ? "&pageToken=" + enc(pt) : ""}`)).json();
+        for (const d of r.documents || []) out.push(enc(d.name.split("/").pop()));
+        pt = r.nextPageToken || "";
+      } while (pt);
+      return out;
+    };
+    const each = async (list, fn) => {                                  // 여섯 개씩. 하나가 실패하면 나머지도 멈춘 뒤에 알린다
+      let i = 0, bad = null;
+      await Promise.all(Array.from({ length: 6 }, async () => { while (!bad && i < list.length) try { await fn(list[i++]); } catch (e) { bad = e; } }));
+      if (bad) throw bad;
+    };
+    for (let k = 0; k < 4; k++) {
+      const rides = await names("/rides"), reps = await names("/reports"); let n = 0;
+      if (!k) for (const id of [...(await store.list()).map(m => m.id), ...Object.keys(this.dead)].map(enc)) if (!rides.includes(id)) rides.push(id);
+      const all = rides.length + reps.length; if (!all) return;
+      const did = () => { this.erasing = `계정을 지우고 있어요 · ${++n}/${all}`; this.render(); };
+      await each(rides, async id => { await each(await names(`/rides/${id}/parts`), x => this.api(`/rides/${id}/parts/${x}`, DEL)); await this.api(`/rides/${id}`, DEL); did(); });
+      await each(reps, async id => { await this.api(`/reports/${id}`, DEL); did(); });
+    }
+    throw new Error("not-empty");
+  },
+  /** 계정이 없어진 뒤 이 기기에 남은 로그인·동기화 정보 지우기 */
+  erased() {
+    fbauth.user = null; this.erasing = ""; this.state = ""; this.on = false;
+    for (const [k, v] of [["sync.half", "0"], ["sync.out", "1"], ["sync.who", ""], ["sync.dead", "{}"], ["sync.last", "0"], ["rep.q", "[]"], ["rep.sweep", "0"]]) prefs.set(k, v);
+    this.render();
   },
   /** '지금 맞추기' */
   async now() {
@@ -167,6 +278,7 @@ const gsync = {
   url(path) { return `https://firestore.googleapis.com/v1/projects/${fbauth.cfg.projectId}/databases/(default)/documents/users/${fbauth.user.uid}${path}`; },
   async api(path, opt, retry = true) {
     if (!fbauth.user) { const e = new Error("auth"); e.auth = true; throw e; }
+    if (this.erasing && this.busy) throw new Error("erasing");          // 계정을 지우는 중: 하던 맞추기를 멈춘다
     const tok = await fbauth.idToken(!retry);
     if (!tok) { const e = new Error("auth"); e.auth = true; throw e; }
     opt = opt || {};
@@ -198,7 +310,9 @@ const gsync = {
   async upload(rec) {
     const id = rec.id, { s, z } = await zipText(packRec(rec));
     const n = Math.max(1, Math.ceil(s.length / this.CH));
-    let old = 0; try { const m = await this.getMeta(id); old = m ? +m.n || 0 : 0; } catch (e) { /* 새 기록 */ }
+    let old = 0, m; try { m = await this.getMeta(id); old = m ? +m.n || 0 : 0; } catch (e) { /* 새 기록 */ }
+    if (m === null)                                                    // 처음 올리는 기록: 빈 요약(rid 없음)을 먼저 둔다. 올리다 끊겨도 조각을 찾아 지울 수 있게 (요약 없는 조각은 목록에 나오지 않는다)
+      await this.api(`/rides/${id}`, { method: "PATCH", body: JSON.stringify({ fields: this.fields({ rid: "", upd: Date.now() }) }) });
     for (let k = 0; k < n; k++)                                        // 본문 조각을 먼저, 요약은 맨 마지막에 (요약이 있으면 본문이 다 올라간 것)
       await this.api(`/rides/${id}/parts/${k}`, { method: "PATCH", body: JSON.stringify({ fields: this.fields({ s: s.slice(k * this.CH, (k + 1) * this.CH) }) }) });
     await this.api(`/rides/${id}`, { method: "PATCH", body: JSON.stringify({ fields: this.fields(Object.assign(this.props(rec), { n, z: z ? 1 : 0 })) }) });
@@ -230,7 +344,7 @@ const gsync = {
 
   /* ───── 맞추기 ───── */
   async run() {
-    if (!this.on || !fbauth.ready) return;
+    if (!this.on || !fbauth.ready || this.erasing || this.half) return;
     if (this.busy) { this.again = true; return; }
     if (!navigator.onLine) { this.setState("offline"); return; }
     if (!fbauth.user) { this.setState("need"); return; }
@@ -242,9 +356,12 @@ const gsync = {
       for (const f of await this.listRemote()) {
         const p = f.appProperties || {};
         if (p.rid) R.set(p.rid, { id: f.id, upd: +p.upd || 0, del: +p.del || 0, key: p.key || "" });
+        else if (now - (+p.upd || 0) > 864e5) await this.drop(f.id);   // 올리다 끊긴 지 하루가 지난 빈 요약과 조각
       }
       const metas = await store.list();
       const L = new Map(metas.map(m => [m.id, m]));
+      // 맞춘 적 있는 기록이 서버에 없다: 다른 기기에서 계정을 지웠을 수 있다. 로그인은 최대 1시간 더 살아 있어 그대로 두면 기록을 다시 올리게 되므로, 계정이 있는지 먼저 묻는다
+      if (metas.some(m => !R.has(m.id) && !this.dead[m.id] && (m.updatedAt || 0) < this.last) && !(await fbauth.idToken(true))) { const e = new Error("auth"); e.auth = true; throw e; }
       // 같은 파일(이름+용량)이면 id가 가장 작은 기록만 남긴다 — 두 기기가 같은 답을 내도록
       const owner = new Map();
       const vote = (key, rid) => { if (key && (!owner.has(key) || rid < owner.get(key))) owner.set(key, rid); };
@@ -327,7 +444,7 @@ const gsync = {
     const card = $("#syncCard"); if (!card) return;
     const desc = $("#syncDesc"), login = $("#syncLogin"), acts = $("#syncActs"), icons = $("#syncIcons");   // 동기화 상태는 설정에서만 보여 준다 (2026-11-25)
     const live = this.live;
-    icons.hidden = !live;
+    icons.hidden = !live || !!this.erasing || this.half;
     $("#syncNow").classList.toggle("spin", this.state === "busy");      // 동기화 중: 새로 고침 아이콘이 돈다
     const t = this.last ? fmtClock(this.last) : "";
     if (!fbauth.ready) { desc.textContent = "준비 중이에요. Firebase 설정을 넣으면 로그인할 수 있어요."; login.hidden = true; acts.hidden = true; }
@@ -344,8 +461,8 @@ const gsync = {
         : this.state === "offline" ? "신호가 돌아오면 동기화해요"
         : this.state === "need" ? "다시 로그인해 주세요"
         : t ? `${t}에 동기화됨` : "로그인됨";
-      desc.textContent = `${who ? who + " · " : ""}${st}`;
-      login.hidden = true; acts.hidden = false;
+      desc.textContent = this.erasing || (this.half ? "계정 삭제가 끝나지 않았어요. 다시 눌러 주세요." : `${who ? who + " · " : ""}${st}`);
+      login.hidden = true; acts.hidden = !!this.erasing;
     }
   },
 };
