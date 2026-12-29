@@ -245,12 +245,13 @@ const report = {
   /* ───── 화면 ───── */
   async open() {
     const where = this.where(), dv = await this.device(), u = fbauth.user, e = this.errs[this.errs.length - 1], who = u && (u.email || u.name || prefs.get("sync.who", ""));
+    const off = e ? "" : " disabled";   // 저장된 오류가 없으면 보내지 못한다 (2026-12-29, 사용자 요청)
     const row = (k, v, s) => `<dt>${k}</dt><dd>${esc(v)}${s ? `<small>${esc(s)}</small>` : ""}</dd>`;
     dialog(`<h3 class="rep-h"><i class="sos">${this.ICON}</i>오류 보고</h3>
       <div class="rep-in"><dl class="rep">${row("화면", where)}${row("오류", e ? e.m : "저장된 오류가 없습니다.", e ? `${e.at || e.w}${this.errs.length > 1 ? ` 외 ${this.errs.length - 1}건` : ""}` : "")}${row("기기", dv.model, `${dv.os} · ${dv.browser} · ${innerWidth}×${innerHeight}`)}${row("앱", `elMotion ${APP_VERSION}`, this.setup())}${row("계정", who || "로그인하지 않았습니다.")}</dl>
-      <textarea id="repTxt" maxlength="500" rows="3" placeholder="어떤 문제가 있었나요?" aria-label="문제 설명"></textarea></div>
-      <p class="rep-n">${phr(u ? "위 내용을 개발자에게 보냅니다.|90일이 지나면 지웁니다." : "로그인하면 위 내용을|개발자에게 보냅니다.")}</p>
-      <div class="acts"><button id="dN">취소</button><button class="solid" id="repGo">${u ? "보내기" : "로그인하고 보내기"}</button></div>`, (b, close) => {
+      <textarea id="repTxt" maxlength="500" rows="3" placeholder="어떤 문제가 있었나요?" aria-label="문제 설명"${off}></textarea></div>
+      <p class="rep-n">${phr(!e ? "오류가 생기면|보낼 수 있습니다." : u ? "위 내용을 개발자에게 보냅니다.|90일이 지나면 지웁니다." : "로그인하면 위 내용을|개발자에게 보냅니다.")}</p>
+      <div class="acts"><button id="dN">취소</button><button class="solid" id="repGo"${off}>${u || !e ? "보내기" : "로그인하고 보내기"}</button></div>`, (b, close) => {
       b.querySelector("#dN").onclick = close;
       b.querySelector("#repGo").onclick = () => { const text = b.querySelector("#repTxt").value.trim(); close(); this.send(where, dv, text); };
     });
@@ -306,7 +307,7 @@ function dialog(html, bind) {
   const close = () => { back.hidden = true; box.innerHTML = ""; };
   back.onclick = e => { if (e.target === back) close(); };
   bind(box, close);
-  const f = box.querySelector("input") || box.querySelector(".acts .solid") || box.querySelector(".acts button");
+  const f = box.querySelector("input") || box.querySelector(".acts .solid:enabled") || box.querySelector(".acts button");
   if (f) setTimeout(() => f.focus(), 30);
   return close;
 }
