@@ -442,6 +442,7 @@ const gsync = {
   setState(s) { this.state = s; this.render(); },
   render() {
     const card = $("#syncCard"); if (!card) return;
+    if (window.ELM_BETA) { card.hidden = true; return; }                  // 베타판: 로그인 없음
     const desc = $("#syncDesc"), login = $("#syncLogin"), acts = $("#syncActs"), icons = $("#syncIcons");   // 동기화 상태는 설정에서만 보여 준다 (2026-11-25)
     const live = this.live;
     icons.hidden = !live || !!this.erasing || this.half;

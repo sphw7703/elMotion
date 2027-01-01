@@ -1,0 +1,6 @@
+{
+  // 로그인 없는 베타판 (별도 주소). 빌드: bash tools/build-web.sh beta · 배포: npx wrangler deploy -c wrangler.beta.jsonc
+  "name": "elmotion-beta",
+  "compatibility_date": "2025-12-01",
+  "assets": { "directory": "./www" }
+}

@@ -5,6 +5,9 @@
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
 const APP_VERSION = "0.19.20";
+/* 베타판(로그인 없음, 2027-01-01 사용자 요청): tools/build-web.sh beta가 firebase-config.js 자리에 이 표시를 넣는다. 서버로는 아무것도 보내지 않는다 */
+const BETA = !!window.ELM_BETA;
+const MAIL = "sphw7703@gmail.com";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
 const CUT = Math.round(Core.P.CUT_SEC * FS);
@@ -278,7 +281,7 @@ const report = {
     const PIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l4.6-4 3.4 2.8 3.2-3.3 5 4.4"/></svg>';
     const row = (k, v, s) => `<dt>${k}</dt><dd>${esc(v)}${s ? `<small>${esc(s)}</small>` : ""}</dd>`;
     dialog(`<h3 class="rep-h"><i class="sos">${this.ICON}</i>오류 보고</h3>
-      <div class="rep-in"><dl class="rep">${row("화면", where)}${row("오류", e ? e.m : "저장된 오류가 없습니다.", e ? `${e.at || e.w}${this.errs.length > 1 ? ` 외 ${this.errs.length - 1}건` : ""}` : "")}${row("기기", dv.model, `${dv.os} · ${dv.browser} · ${innerWidth}×${innerHeight}`)}${row("앱", `elMotion ${APP_VERSION}`, this.setup())}${row("계정", who || "로그인하지 않았습니다.")}</dl>
+      <div class="rep-in"><dl class="rep">${row("화면", where)}${row("오류", e ? e.m : "저장된 오류가 없습니다.", e ? `${e.at || e.w}${this.errs.length > 1 ? ` 외 ${this.errs.length - 1}건` : ""}` : "")}${row("기기", dv.model, `${dv.os} · ${dv.browser} · ${innerWidth}×${innerHeight}`)}${row("앱", `elMotion ${APP_VERSION}`, this.setup())}${BETA ? "" : row("계정", who || "로그인하지 않았습니다.")}</dl>
       <div class="rep-p"><button id="repPic"><i>${PIC}</i><span></span></button><button id="repX" aria-label="스크린샷 빼기">✕</button></div><input type="file" id="repIn" accept="image/*" hidden>
       <textarea id="repTxt" maxlength="500" rows="3" placeholder="어떤 문제가 있었나요?" aria-label="문제 설명"></textarea></div>
       <p class="rep-n"></p>
@@ -286,8 +289,8 @@ const report = {
       const q = s => b.querySelector(s), go = q("#repGo"), inp = q("#repIn");
       const mark = () => {
         const on = !!(e || shot);
-        go.disabled = q("#repTxt").disabled = !on; go.textContent = u || !on ? "보내기" : "로그인하고 보내기";
-        q(".rep-n").innerHTML = phr(!on ? "스크린샷을 첨부하면|보낼 수 있습니다." : u ? "위 내용을 개발자에게 보냅니다.|90일이 지나면 지웁니다." : "로그인하면 위 내용을|개발자에게 보냅니다.");
+        go.disabled = q("#repTxt").disabled = !on; go.textContent = BETA || u || !on ? "보내기" : "로그인하고 보내기";
+        q(".rep-n").innerHTML = phr(!on ? "스크린샷을 첨부하면|보낼 수 있습니다." : BETA ? "메일이나 공유 창이 열리면|직접 보내 주세요." : u ? "위 내용을 개발자에게 보냅니다.|90일이 지나면 지웁니다." : "로그인하면 위 내용을|개발자에게 보냅니다.");
         q("#repPic i").innerHTML = shot ? `<img src="${shot}" alt="">` : PIC; q("#repPic span").innerHTML = shot ? phr("스크린샷을|첨부했습니다.") : "스크린샷 첨부"; q("#repX").hidden = !shot;
       };
       mark();
@@ -304,10 +307,31 @@ const report = {
     const hm = t => new Date(t).toLocaleTimeString("ko-KR", { hour12: false });
     const r = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), where, text, ver: APP_VERSION, setup: this.setup(), model: dv.model, os: dv.os, browser: dv.browser, screen: dv.screen, ua: dv.ua,
       errs: this.errs.map(e => `[${new Date(e.t).toISOString()}] ${e.w}${e.n > 1 ? ` ×${e.n}` : ""}\n${e.m}\n${e.s}`).join("\n\n"), trail: this.trail.map(x => `${hm(x.t)} ${x.w}`).join("\n") };
+    if (BETA) { this.hand(r, shot); return; }
     if (shot) { r.pic = 1; await this.pic(r.id, shot); }
     this.q = [...this.q, r];
     if (!fbauth.user) { toast("로그인하면 보고를 보냅니다."); nav.go(2); setTimeout(() => $("#syncCard").scrollIntoView({ block: "center" }), 350); return; }
     toast(await this.flush() ? "오류 보고를 보냈습니다." : navigator.onLine ? "보고를 보내지 못했습니다. 다음에 다시 보냅니다." : "신호가 돌아오면 보냅니다.");
+  },
+
+  /* ───── 베타판: 메일·공유로 직접 보내기 (서버 없음) ─────
+     공유와 메일 창은 '보내기'를 누른 그 순간에 열어야 막히지 않으므로 여기까지 await를 두지 않는다 */
+  hand(r, shot) {
+    const head = `elMotion 베타 ${r.ver} 오류 보고`;
+    const body = [`받는 곳: ${MAIL}`, `화면: ${r.where}`, `설명: ${r.text || "-"}`, `기기: ${r.model} · ${r.os} · ${r.browser} · ${r.screen}`, `설정: ${r.setup}`, "", r.errs || "저장된 오류 없음", "", "지나온 화면", r.trail].join("\n");
+    const done = () => { this.errs = []; prefs.set("err.log", "[]"); };
+    const mail = () => {
+      if (navigator.clipboard) navigator.clipboard.writeText(body).catch(() => {});
+      location.href = `mailto:${MAIL}?subject=${encodeURIComponent(head)}&body=${encodeURIComponent(body.slice(0, 700))}`;
+      toast(`메일 앱이 열리지 않으면\n${MAIL}\n으로 보내 주세요.${shot ? "\n스크린샷은 직접 첨부해 주세요." : ""}`, 9000);
+    };
+    if (shot && navigator.canShare) {
+      const b = atob(shot.split(",")[1]), u8 = new Uint8Array(b.length);
+      for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i);
+      const data = { title: head, text: body, files: [new File([u8], "elmotion-screenshot.jpg", { type: "image/jpeg" })] };
+      if (navigator.canShare(data)) { navigator.share(data).then(done).catch(e => { if (e.name !== "AbortError") mail(); }); return; }
+    }
+    mail();
   },
 
   /* ───── 보내기 ───── */
@@ -2450,7 +2474,7 @@ const settings = {
     document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => {
       if (ctl.state === "measure") { toast("측정 중에는 측정 방식을 바꿀 수 없어요."); return; }
       prefs.set("mode", b.dataset.mode); ctl.state = "idle"; ctl.progress = 0; this.renderMode(); home.layout = ""; home.render(); });
-    const MAIL = "sphw7703@gmail.com", SINCE = "2026년 12월 29일";   // 시행일: 약관·방침 내용을 바꿔 배포하면 그날로 고친다
+    const SINCE = BETA ? "2027년 1월 1일" : "2026년 12월 29일";   // 시행일: 약관·방침 내용을 바꿔 배포하면 그날로 고친다
     // 베타 약관 (2026-12-29 사용자 선택 1안): 저장 위치와 30일 보관은 sync.js와 맞춘다
     const TERMS = [
       ["베타 버전", "시험 중인 베타 버전입니다.|기능과 화면은 예고 없이 바뀔 수 있습니다.", "오류로 기록이 사라질 수 있습니다.|중요한 기록은 파일로 내보내 보관해야 합니다."],
@@ -2485,6 +2509,27 @@ const settings = {
         ["보호책임자", "로엔"], ["이메일", MAIL], ["침해 신고와 상담", "국번 없이 118, 개인정보침해 신고센터"],
         ["시행일", SINCE, "내용이 바뀌면|시행 7일 전에 앱에서 알립니다."]],
     ];
+    if (BETA) {   // 로그인·서버가 없는 베타판의 글
+      TERMS.splice(2, TERMS.length,
+        ["기록 보관", "기록은 이 기기에만 저장합니다.|다른 기기와 맞춰지지 않습니다.", "앱이나 브라우저 데이터를 지우면|함께 지워집니다.", "아이폰 사파리는 오래 열지 않은|사이트의 기록을 지울 수 있습니다."],
+        ["오류 보고", "비상벨에서 메일이나 공유로|직접 보낸 때만|개발자에게 전달됩니다."]);
+      const contact = PRIVACY[3];
+      contact[1] = "개인정보의 열람, 정정, 삭제, 처리 정지 요청과 문의는 아래 연락처로 받습니다. 법정대리인도 요청할 수 있습니다.";
+      PRIVACY.splice(0, PRIVACY.length,
+        ["1. 개인정보 수집 항목 및 이용 목적", "베타 버전은 로그인이 없습니다.",
+          ["측정 기록", "측정값, 측정 시각, 기록 이름, 가져온 파일의 구분값", "이용자의 기기에만 저장합니다.|개발자에게 보내지 않습니다."],
+          ["오류 보고", "오류가 난 화면과 내용, 지나온 화면, 기기 모델, 운영체제, 브라우저, 화면 크기, 앱 설정, 직접 쓴 설명, 첨부한 스크린샷, 보낸 사람의 메일 주소", "이용자가 직접 보낸 때만 받습니다.|오류를 고치는 데 사용합니다."],
+          ["접속 정보", "IP 주소, 브라우저 정보", "웹 화면 제공과|부정 접속 방지에 사용합니다."]],
+        ["2. 개인정보 보관 · 처리 위탁 및 제3자 제공", "이용자의 개인정보를 제3자에게 판매하거나 제공하지 않습니다. 광고와 이용 분석 도구도 사용하지 않습니다. 기능 제공을 위해 아래 외부 서비스를 연동합니다.",
+          ["Cloudflare", "웹 화면 제공"],
+          ["Google Gmail", "오류 보고 메일 수신과 보관"],
+          ["국외 이전", "오류 보고 메일과 접속 정보는 국외에 있는 Google과 Cloudflare 서버에서 처리될 수 있습니다."]],
+        ["3. 개인정보 보유 기간 및 파기", "개발자가 받은 개인정보는 보유 기간이 지나면 복구할 수 없게 파기합니다.",
+          ["오류 보고 메일", "받은 날부터 90일 안에 지웁니다."],
+          ["삭제 요청", "아래 이메일로 요청할 수 있습니다."],
+          ["기기의 정보", "앱이나 브라우저 데이터를 지우면 없어집니다."]],
+        contact);
+    }
     const paper = (t, body) => dialog(`<h3>${t}</h3><div class="terms" tabindex="0">${body}</div>
       <div class="acts"><button class="solid" id="dOk">확인</button></div>`, (b, close) => { b.querySelector("#dOk").onclick = close; });
     $("#btnPriv").onclick = () => paper("개인정보 처리방침", PRIVACY.map(([h, lead, ...L]) => `<h4>${h}</h4>${lead ? `<p>${lead}</p>` : ""}<ul>${L.map(([k, first, ...more]) => `<li><b>${k}:</b> ${/\./.test(first) ? first : first.split(", ").map(x => `<span class="ph">${x}</span>`).join(", ")}${more.map(x => `<span class="ln">${phr(x)}</span>`).join("")}</li>`).join("")}</ul>`).join(""));
@@ -2629,11 +2674,11 @@ const help = {
       !ML.on && { s: 1, t: "간단히 · 자세히", h: ill.detail, p: ["위로 쓸면|자세히 화면이 열립니다.", "맨 아래에서 한 번 더 쓸면|돌아갑니다."] },
       { s: 1, t: "이름과 검색", h: ill.search, p: ["길게 누르면|이름을 바꿀 수 있습니다.", "돋보기로|이름이나 초성을 검색합니다."] },
       { s: 1, t: "파일 가져오기", h: ill.imp, p: ["CSV, TXT 파일을|가져옵니다.", "같은 파일은|한 번만 가져옵니다."] },
-      { s: 1, t: "내보내기 · 삭제", h: ill.sel, p: [ML.on ? "'선택'을 누르고|기록을 고릅니다." : "'선택'을 누르고|처음과 끝 기록을 고릅니다.", "로그인하지 않았다면|삭제한 기록은 되돌릴 수 없습니다."] },
+      { s: 1, t: "내보내기 · 삭제", h: ill.sel, p: [ML.on ? "'선택'을 누르고|기록을 고릅니다." : "'선택'을 누르고|처음과 끝 기록을 고릅니다.", BETA ? "삭제한 기록은|되돌릴 수 없습니다." : "로그인하지 않았다면|삭제한 기록은 되돌릴 수 없습니다."] },
       { s: 2, t: "테마", h: ill.theme, p: ["라이트, 다크, 시스템 중에서|고릅니다."] },
       { s: 2, t: "측정 방식 · 데모", h: ill.mode, p: ["측정 방식은|자동과 수동입니다.", "데모는 센서 없이|화면을 미리 봅니다."] },
       { s: 2, t: "성능 모드", h: ill.perf, p: ["다섯 단계 중에서 고릅니다.", "화면이 버벅이면|단계를 낮춥니다."] },
-      { s: 2, t: "로그인과 동기화", h: ill.sync, p: ["로그인하면|기기끼리 기록을 맞춥니다.", "지운 기록은|30일 동안 보관합니다."] },
+      !BETA && { s: 2, t: "로그인과 동기화", h: ill.sync, p: ["로그인하면|기기끼리 기록을 맞춥니다.", "지운 기록은|30일 동안 보관합니다."] },
       { s: -1, t: "도움이 필요하면", h: ill.qm, p: ["? 버튼을 누르면|이 설명이 나옵니다."] },
     ].filter(Boolean);
     this.P = P; this.N = P.length; this.sec = sec;
@@ -3174,7 +3219,7 @@ const ask = {
   if (theme.mq) theme.mq.addEventListener("change", () => { if (theme.pref === "system") theme.apply(); });
   await store.open();
   settings.init();
-  { const v = $("#appVer"); if (v) { v.textContent = APP_VERSION; v.onclick = () => owner.dialog(); } }   // 버전 글자: 주인 코드 입력
+  { const v = $("#appVer"); if (v) { v.textContent = (BETA ? "베타 " : "") + APP_VERSION; v.onclick = () => owner.dialog(); } }   // 버전 글자: 주인 코드 입력
   ctl.init();
   glassGuard.check();
   nav.init();

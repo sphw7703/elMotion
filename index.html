@@ -312,6 +312,8 @@ canvas.chart { display: block; width: 100%; height: 150px; touch-action: pan-y; 
 .demo-btns { display: flex; gap: 6px; flex: none; }
 /* 기기 연동 (2026-11-25) */
 #syncCard [hidden] { display: none !important; }
+/* 베타판(로그인 없음): 기기 연동 카드를 숨기면 '기록' 칸이 비므로 제목까지 숨긴다 (영상 만들기 카드가 열리면 다시 보인다) */
+.set-h:has(+ .set-group > #syncCard[hidden] + #vdevCard[hidden]), .set-group:has(> #syncCard[hidden] + #vdevCard[hidden]) { display: none !important; }
 .sync-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .sync-icons { display: flex; gap: 8px; flex: none; }
 .sync-login { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
