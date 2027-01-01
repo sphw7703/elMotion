@@ -276,23 +276,20 @@ const report = {
     if (store.db) await store.req("rides", "readwrite", s => shot ? s.put({ id: key, shot }) : s.delete(key)).catch(() => {});
   },
 
-  /* ───── 화면 ───── */
+  /* ───── 화면 ─────
+     첨부와 문제 적는 칸만 보인다 (2027-01-02 사용자 지시). 화면·오류·기기·앱·계정 정보는 보이지 않지만, 보낸 보고에는 그대로 담겨 개발자가 본다 (send) */
   async open() {
-    const where = this.where(), dv = await this.device(), u = fbauth.user, e = this.errs[this.errs.length - 1], who = u && (u.email || u.name || prefs.get("sync.who", ""));
+    const where = this.where(), dv = await this.device(), u = fbauth.user, e = this.errs[this.errs.length - 1];
     let shot = "";   // 저장된 오류도 스크린샷도 없으면 보내지 못한다 (2026-12-29, 사용자 요청)
     const PIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l4.6-4 3.4 2.8 3.2-3.3 5 4.4"/></svg>';
-    const row = (k, v, s) => `<dt>${k}</dt><dd>${esc(v)}${s ? `<small>${esc(s)}</small>` : ""}</dd>`;
     dialog(`<h3 class="rep-h"><i class="sos">${this.ICON}</i>오류 보고</h3>
-      <div class="rep-in"><dl class="rep">${row("화면", where)}${row("오류", e ? e.m : "저장된 오류가 없습니다.", e ? `${e.at || e.w}${this.errs.length > 1 ? ` 외 ${this.errs.length - 1}건` : ""}` : "")}${row("기기", dv.model, `${dv.os} · ${dv.browser} · ${innerWidth}×${innerHeight}`)}${row("앱", `elMotion ${APP_VERSION}`, this.setup())}${BETA ? "" : row("계정", who || "로그인하지 않았습니다.")}</dl>
-      <div class="rep-p"><button id="repPic"><i>${PIC}</i><span></span></button><button id="repX" aria-label="스크린샷 빼기">✕</button></div><input type="file" id="repIn" accept="image/*" hidden>
+      <div class="rep-in"><div class="rep-p"><button id="repPic"><i>${PIC}</i><span></span></button><button id="repX" aria-label="스크린샷 빼기">✕</button></div><input type="file" id="repIn" accept="image/*" hidden>
       <textarea id="repTxt" maxlength="500" rows="3" placeholder="어떤 문제가 있었나요?" aria-label="문제 설명"></textarea></div>
-      <p class="rep-n"></p>
       <div class="acts"><button id="dN">취소</button><button class="solid" id="repGo"></button></div>`, (b, close) => {
       const q = s => b.querySelector(s), go = q("#repGo"), inp = q("#repIn");
       const mark = () => {
         const on = !!(e || shot);
         go.disabled = q("#repTxt").disabled = !on; go.textContent = BETA || u || !on ? "보내기" : "로그인하고 보내기";
-        q(".rep-n").innerHTML = phr(!on ? "스크린샷을 첨부하면|보낼 수 있습니다." : BETA ? "메일이나 공유 창이 열리면|직접 보내 주세요." : u ? "위 내용을 개발자에게 보냅니다.|90일이 지나면 지웁니다." : "로그인하면 위 내용을|개발자에게 보냅니다.");
         q("#repPic i").innerHTML = shot ? `<img src="${shot}" alt="">` : PIC; q("#repPic span").innerHTML = shot ? phr("스크린샷을|첨부했습니다.") : "스크린샷 첨부"; q("#repX").hidden = !shot;
       };
       mark();
