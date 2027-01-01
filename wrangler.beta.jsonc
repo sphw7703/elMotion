@@ -1,6 +1,7 @@
 {
-  // 로그인 없는 베타판 (별도 주소). 빌드: bash tools/build-web.sh beta · 배포: npx wrangler deploy -c wrangler.beta.jsonc
+  // 로그인 없는 베타판 (별도 주소). 초대한 사람만: 대시보드의 Cloudflare Access (버전별 미리보기 주소는 끈다). 빌드: bash tools/build-web.sh beta · 배포: npx wrangler deploy -c wrangler.beta.jsonc
   "name": "elmotion-beta",
   "compatibility_date": "2025-12-01",
+  "preview_urls": false,
   "assets": { "directory": "./www" }
 }

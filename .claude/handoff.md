@@ -56,6 +56,7 @@
 - 사용자 지시: 로그인 기능을 뺀 베타판을 따로 만든다(2주 웹 베타). Apple Developer 계정 없음. 본 앱은 로그인 그대로.
 - 같은 코드에서 `bash tools/build-web.sh beta` → `window.ELM_BETA`(app.js `BETA`). 기기 연동 카드·로그인 도움말 숨김, 약관·처리방침 베타판 글, 오류 보고는 서버 없이 공유(스크린샷)·mailto(`report.hand`). 앱 이름 'elMotion 베타'. 배포 설정 `wrangler.beta.jsonc`(별도 Worker `elmotion-beta`, 사용자가 Cloudflare에서 만들어야 함).
 - 테스트본 https://claude.ai/artifact/QbPCUh56WrKQfJA81qqmkr (센서·공유·메일은 아티팩트 안에서 안 됨).
+- 2027-01-01 사용자 선택: **초대한 사람만**(Cloudflare Access, 허용 메일 등록 · One-time PIN 추가 · 세션 1개월). 약관·처리방침에 초대 확인을 적음.
 - 남은 것: 사용자 화면·약관 확인 → APP_VERSION·CACHE 올려 푸시, 베타 SINCE를 배포일로, Cloudflare 설정, 실기기 점검(아이폰 사파리·홈 화면, 갤럭시, PC). 베타 종료 방식은 아직 안 정함.
 
 ## 항상 지킬 규칙
