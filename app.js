@@ -2219,7 +2219,7 @@ const units = {
     spd: [{ u: "m/min", k: 1, d: 1, t: "1분", w: "몇 미터를" }, { u: "km/h", k: .06, d: 1, t: "1시간", w: "몇 킬로미터를" }, { u: "m/s", k: 1 / 60, d: 2, t: "1초", w: "몇 미터를" }, { u: "ft/min", k: 1 / .3048, d: 0, t: "1분", w: "몇 피트를" }],
     dist: [{ u: "m", k: 1, d: 1 }, { u: "ft", k: 1 / .3048, d: 1 }],
     acc: [{ u: "m/s²", k: 1, d: 2 }, { u: "m/min/s", k: 60, d: 1 }, { u: "ft/s²", k: 1 / .3048, d: 2 }, { u: "ft/min/s", k: 60 / .3048, d: 0 }, { u: "km/h/s", k: 3.6, d: 2 }],   // 2027-01-02 사용자 지정
-    jerk: [{ u: "m/s³", k: 1, d: 2 }, { u: "gal/s", k: 100, d: 0 }, { u: "g/s", k: 1 / 9.80665, d: 3 }, { u: "ft/s³", k: 1 / .3048, d: 2 }],
+    jerk: [{ u: "m/s³", k: 1, d: 2 }, { u: "m/min/s²", k: 60, d: 1 }, { u: "ft/s³", k: 1 / .3048, d: 2 }, { u: "ft/min/s²", k: 60 / .3048, d: 0 }, { u: "km/h/s²", k: 3.6, d: 2 }],   // 가감속을 한 번 더 미분한 단위
   },
   i(k) { return Math.max(0, this.L[k].findIndex(x => x.u === prefs.get("unit." + k, ""))); },
   cur(k) { return this.L[k][this.i(k)]; },
