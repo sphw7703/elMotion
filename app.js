@@ -2211,7 +2211,7 @@ function rainbowColors(el) {
 }
 /** 영상 만들기(mp4 저장)는 숨김 기능: 주인 코드를 켠 PC에서만 (2026-12-08, 모바일은 막음) */
 const vidOk = () => { try { return owner.on && !isMobileDevice(); } catch (e) { return false; } };   // owner는 render.js에 있어 앱을 처음 그릴 때는 아직 없다
-/** 자세히의 카드 단위: 속력·거리·가감속·저크 카드를 0.5초 길게 누를 때마다 다음 단위로, 두 번 누르면 원래 단위로 (2027-01-02 사용자 지시).
+/** 자세히의 카드 단위: 속력·거리·가감속·저크 카드를 짧게 누를 때마다 다음 단위로, 빠르게 두 번 누르면 원래 단위로 (2027-01-02 사용자 지시).
  *  종류마다 고른 단위를 기억한다. 그래프·게이지·영상·간단히는 원래 단위 그대로 */
 const units = {
   // u 단위 · k 원래 값에 곱하는 수 · d 소수 자리 · t·w 설명 글의 '1분에 몇 미터를'
@@ -2229,31 +2229,13 @@ const units = {
   /** 카드에 넣을 값: un 종류, raw 원래 값들, along 경사 방향 값 */
   card(un, raw, along) { const t = raw.map(v => this.txt(un, v)).join(" · "); return { un, raw, along, v: t.length > 11 ? `<span class="shrink">${t}</span>` : t, u: this.cur(un).u, ...(along != null ? { e: `경사 방향 ${this.full(un, along)}` } : {}) }; },
   attr: c => (c.un ? ` data-un="${c.un}" data-raw="${c.raw.join()}"${c.along != null ? ` data-along="${c.along}"` : ""}` : ""),
-  /** 길게 누르기. 움직이거나 일찍 떼면 그만둔다. fired: 길게 누른 뒤의 click은 설명을 여닫지 않게 */
-  fired: false,
-  bind(body, onChange) {
-    let h = 0, x = 0, y = 0; const stop = () => { clearTimeout(h); h = 0; };
-    const show = k => { this.paint(body, k); onChange(k); };
-    clearTimeout(this.wait); this.wait = 0; this.show = show;
-    body.onpointerdown = e => {
-      stop(); this.fired = false; const c = e.target.closest("[data-un]"); if (!e.isPrimary || e.button || !c) return; x = e.clientX; y = e.clientY;
-      h = setTimeout(() => {
-        h = 0; this.fired = true; this.next(c.dataset.un); show(c.dataset.un);
-        try { navigator.vibrate && navigator.vibrate(15); } catch (er) { /* 무시 */ }
-      }, 500);
-    };
-    body.onpointermove = e => { if (h && Math.hypot(e.clientX - x, e.clientY - y) > 10) stop(); };
-    body.onpointerup = body.onpointercancel = body.onpointerleave = stop;
-    body.oncontextmenu = e => { if (e.target.closest("[data-un]")) e.preventDefault(); };
-  },
-  wait: 0, card0: null,
-  /** 한 번 누르면 one(). 단위를 바꿔 둔 카드만 잠깐(0.26초) 기다려 두 번 누르기인지 보고, 두 번이면 원래 단위로 */
-  tap(card, one) {
-    const k = card.dataset.un, twice = this.wait && this.card0 === card;
-    if (this.wait) { clearTimeout(this.wait); this.wait = 0; if (!twice && this.one) this.one(); }
-    if (twice) { prefs.set("unit." + k, ""); this.show(k); return; }
-    if (!k || !this.i(k)) return one();
-    this.card0 = card; this.one = one; this.wait = setTimeout(() => { this.wait = 0; one(); }, 260);
+  /** 짧게 누르기: 다음 단위. 0.26초 안에 같은 카드를 또 누르면 원래 단위 */
+  last: null, lastT: 0,
+  tap(card, t) {
+    const k = card.dataset.un; if (!k) return;
+    if (this.last === card && t - this.lastT < 260) { prefs.set("unit." + k, ""); this.last = null; }
+    else { this.next(k); this.last = card; this.lastT = t; }
+    return k;
   },
   paint(body, k) {
     body.querySelectorAll(`[data-un="${k}"]`).forEach(el => {
@@ -2264,7 +2246,7 @@ const units = {
   },
 };
 
-/** 자세히의 지표 카드를 누르면 그 수치의 뜻을 알려 주는 팝업 카드. 같은 카드나 팝업을 다시 누르면 닫힌다.
+/** 자세히의 지표 카드를 0.5초 길게 누르면 그 수치의 뜻을 알려 주는 팝업 카드. 다시 길게 누르거나, 팝업이나 카드 밖을 누르면 닫힌다.
  *  글과 눈금은 core.js가 실제로 재는 방법·평가 기준(Core.TH)과 맞춘다. 그쪽을 바꾸면 여기도 고친다 */
 const explain = {
   el: null, card: null,
@@ -2318,16 +2300,30 @@ const explain = {
     e.style.left = x + "px"; e.style.top = (up ? card.offsetTop - h - 10 : isPaged() ? Math.max(0, Math.min(card.offsetTop + card.offsetHeight + 10, box.clientHeight - h)) : card.offsetTop + card.offsetHeight + 10) + "px";   // 한 쪽씩 넘기는 화면은 잘리지 않게 쪽 안으로
     e.style.setProperty("--ax", clamp(cx - x, 24, w - 24) + "px"); e.classList.toggle("up", up);
   },
+  /** 길게 누르기: 움직이거나 일찍 떼면 그만둔다. fired: 길게 누른 뒤의 click은 짧게 누른 것으로 세지 않게 */
+  fired: false,
   bind(body, m) {
-    this.el = this.card = null;
+    this.el = this.card = null; units.last = null; this.fired = false;
+    let h = 0, x = 0, y = 0; const stop = () => { clearTimeout(h); h = 0; }, end = () => { stop(); if (this.fired) setTimeout(() => { this.fired = false; }, 80); };
     body.querySelectorAll(".m6-card").forEach(c => { c.setAttribute("role", "button"); c.tabIndex = 0; c.setAttribute("aria-expanded", "false"); });
-    units.bind(body, k => {
-      const c = this.card, s = body.querySelector(".incl-sec .s"); if (c && c.dataset.un === k) { this.close(); this.toggle(c, m); }
-      if (m.incl && s) s.textContent = detail.inclLine(m.incl);
-    });   // 열린 설명도 새 단위로
+    body.onpointerdown = e => {
+      stop(); this.fired = false; const c = e.target.closest(".m6-card"); if (!e.isPrimary || e.button || !c) return; x = e.clientX; y = e.clientY;
+      h = setTimeout(() => { h = 0; this.fired = true; this.toggle(c, m); try { navigator.vibrate && navigator.vibrate(15); } catch (er) { /* 무시 */ } }, 500);
+    };
+    body.onpointermove = e => { if (h && Math.hypot(e.clientX - x, e.clientY - y) > 10) stop(); };
+    body.onpointerup = body.onpointercancel = body.onpointerleave = end;
+    body.oncontextmenu = e => { if (e.target.closest(".m6-card")) e.preventDefault(); };
+    const tap = (c, t) => {
+      const k = units.tap(c, t), o = this.card, s = body.querySelector(".incl-sec .s"); if (k) units.paint(body, k);
+      if (k && o === c) { this.close(); this.toggle(c, m); } else this.close();   // 열린 설명은 새 단위로. 다른 카드를 누르면 닫힌다
+      if (k && m.incl && s) s.textContent = detail.inclLine(m.incl);
+    };
     $("#sDetail").onclick = e => {   // 넓은 창에서는 내용(#detailIn) 옆 빈 곳도 눌리므로 화면 전체에서 받는다
-       if (units.fired) { units.fired = false; return; } const c = e.target.closest(".m6-card"); if (c) units.tap(c, () => { if (c.isConnected) this.toggle(c, m); }); else if (!e.target.closest(".xp")) this.close(); };
-    body.onkeydown = e => { const c = e.target.closest(".m6-card"); if (e.key === "Escape") this.close(); else if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); this.toggle(c, m); } };
+      if (this.fired) { this.fired = false; return; }
+      const c = e.target.closest(".m6-card"); if (c) tap(c, e.timeStamp); else if (!e.target.closest(".xp")) this.close();
+    };
+    // 키보드: Enter 단위, 스페이스 설명
+    body.onkeydown = e => { const c = e.target.closest(".m6-card"); if (e.key === "Escape") this.close(); else if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); if (e.key === "Enter") tap(c, e.timeStamp); else this.toggle(c, m); } };
   },
 };
 

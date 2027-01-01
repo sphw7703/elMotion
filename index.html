@@ -1006,7 +1006,7 @@ body.selecting #recList { padding-bottom: 150px; }
 :root.ui-sq .m6.ic > .m6-card { grid-column: span 4; }
 @media (max-width: 739px) { :root.ui-sq .m6:not(.ic) { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 /* 지표 카드를 누르면 뜨는 설명 (app.js explain) */
-.m6, .m4 { position: relative; } .m6-card { cursor: pointer; -webkit-tap-highlight-color: transparent; } .m6-card[data-un] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; } .m6-card.xp-on { outline: 2px solid var(--accent); outline-offset: -1px; }
+.m6, .m4 { position: relative; } .m6-card { cursor: pointer; -webkit-tap-highlight-color: transparent; } .m6-card { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; } .m6-card.xp-on { outline: 2px solid var(--accent); outline-offset: -1px; }
 .xp { position: absolute; z-index: 5; width: min(100%, 400px); padding: 16px 18px 15px; color: var(--ink); cursor: pointer; --xb: #fbfcfe; --xf: none; animation: xpIn .2s cubic-bezier(.22,.8,.24,1) both; }
 @keyframes xpIn { from { transform: translateY(8px); } }   /* 투명도는 움직이지 않는다: 1보다 작은 동안은 안쪽의 흐림이 꺼진다 */
 /* 바탕과 꼬리는 따로 깐다: 흐림을 준 상자 안에서는 꼬리가 뒤를 흐리지 못한다 */
