@@ -2270,7 +2270,7 @@ const explain = {
   bind(body, m) {
     this.el = this.card = null;
     body.querySelectorAll(".m6-card").forEach(c => { c.setAttribute("role", "button"); c.tabIndex = 0; c.setAttribute("aria-expanded", "false"); });
-    body.onclick = e => { const c = e.target.closest(".m6-card"); if (c) this.toggle(c, m); else if (!e.target.closest(".xp")) this.close(); };
+    $("#detailIn").onclick = e => { const c = e.target.closest(".m6-card"); if (c) this.toggle(c, m); else if (!e.target.closest(".xp")) this.close(); };
     body.onkeydown = e => { const c = e.target.closest(".m6-card"); if (e.key === "Escape") this.close(); else if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); this.toggle(c, m); } };
   },
 };
