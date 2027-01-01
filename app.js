@@ -2606,7 +2606,7 @@ const settings = {
     document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => {
       if (ctl.state === "measure") { toast("측정 중에는 측정 방식을 바꿀 수 없어요."); return; }
       prefs.set("mode", b.dataset.mode); ctl.state = "idle"; ctl.progress = 0; this.renderMode(); home.layout = ""; home.render(); });
-    const SINCE = BETA ? "2027년 1월 2일" : "2026년 12월 29일";   // 시행일: 약관·방침 내용을 바꿔 배포하면 그날로 고친다
+    const SINCE = "2027년 1월 2일";   // 시행일: 약관·방침 내용을 바꿔 배포하면 그날로 고친다
     // 베타 약관 (2026-12-29 사용자 선택 1안): 저장 위치와 30일 보관은 sync.js와 맞춘다
     const TERMS = [
       ["베타 버전", "시험 중인 베타 버전입니다.|기능과 화면은 예고 없이 바뀔 수 있습니다.", "오류로 기록이 사라질 수 있습니다.|중요한 기록은 파일로 내보내 보관해야 합니다."],
@@ -2628,7 +2628,7 @@ const settings = {
         ["Google Firebase", "회원 인증, 기록 동기화, 오류 보고 저장"],
         ["Google reCAPTCHA", "웹의 부정 이용 방지"],
         ["Apple", "Apple로 로그인"],
-        ["GitHub", "웹 화면과 설치 파일 제공"],
+        ["Cloudflare", "웹 화면 제공"],
         ["저장 위치", "기록과 오류 보고는 대한민국 서울에 있는 Google 서버에 저장합니다."],   // Firestore asia-northeast3 (2026-12-29 사용자 확인)
         ["국외 이전", "로그인 정보는 미국에 있는 Google LLC 서버에 저장합니다.", "로그인할 때 암호화해 보내고|계정을 삭제할 때까지 보관합니다.", "로그인하지 않으면 이전하지 않으며|측정 기능은 그대로 사용할 수 있습니다.", "Google LLC 문의처: firebase.google.com/support"]],
       ["3. 개인정보 보유 기간 및 파기", "이용자의 개인정보는 계정을 삭제할 때까지 보유하며, 계정을 삭제하면 지체 없이 복구할 수 없게 파기합니다.",
