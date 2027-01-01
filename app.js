@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.19.21";
+const APP_VERSION = "0.19.22";
 /* 베타판(로그인 없음, 2027-01-01 사용자 요청): tools/build-web.sh beta가 firebase-config.js 자리에 이 표시를 넣는다. 서버로는 아무것도 보내지 않는다 */
 const BETA = !!window.ELM_BETA;
 const MAIL = "sphw7703@gmail.com";
