@@ -2218,7 +2218,7 @@ const units = {
   L: {
     spd: [{ u: "m/min", k: 1, d: 1, t: "1분", w: "몇 미터를" }, { u: "km/h", k: .06, d: 1, t: "1시간", w: "몇 킬로미터를" }, { u: "m/s", k: 1 / 60, d: 2, t: "1초", w: "몇 미터를" }, { u: "ft/min", k: 1 / .3048, d: 0, t: "1분", w: "몇 피트를" }],
     dist: [{ u: "m", k: 1, d: 1 }, { u: "ft", k: 1 / .3048, d: 1 }],
-    acc: [{ u: "m/s²", k: 1, d: 2 }, { u: "gal", k: 100, d: 0 }, { u: "g", k: 1 / 9.80665, d: 3 }, { u: "ft/s²", k: 1 / .3048, d: 2 }],
+    acc: [{ u: "m/s²", k: 1, d: 2 }, { u: "m/min/s", k: 60, d: 1 }, { u: "ft/s²", k: 1 / .3048, d: 2 }, { u: "ft/min/s", k: 60 / .3048, d: 0 }, { u: "km/h/s", k: 3.6, d: 2 }],   // 2027-01-02 사용자 지정
     jerk: [{ u: "m/s³", k: 1, d: 2 }, { u: "gal/s", k: 100, d: 0 }, { u: "g/s", k: 1 / 9.80665, d: 3 }, { u: "ft/s³", k: 1 / .3048, d: 2 }],
   },
   i(k) { return Math.max(0, this.L[k].findIndex(x => x.u === prefs.get("unit." + k, ""))); },
@@ -2227,7 +2227,7 @@ const units = {
   full(k, v) { return `${this.txt(k, v)} ${this.cur(k).u}`; },
   next(k) { const L = this.L[k]; prefs.set("unit." + k, L[(this.i(k) + 1) % L.length].u); },
   /** 카드에 넣을 값: un 종류, raw 원래 값들, along 경사 방향 값 */
-  card(un, raw, along) { const t = raw.map(v => this.txt(un, v)).join(" · "); return { un, raw, along, v: t.length > 11 ? `<span class="shrink">${t}</span>` : t, u: this.cur(un).u, ...(along != null ? { e: `경사 방향 ${this.full(un, along)}` } : {}) }; },
+  card(un, raw, along) { const t = raw.map(v => this.txt(un, v)).join(" · "); return { un, raw, along, v: t, u: this.cur(un).u, ...(along != null ? { e: `경사 방향 ${this.full(un, along)}` } : {}) }; },
   attr: c => (c.un ? ` data-un="${c.un}" data-raw="${c.raw.join()}"${c.along != null ? ` data-along="${c.along}"` : ""}` : ""),
   /** 짧게 누르기: 다음 단위. 0.26초 안에 같은 카드를 또 누르면 원래 단위 */
   last: null, lastT: 0,
@@ -2243,6 +2243,13 @@ const units = {
       el.querySelector(".v").innerHTML = `<span class="cn">${c.v}</span><small>${c.u}</small>`;
       if (c.e) el.querySelector(".e").textContent = c.e;
     });
+    this.fit(body);
+  },
+  /** 단위가 길어 카드를 넘는 숫자는 넘는 만큼 줄인다 (오른쪽 안쪽 여백 10px까지는 쓴다) */
+  fit(body) {
+    const L = [...body.querySelectorAll("[data-un] .v")]; L.forEach(v => { v.style.fontSize = ""; const u = v.querySelector("small"); if (u) u.style.fontSize = ""; });
+    L.map(v => { const u = v.querySelector("small"), k = u ? (v.clientWidth + 10) / (u.offsetLeft + u.offsetWidth - v.offsetLeft) : 1; return [v, u, k, k < 1 && parseFloat(getComputedStyle(v).fontSize), k < 1 && parseFloat(getComputedStyle(u).fontSize)]; })
+      .forEach(([v, u, k, a, b]) => { if (k < 1) { k *= .98; v.style.fontSize = a * k + "px"; u.style.fontSize = b * k + "px"; } });
   },
 };
 
@@ -2303,7 +2310,7 @@ const explain = {
   /** 길게 누르기: 움직이거나 일찍 떼면 그만둔다. fired: 길게 누른 뒤의 click은 짧게 누른 것으로 세지 않게 */
   fired: false,
   bind(body, m) {
-    this.el = this.card = null; units.last = null; this.fired = false;
+    this.el = this.card = null; units.last = null; this.fired = false; units.fit(body);
     let h = 0, x = 0, y = 0; const stop = () => { clearTimeout(h); h = 0; }, end = () => { stop(); if (this.fired) setTimeout(() => { this.fired = false; }, 80); };
     body.querySelectorAll(".m6-card").forEach(c => { c.setAttribute("role", "button"); c.tabIndex = 0; c.setAttribute("aria-expanded", "false"); });
     body.onpointerdown = e => {
