@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.19.24";
+const APP_VERSION = "0.19.25";
 /* 베타판(로그인 없음, 2027-01-01 사용자 요청): tools/build-web.sh beta가 firebase-config.js 자리에 이 표시를 넣는다. 서버로는 아무것도 보내지 않는다 */
 const BETA = !!window.ELM_BETA;
 /* 베타 종료 (2027-01-02 사용자 요청): 1월 17일 0시(기기 시각)부터 새 측정·데모·가져오기를 막고 기록 보기와 내보내기만 남긴다. 저장된 앱이 오프라인으로 열려도 같다 */
@@ -207,7 +207,7 @@ const numFx = {
 };
 
 /* ───────── 오류 보고 (2026-12-29, 사용자 요청) ─────────
-   빨간 비상벨(.sos)을 누르면 보낼 내용을 먼저 보여 주고, '보내기'를 누르면 서버의 users/{계정}/reports/{번호}에 둔다 (지금 Firestore 규칙으로 쓸 수 있는 자리).
+   빨간 비상벨(.sos)을 누르면 첨부와 문제 적는 칸을 띄우고, '보내기'를 누르면 서버의 users/{계정}/reports/{번호}에 둔다 (지금 Firestore 규칙으로 쓸 수 있는 자리).
    개발자는 Firebase 콘솔 → Firestore → 쿼리 빌더 → 컬렉션 그룹 'reports'에서 모든 보고를 본다.
    신호가 없거나 로그인 전이면 이 기기에 두었다가 연결·로그인되면 보낸다. 보낸 보고는 90일이 지나면 다음 동기화 때 지운다
    저장된 오류가 없어도 스크린샷을 첨부하면 보낼 수 있다 (2026-12-29, 사용자 요청). 콘솔에서는 shot 값을 복사해 브라우저 주소창에 붙이면 그림이 보인다 */
@@ -2355,6 +2355,7 @@ const detail = {
     bgFx.sync(); bgFx.pulseBlur();
   },
   render() {
+    explain.close();
     const r = this.rec, A = analysisOf(r), ev = A.m.eval, box = $("#detailIn");
     charts.clear(box); box.classList.remove("fl-full");
     if (ML.on) return ML.rideView(box, r, A);
@@ -3026,6 +3027,7 @@ const nav = {
       if (A) try { A.addListener("backButton", () => {
         if (ask.on) { A.exitApp(); return; }
         const d = $("#dlgBack"); if (d && !d.hidden) { const c = d.querySelector("#dN, #dC, #dX, #hC, #sX, #dOk"); if (c) c.click(); return; }   // 취소·닫기·확인 버튼을 대신 누른다. 버튼이 없는 진행 창은 그대로 둔다
+        if (explain.el) { explain.close(); return; }   // 기록 자세히의 설명 카드만 닫는다
         if (ctl.replay) { ctl.endReplay(true); return; }
         if (this.stack.length > 1) { this.back(); return; }
         if (ctl.state === "measure" && ctl.hasRide(ctl.recOf(ctl.vert.length))) {   // 엘리베이터를 재는 중: 앱을 바로 끄지 않고 묻는다 (2026-12-27)
@@ -3116,6 +3118,7 @@ const nav = {
     bgFx.sync(); bgFx.pulseBlur();
   },
   hideSheet() {
+    explain.close();
     const kind = this.overlay; if (!kind) return;
     this.overlay = null;
     const el = kind === "help" ? $("#sHelp") : $("#sDetail");

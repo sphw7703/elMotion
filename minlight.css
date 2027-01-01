@@ -202,7 +202,7 @@
   :root.ml .sheet-in { max-width: calc(100vh * 9 / 16); min-width: 340px; }
 }
 @media (max-height: 430px) { :root.ml #homeBody { flex: none; } }
-:root.ml .home-top .round-btn { flex: none; }
+:root.ml .dlg .rep dd, :root.ml .dlg .rep dt { text-align: left; } :root.ml .home-top .round-btn { flex: none; }
 :root.ml .ml-title .sos { flex: none; width: 38px; height: 38px; margin-left: auto; } :root.ml #btnPriv { margin-top: 12px; }
 /* 가로 화면의 도움말: 9:16 폭에 그림과 글이 나란히 놓여 글자가 한 자씩 꺾이던 것을 넓은 폭으로 (2026-12-29) */
 @media (min-aspect-ratio: 3/4) and (max-height: 600px) { :root.ml #sHelp .sheet-in { max-width: 720px; } :root.ml .help-slide h1 { font-size: clamp(21px, 8vh, 30px); } }
