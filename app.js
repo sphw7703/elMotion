@@ -2211,23 +2211,77 @@ function rainbowColors(el) {
 }
 /** 영상 만들기(mp4 저장)는 숨김 기능: 주인 코드를 켠 PC에서만 (2026-12-08, 모바일은 막음) */
 const vidOk = () => { try { return owner.on && !isMobileDevice(); } catch (e) { return false; } };   // owner는 render.js에 있어 앱을 처음 그릴 때는 아직 없다
+/** 자세히의 카드 단위: 속력·거리·가감속·저크 카드를 0.5초 길게 누를 때마다 다음 단위로, 두 번 누르면 원래 단위로 (2027-01-02 사용자 지시).
+ *  종류마다 고른 단위를 기억한다. 그래프·게이지·영상·간단히는 원래 단위 그대로 */
+const units = {
+  // u 단위 · k 원래 값에 곱하는 수 · d 소수 자리 · t·w 설명 글의 '1분에 몇 미터를'
+  L: {
+    spd: [{ u: "m/min", k: 1, d: 1, t: "1분", w: "몇 미터를" }, { u: "km/h", k: .06, d: 1, t: "1시간", w: "몇 킬로미터를" }, { u: "m/s", k: 1 / 60, d: 2, t: "1초", w: "몇 미터를" }, { u: "ft/min", k: 1 / .3048, d: 0, t: "1분", w: "몇 피트를" }],
+    dist: [{ u: "m", k: 1, d: 1 }, { u: "ft", k: 1 / .3048, d: 1 }],
+    acc: [{ u: "m/s²", k: 1, d: 2 }, { u: "gal", k: 100, d: 0 }, { u: "g", k: 1 / 9.80665, d: 3 }, { u: "ft/s²", k: 1 / .3048, d: 2 }],
+    jerk: [{ u: "m/s³", k: 1, d: 2 }, { u: "gal/s", k: 100, d: 0 }, { u: "g/s", k: 1 / 9.80665, d: 3 }, { u: "ft/s³", k: 1 / .3048, d: 2 }],
+  },
+  i(k) { return Math.max(0, this.L[k].findIndex(x => x.u === prefs.get("unit." + k, ""))); },
+  cur(k) { return this.L[k][this.i(k)]; },
+  txt(k, v) { const c = this.cur(k); return (v * c.k).toFixed(c.d); },
+  full(k, v) { return `${this.txt(k, v)} ${this.cur(k).u}`; },
+  next(k) { const L = this.L[k]; prefs.set("unit." + k, L[(this.i(k) + 1) % L.length].u); },
+  /** 카드에 넣을 값: un 종류, raw 원래 값들, along 경사 방향 값 */
+  card(un, raw, along) { const t = raw.map(v => this.txt(un, v)).join(" · "); return { un, raw, along, v: t.length > 11 ? `<span class="shrink">${t}</span>` : t, u: this.cur(un).u, ...(along != null ? { e: `경사 방향 ${this.full(un, along)}` } : {}) }; },
+  attr: c => (c.un ? ` data-un="${c.un}" data-raw="${c.raw.join()}"${c.along != null ? ` data-along="${c.along}"` : ""}` : ""),
+  /** 길게 누르기. 움직이거나 일찍 떼면 그만둔다. fired: 길게 누른 뒤의 click은 설명을 여닫지 않게 */
+  fired: false,
+  bind(body, onChange) {
+    let h = 0, x = 0, y = 0; const stop = () => { clearTimeout(h); h = 0; };
+    const show = k => { this.paint(body, k); onChange(k); };
+    clearTimeout(this.wait); this.wait = 0; this.show = show;
+    body.onpointerdown = e => {
+      stop(); this.fired = false; const c = e.target.closest("[data-un]"); if (!e.isPrimary || e.button || !c) return; x = e.clientX; y = e.clientY;
+      h = setTimeout(() => {
+        h = 0; this.fired = true; this.next(c.dataset.un); show(c.dataset.un);
+        try { navigator.vibrate && navigator.vibrate(15); } catch (er) { /* 무시 */ }
+      }, 500);
+    };
+    body.onpointermove = e => { if (h && Math.hypot(e.clientX - x, e.clientY - y) > 10) stop(); };
+    body.onpointerup = body.onpointercancel = body.onpointerleave = stop;
+    body.oncontextmenu = e => { if (e.target.closest("[data-un]")) e.preventDefault(); };
+  },
+  wait: 0, card0: null,
+  /** 한 번 누르면 one(). 단위를 바꿔 둔 카드만 잠깐(0.26초) 기다려 두 번 누르기인지 보고, 두 번이면 원래 단위로 */
+  tap(card, one) {
+    const k = card.dataset.un, twice = this.wait && this.card0 === card;
+    if (this.wait) { clearTimeout(this.wait); this.wait = 0; if (!twice && this.one) this.one(); }
+    if (twice) { prefs.set("unit." + k, ""); this.show(k); return; }
+    if (!k || !this.i(k)) return one();
+    this.card0 = card; this.one = one; this.wait = setTimeout(() => { this.wait = 0; one(); }, 260);
+  },
+  paint(body, k) {
+    body.querySelectorAll(`[data-un="${k}"]`).forEach(el => {
+      const c = this.card(k, el.dataset.raw.split(",").map(Number), el.dataset.along != null ? +el.dataset.along : null);
+      el.querySelector(".v").innerHTML = `<span class="cn">${c.v}</span><small>${c.u}</small>`;
+      if (c.e) el.querySelector(".e").textContent = c.e;
+    });
+  },
+};
+
 /** 자세히의 지표 카드를 누르면 그 수치의 뜻을 알려 주는 팝업 카드. 같은 카드나 팝업을 다시 누르면 닫힌다.
  *  글과 눈금은 core.js가 실제로 재는 방법·평가 기준(Core.TH)과 맞춘다. 그쪽을 바꾸면 여기도 고친다 */
 const explain = {
   el: null, card: null,
   /** 지표별 [뜻, 눈금]. 재는 방법은 적지 않는다 (2027-01-02 사용자 지시). 눈금 = { t: 경계, n: 칸 이름, v: 지금 값, lv: 등급 색을 쓸지 } */
   info(k, m) {
-    const I = m.incl, TH = Core.TH, x2 = t => (I ? t.map(v => v * 2) : t), L = m.eval.levels;
+    const U = units.cur("spd"), F = k => v => +units.txt(k, v), I = m.incl, TH = Core.TH, x2 = t => (I ? t.map(v => v * 2) : t), L = m.eval.levels;
     // 카드의 등급과 눈금의 칸이 다르면(상하 흔들림은 툭툭 튀는 횟수로도 등급이 내려간다) 눈금을 빼서 서로 어긋나 보이지 않게
     const grade = (key, v, d, t = TH[key]) => { if (v == null) return null; const g = { t, n: Core.GRADE, v: [+v.toFixed(d)], lv: true }; return this.at(g) === L[key] ? g : null; };
     const vib = (key, x) => grade(key, x && x.n ? x.pp95 : null, 1, x2(TH[key]));
-    const force = (a, d) => ({ t: [0.3, 0.4, 0.7, 1.3], n: ["아주 약함", "조금 약함", "부드러움", "조금 강함", "아주 강함"], v: [+a.toFixed(2), +d.toFixed(2)], ge: true });
+    const force = (a, d) => ({ t: [0.3, 0.4, 0.7, 1.3], n: ["아주 약함", "조금 약함", "부드러움", "조금 강함", "아주 강함"], v: [+a.toFixed(2), +d.toFixed(2)], ge: true, f: F("acc") });
+    const jerk = grade("jerk", m.jerk, 2); if (jerk) jerk.f = F("jerk");
     return {
-      speed: I ? ["위아래로 움직인 빠르기예요. 1분에 몇 미터를 오르내리는지 나타내요."]
-        : ["1분에 몇 미터를 가는지 나타내요.", { t: [70, 130, 250, 500], n: ["저속", "중속", "고속", "초고속", "그 이상"], v: [m.speedMax] }],
+      speed: I ? [`위아래로 움직인 빠르기예요. ${U.t}에 ${U.w} 오르내리는지 나타내요.`]
+        : [`${U.t}에 ${U.w} 가는지 나타내요.`, { t: [70, 130, 250, 500], f: F("spd"), n: ["저속", "중속", "고속", "초고속", "그 이상"], v: [m.speedMax] }],
       dist: ["측정하는 동안 오르내린 거리를 모두 더한 값이에요."],
       acc: ["엘리베이터의 가속 및 감속도예요.", I ? null : force(m.accMax, m.decMax)],
-      jerk: ["힘이 얼마나 갑자기 바뀌는지 나타내요. 크면 몸이 울컥 쏠려요.", grade("jerk", m.jerk, 2)],
+      jerk: ["힘이 얼마나 갑자기 바뀌는지 나타내요. 크면 몸이 울컥 쏠려요.", jerk],
       vibV: ["오르내리는 동안 위아래로 흔들린 폭이에요.", vib("vibV", m.vibV)],
       vibF: ["오르내리는 동안 앞뒤로 흔들린 폭이에요.", vib("vibF", I ? I.vibF : m.vibF)],
       vibL: ["오르내리는 동안 좌우로 흔들린 폭이에요.", vib("vibL", m.vibL)],
@@ -2236,7 +2290,7 @@ const explain = {
       wave: ["가속 및 감속하는 동안 위아래로 출렁인 폭이에요.", grade("wave", m.wave, 0)],
       slope: ["승강기가 오르내리는 길의 기울기예요."],
       fa: ["엘리베이터의 앞뒤 가속 및 감속도예요.", I && force(I.accMax, I.decMax)],
-      speedF: ["앞뒤로 움직인 빠르기예요. 1분에 몇 미터를 가는지 나타내요."],
+      speedF: [`앞뒤로 움직인 빠르기예요. ${U.t}에 ${U.w} 가는지 나타내요.`],
       distV: ["측정하는 동안 위아래로 움직인 거리를 모두 더한 값이에요."],
       distF: ["측정하는 동안 앞뒤로 움직인 거리를 모두 더한 값이에요."],
     }[k];
@@ -2248,7 +2302,7 @@ const explain = {
     const pos = v => { const i = this.at(g, v), a = i ? g.t[i - 1] : 0, b = i < g.t.length ? g.t[i] : a * 1.6; return (i + clamp((v - a) / (b - a), .06, .94)) * 100 / g.n.length; };
     const on = new Set(g.v.map(v => this.at(g, v)));
     return `<div class="xp-s${g.lv ? " lv" : ""}"><div class="xp-b">${g.n.map((n, i) => `<i class="${on.has(i) ? "on" : ""}"></i>`).join("")}${g.v.map(v => `<b style="left:${pos(v).toFixed(1)}%"></b>`).join("")}</div>
-      <div class="xp-t">${g.t.map((t, i) => `<span style="left:${(i + 1) * 100 / g.n.length}%">${t}</span>`).join("")}</div>
+      <div class="xp-t">${g.t.map((t, i) => `<span style="left:${(i + 1) * 100 / g.n.length}%">${g.f ? g.f(t) : t}</span>`).join("")}</div>
       <div class="xp-n">${g.n.map((n, i) => `<span class="${on.has(i) ? "on" : ""}">${n}</span>`).join("")}</div></div>`;
   },
   close() { if (this.el) this.el.remove(); if (this.card) { this.card.classList.remove("xp-on"); this.card.setAttribute("aria-expanded", "false"); } this.el = this.card = null; },
@@ -2267,7 +2321,12 @@ const explain = {
   bind(body, m) {
     this.el = this.card = null;
     body.querySelectorAll(".m6-card").forEach(c => { c.setAttribute("role", "button"); c.tabIndex = 0; c.setAttribute("aria-expanded", "false"); });
-    $("#detailIn").onclick = e => { const c = e.target.closest(".m6-card"); if (c) this.toggle(c, m); else if (!e.target.closest(".xp")) this.close(); };
+    units.bind(body, k => {
+      const c = this.card, s = body.querySelector(".incl-sec .s"); if (c && c.dataset.un === k) { this.close(); this.toggle(c, m); }
+      if (m.incl && s) s.textContent = detail.inclLine(m.incl);
+    });   // 열린 설명도 새 단위로
+    $("#sDetail").onclick = e => {   // 넓은 창에서는 내용(#detailIn) 옆 빈 곳도 눌리므로 화면 전체에서 받는다
+       if (units.fired) { units.fired = false; return; } const c = e.target.closest(".m6-card"); if (c) units.tap(c, () => { if (c.isConnected) this.toggle(c, m); }); else if (!e.target.closest(".xp")) this.close(); };
     body.onkeydown = e => { const c = e.target.closest(".m6-card"); if (e.key === "Escape") this.close(); else if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); this.toggle(c, m); } };
   },
 };
@@ -2367,8 +2426,11 @@ const detail = {
   /** 경사형 머리글: 경사각(바뀌었으면 처음 → 끝) · 수직/앞뒤 이동거리 */
   inclHead(I, brief) {
     if (brief) return `<div class="incl-sec fade-in"><span class="tag">경사형 엘리베이터</span></div>`;   // 간단히: 경사·거리 글은 자세히 카드에 있어 뺌 (2026-12-01)
+    return `<div class="incl-sec fade-in"><span class="tag">경사형 엘리베이터</span><span class="s">${this.inclLine(I)}</span></div>`;
+  },
+  inclLine(I) {
     const ang = I.changes.length ? `경사 ${[I.theta, ...I.changes.map(c => c.to)].map(v => v + "°").join(" → ")}` : `경사 ${I.theta}°`;
-    return `<div class="incl-sec fade-in"><span class="tag">경사형 엘리베이터</span><span class="s">${ang} · 수직 ${I.distV.toFixed(1)} m · 앞뒤 ${I.distF.toFixed(1)} m</span></div>`;
+    return `${ang} · 수직 ${units.full("dist", I.distV)} · 앞뒤 ${units.full("dist", I.distF)}`;
   },
   /** 경사형 간단히: 직각삼각형 게이지 3개 (왼쪽 변 수직, 아래 변 앞뒤) */
   simpleIncl(A) {
@@ -2442,10 +2504,10 @@ const detail = {
     // 같은 성격끼리 한 줄에 (2026-12-24): 속력·거리 / 가감속·저크 / 흔들림 / 거칠기. w: 여섯 칸 중 차지하는 칸
     const vibs = [vib("vibV", "상하 흔들림", m.vibV, ev.vibV), ...(I0 ? [] : [vib("vibF", "앞뒤 흔들림", m.vibF, ev.vibF)]), vib("vibL", "좌우 흔들림", m.vibL, ev.vibL)];
     const cards = [
-      { k: "speed", l: "속력", v: m.speedMax.toFixed(1), u: "m/min", e: ev.speed.card || (m.speedMax <= 500 ? `${ev.speed.s} 승강기` : ev.speed.s), lv: -1, w: 3 },
-      { k: "dist", l: "운행 거리", v: m.distance.toFixed(1), u: "m", e: floors >= 1 ? `건물 약 ${floors}층 높이` : "거의 움직이지 않았어요", lv: -1, w: 3 },
-      { k: "acc", l: "가속 · 감속", v: `${m.accMax.toFixed(2)} · ${m.decMax.toFixed(2)}`, u: "m/s²", e: pair(ev.acc.a, ev.acc.d), lv: -1, w: 3 },
-      { k: "jerk", l: "저크", w: 3, ...(m.jerk == null ? { v: "—", u: "", e: NO, lv: -1 } : { v: m.jerk.toFixed(2), u: "m/s³", e: ev.jerk.s, lv: ev.jerk.lv }) },
+      { k: "speed", l: "속력", ...units.card("spd", [m.speedMax]), e: ev.speed.card || (m.speedMax <= 500 ? `${ev.speed.s} 승강기` : ev.speed.s), lv: -1, w: 3 },
+      { k: "dist", l: "운행 거리", ...units.card("dist", [m.distance]), e: floors >= 1 ? `건물 약 ${floors}층 높이` : "거의 움직이지 않았어요", lv: -1, w: 3 },
+      { k: "acc", l: "가속 · 감속", ...units.card("acc", [m.accMax, m.decMax]), e: pair(ev.acc.a, ev.acc.d), lv: -1, w: 3 },
+      { k: "jerk", l: "저크", w: 3, ...(m.jerk == null ? { v: "—", u: "", e: NO, lv: -1 } : { ...units.card("jerk", [m.jerk]), e: ev.jerk.s, lv: ev.jerk.lv }) },
       ...vibs.map(c => ({ ...c, w: 6 / vibs.length })),
       { k: "start", l: "출발 거칠기", w: 2, ...gal(m.start, ev.start) },
       { k: "arrive", l: "도착 거칠기", w: 2, ...gal(m.arrive, ev.arrive) },
@@ -2456,7 +2518,7 @@ const detail = {
     const comment = { acc: ev.acc.s, jerk: ev.jerk.s, vibV: ev.vibV.s, vibL: ev.vibL ? ev.vibL.s : "", speed: ev.speed.s,
       fa: I ? (ev.fa.a === ev.fa.d ? ev.fa.a : `${ev.fa.a}·${ev.fa.d}`) : "", vibF: ev.vibF ? ev.vibF.s : "", speedF: I && I.changes.length ? "경사 변화 있음" : "" };
     const FULL = lowSpec.full(), MID = lowSpec.mid();
-    const card = (c, i) => `<div class="m6-card glass fade-in" data-k="${c.k}" style="--w:${c.w || 3}${MID ? `;animation-delay:${0.05 + i * 0.04}s` : ""}">
+    const card = (c, i) => `<div class="m6-card glass fade-in" data-k="${c.k}"${units.attr(c)} style="--w:${c.w || 3}${MID ? `;animation-delay:${0.05 + i * 0.04}s` : ""}">
         <div class="l">${c.l}</div><div class="v"><span class="cn">${c.v}</span>${c.u ? `<small>${c.u}</small>` : ""}</div><div class="e ${c.lv >= 0 ? "lv" + c.lv : ""}">${esc(c.e)}</div></div>`;
     let inclHtml = "", inclCards = [];
     if (I) {
@@ -2465,11 +2527,11 @@ const detail = {
       const slope = t => (t < 25 ? "완만한 편이에요" : t < 40 ? "보통 기울기예요" : "가파른 편이에요");
       const ic = [
         { k: "slope", l: "경사도", v: I.changes.length ? `<span class="shrink">${[I.theta, ...I.changes.map(c => c.to)].map(v => v + "°").join("→")}</span>` : `${I.theta}°`, u: "", e: I.changes.length ? `운행 중 ${I.changes.length}번 바뀌었어요` : slope(I.theta), lv: -1 },
-        { k: "fa", l: "앞뒤 가속 · 감속", v: `${I.accMax.toFixed(2)} · ${I.decMax.toFixed(2)}`, u: "m/s²", e: pair(ev.fa.a, ev.fa.d), lv: -1 },
-        { k: "speedF", l: "앞뒤 속력", v: I.speedMax.toFixed(1), u: "m/min", e: `경사 방향 ${along.toFixed(1)} m/min`, lv: -1 },
+        { k: "fa", l: "앞뒤 가속 · 감속", ...units.card("acc", [I.accMax, I.decMax]), e: pair(ev.fa.a, ev.fa.d), lv: -1 },
+        { k: "speedF", l: "앞뒤 속력", ...units.card("spd", [I.speedMax], along), lv: -1 },
         vib("vibF", "앞뒤 흔들림", I.vibF, ev.vibF),
-        { k: "distV", l: "수직 이동거리", v: I.distV.toFixed(1), u: "m", e: floors >= 1 ? `건물 약 ${floors}층 높이` : "거의 움직이지 않았어요", lv: -1 },
-        { k: "distF", l: "앞뒤 이동거리", v: I.distF.toFixed(1), u: "m", e: `경사 방향 ${I.distAlong.toFixed(1)} m`, lv: -1 },
+        { k: "distV", l: "수직 이동거리", ...units.card("dist", [I.distV]), e: floors >= 1 ? `건물 약 ${floors}층 높이` : "거의 움직이지 않았어요", lv: -1 },
+        { k: "distF", l: "앞뒤 이동거리", ...units.card("dist", [I.distF], I.distAlong), lv: -1 },
       ];
       inclCards = ic;
       inclHtml = this.inclHead(I) + `<div class="m6 ic">${ic.map(card).join("")}</div><div class="incl-sec fade-in"><span class="tag">기본 지표</span><span class="s">수직 방향</span></div>`;
