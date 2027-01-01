@@ -2510,7 +2510,7 @@ const settings = {
         ["시행일", SINCE, "내용이 바뀌면|시행 7일 전에 앱에서 알립니다."]],
     ];
     if (BETA) {   // 로그인·서버가 없는 베타판의 글. 초대한 사람만 여는 것은 Cloudflare Access가 한다 (2027-01-01 사용자 선택)
-      TERMS[0].push("초대받은 사람만 사용할 수 있습니다.");
+      TERMS[0].push("초대받은 사람만 사용할 수 있습니다.", "베타 버전은|2027년 1월 16일에 끝납니다.");
       TERMS.splice(2, TERMS.length,
         ["기록 보관", "기록은 이 기기에만 저장합니다.|다른 기기와 맞춰지지 않습니다.", "앱이나 브라우저 데이터를 지우면|함께 지워집니다.", "아이폰 사파리는 오래 열지 않은|사이트의 기록을 지울 수 있습니다."],
         ["오류 보고", "비상벨에서 메일이나 공유로|직접 보낸 때만|개발자에게 전달됩니다."]);
@@ -3212,6 +3212,46 @@ const ask = {
   },
 };
 
+/* ───────── 베타 백업 공지 (2027-01-01 사용자 요청) ─────────
+   처음 켰을 때 · 종료 1주일 전(1월 9일)부터 · 종료일(1월 16일)부터 한 번씩. 그날 안 열었으면 다음에 열 때 보여 준다.
+   도움말·다른 창·측정 중에는 기다렸다가 띄우고, 버튼을 눌러야 본 것으로 친다 */
+const betaNote = {
+  WEEK: new Date(2027, 0, 9), END: new Date(2027, 0, 16),
+  start() { setTimeout(() => { this.check(); setInterval(() => this.check(), 1500); }, 1500); },
+  stage() { const d = new Date(); return d >= this.END ? 3 : d >= this.WEEK ? 2 : 1; },
+  async check() {
+    const s = this.stage();
+    const busy = () => document.hidden || ask.on || nav.overlay || !$("#dlgBack").hidden || ctl.state === "measure";
+    if (this.wait || s <= +prefs.get("beta.seen", "0") || busy()) return;
+    this.wait = true;
+    const n = (await store.list().catch(() => [])).length;
+    this.wait = false;
+    if (!busy()) this.show(s, n);
+  },
+  show(s, n) {
+    const d = new Date(), left = Math.round((this.END - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+    const title = s === 1 ? "베타 버전 안내" : s === 2 ? `베타 종료까지 ${left}일 남았어요` : left < 0 ? "베타가 끝났어요" : "오늘 베타가 끝나요";
+    const lead = s === 3 ? "기록은 이 기기에만 있어요.|지금 파일로 백업해 주세요." : "1월 16일에 베타가 끝나요.|기록은 이 기기에만 저장되니,|남길 기록은 파일로 백업해 주세요.";
+    const how = n ? "'백업하러 가기'를 누르면|모든 기록이 골라져요.|'내보내기'를 눌러 저장하고,|여러 파일을 물으면 허용해 주세요."
+      : "백업은 기록 관리의 '선택'에서|'내보내기'로 해요.";
+    dialog(`<h3>${title}</h3><p>${phr(lead)}</p><p>${phr(how)}</p>
+      <div class="acts">${n ? `<button id="dN">나중에</button><button class="solid" id="dY">백업하러 가기</button>` : `<button class="solid" id="dY">확인</button>`}</div>`, (b, close) => {
+      const done = () => { prefs.set("beta.seen", String(s)); close(); };
+      if (n) b.querySelector("#dN").onclick = done;
+      b.querySelector("#dY").onclick = () => { done(); if (n) this.go(); };
+    });
+    $("#dlgBack").onclick = null;                              // 바깥을 눌러 지나치지 않게
+  },
+  /** 기록 관리로 가서 모두 골라 둔다 */
+  go() {
+    nav.go(0);
+    setTimeout(() => {
+      if (!records.selecting) records.toggleSelect();
+      records.items.forEach(m => records.sel.add(m.id)); records.paint(); records.renderBar();
+    }, 350);
+  },
+};
+
 /* ════════════════════════════════════════════════════════════════
    시작
    ════════════════════════════════════════════════════════════════ */
@@ -3253,6 +3293,7 @@ const ask = {
   $("#btnPick").onclick = () => records.toggleSelect();
   const begin = () => {
     ctl.restoreDraft();
+    if (BETA) betaNote.start();
     if (prefs.get("tut.seen", "0") !== "1") setTimeout(() => { if (!nav.overlay && nav.page === 1) help.open(true); }, 900);   // 처음 켰을 때만 튜토리얼 (건너뛰기 가능)
   };
   if (ask.on) ask.play(begin); else begin();
