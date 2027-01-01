@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.19.23";
+const APP_VERSION = "0.19.24";
 /* 베타판(로그인 없음, 2027-01-01 사용자 요청): tools/build-web.sh beta가 firebase-config.js 자리에 이 표시를 넣는다. 서버로는 아무것도 보내지 않는다 */
 const BETA = !!window.ELM_BETA;
 /* 베타 종료 (2027-01-02 사용자 요청): 1월 17일 0시(기기 시각)부터 새 측정·데모·가져오기를 막고 기록 보기와 내보내기만 남긴다. 저장된 앱이 오프라인으로 열려도 같다 */
@@ -2760,16 +2760,16 @@ function vswipe(el, onToggle, canStart = () => true, isDetail = () => false) {
   let sx = 0, sy = 0, t0 = 0, on = false, atTop = false, atBottom = false, left = 0;
   el.addEventListener("touchstart", e => {
     if (e.touches.length !== 1 || !canStart(e)) { on = false; return; }
-    const t = e.touches[0]; sx = t.clientX; sy = t.clientY; t0 = performance.now(); on = true;
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY; t0 = e.timeStamp; on = true;
     atTop = el.scrollTop <= 2; atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
     left = Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop);   // 아래로 더 내릴 수 있는 거리
   }, { passive: true });
   el.addEventListener("touchend", e => {
     if (!on) return; on = false;
-    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy, dt = performance.now() - t0;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy, dt = e.timeStamp - t0;
     // 살짝 쓸면 화면 바닥까지만 내려가고, 바닥에 닿고도 더 쓸 만큼(남은 거리 + 70px, 최대 230px) 강하게 쓸어야 자세히로 넘어간다 (2026-12-01)
     const need = isDetail() ? 70 : Math.min(left + 70, 230);
-    if (dt > 700 || Math.abs(dy) < need || Math.abs(dy) < Math.abs(dx) * 1.5) return;
+    if (dt > (isDetail() ? 700 : 1500) || Math.abs(dy) < need || Math.abs(dy) < Math.abs(dx) * 1.5) return;
     if (dy < 0 && (atBottom || !isDetail())) onToggle();
   }, { passive: true });
   el.addEventListener("touchcancel", () => { on = false; }, { passive: true });
@@ -2779,13 +2779,13 @@ function vpager(el, onGo, canStart, getPage) {
   let sx = 0, sy = 0, t0 = 0, on = false, top = false, bot = false;
   el.addEventListener("touchstart", e => {
     if (e.touches.length !== 1 || !canStart(e)) { on = false; return; }
-    const t = e.touches[0], p = getPage(); sx = t.clientX; sy = t.clientY; t0 = performance.now(); on = true;
+    const t = e.touches[0], p = getPage(); sx = t.clientX; sy = t.clientY; t0 = e.timeStamp; on = true;
     top = !p || p.scrollTop <= 2; bot = !p || p.scrollTop + p.clientHeight >= p.scrollHeight - 2;
   }, { passive: true });
   el.addEventListener("touchend", e => {
     if (!on) return; on = false;
     const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-    if (performance.now() - t0 > 800 || Math.abs(dy) < 50 || Math.abs(dy) < Math.abs(dx) * 1.4) return;
+    if (e.timeStamp - t0 > 800 || Math.abs(dy) < 50 || Math.abs(dy) < Math.abs(dx) * 1.4) return;
     if (dy < 0 && bot) onGo(1); else if (dy > 0 && top) onGo(-1);
   }, { passive: true });
   el.addEventListener("touchcancel", () => { on = false; }, { passive: true });
@@ -2795,14 +2795,14 @@ function hswipe(el, getStrip, onEnter, onExit, canStart) {
   let sx = 0, sy = 0, t0 = 0, on = false, strip = null, atStart = false, atEnd = false;
   el.addEventListener("touchstart", e => {
     if (e.touches.length !== 1 || !canStart(e)) { on = false; return; }
-    const t = e.touches[0]; sx = t.clientX; sy = t.clientY; t0 = performance.now(); on = true;
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY; t0 = e.timeStamp; on = true;
     strip = getStrip();
     if (strip) { atStart = strip.scrollLeft <= 2; atEnd = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 2; }
   }, { passive: true });
   el.addEventListener("touchend", e => {
     if (!on) return; on = false;
     const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-    if (performance.now() - t0 > 800 || Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    if (e.timeStamp - t0 > 800 || Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
     if (!strip) { if (dx < 0) onEnter(); return; }
     if ((dx < 0 && atEnd) || (dx > 0 && atStart)) onExit();
   }, { passive: true });
@@ -2813,17 +2813,21 @@ function flipDots(strip, dots) {
   const set = () => { const i = Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth)); dots.querySelectorAll("i").forEach((d, k) => d.classList.toggle("on", k === i)); };
   strip.addEventListener("scroll", set, { passive: true }); set();
 }
+/** 손가락은 처음에 살짝 위아래로 움직였다가 옆으로 가는 일이 많은데, 그러면 브라우저가 세로 스크롤로 보고 포인터를 끊는다(pointercancel).
+ *  기기마다 이 판정이 달라 일부 기기에서 쓸기를 자주 놓쳤다. 터치 이벤트는 끝까지 오므로, 끊긴 쓸기는 손을 뗄 때 전체 움직임이 뚜렷하게 가로인지 보고 넘긴다 (2027-01-02) */
 function swipe(el, onCommit, onMove, onCancel, canStart = () => true) {
-  let sx = 0, sy = 0, dx = 0, active = false, dragging = false, id = null, t0 = 0;
+  let sx = 0, sy = 0, dx = 0, active = false, dragging = false, id = null, t0 = 0, tr = [];   // tr: 최근 움직임 [시각, dx]
+  let lost = false, tx = 0, ty = 0, ts = 0, one = false;   // lost: 포인터가 끊겨 터치로 마저 판단할 쓸기
   el.addEventListener("pointerdown", e => {
-    if (!canStart(e)) return;
-    active = true; dragging = false; sx = e.clientX; sy = e.clientY; dx = 0; id = e.pointerId; t0 = performance.now();
+    if (active && !e.isPrimary || !canStart(e)) return;   // 쓸는 중에 다른 손가락·손바닥이 닿아도 처음 손가락을 계속 따라간다 (2027-01-02)
+    active = true; dragging = false; lost = false; sx = e.clientX; sy = e.clientY; dx = 0; id = e.pointerId; t0 = e.timeStamp; tr = [[t0, 0]];
   });
   el.addEventListener("pointermove", e => {
     if (!active || e.pointerId !== id) return;
     dx = e.clientX - sx; const dy = e.clientY - sy;
+    tr.push([e.timeStamp, dx]); while (tr.length > 2 && e.timeStamp - tr[0][0] > 100) tr.shift();
     if (!dragging) {
-      if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) { active = false; return; }
+      if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) { active = false; lost = true; return; }
       if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2) { dragging = true; el.style.transition = "none"; el.classList.add("dragging"); try { el.setPointerCapture(id); } catch (er) { /* 무시 */ } }
     }
     if (dragging) onMove(dx);
@@ -2831,15 +2835,29 @@ function swipe(el, onCommit, onMove, onCancel, canStart = () => true) {
   const end = e => {
     if (!active || (e && e.pointerId !== id)) return;
     active = false;
+    const cut = e.type === "pointercancel"; if (cut) lost = e.isTrusted;   // 길게 누르기가 일부러 끊은 것(isTrusted가 아님)은 되살리지 않는다
     if (!dragging) return;
     dragging = false; el.style.transition = ""; el.classList.remove("dragging");
-    const v = Math.abs(dx) / Math.max(1, performance.now() - t0);
-    if (Math.abs(dx) > el.parentElement.clientWidth * 0.2 || v > 0.5) onCommit(dx < 0 ? 1 : -1); else onCancel();
+    if (cut) { onCancel(); return; }
+    const T = e.timeStamp, v = Math.abs(dx) / Math.max(1, T - t0), [ta, xa] = tr[0];
+    const flick = Math.abs(dx) > 24 && (dx - xa) * Math.sign(dx) / Math.max(16, T - ta) > 0.25;   // 대고 있다가 짧게 튕긴 것: 손을 떼기 직전의 빠르기로 본다 (2027-01-02)
+    if (Math.abs(dx) > el.parentElement.clientWidth * 0.2 || v > 0.5 || flick) onCommit(dx < 0 ? 1 : -1); else onCancel();
     // 끌기 후 클릭 막기
     const stop = ev => { ev.stopPropagation(); ev.preventDefault(); window.removeEventListener("click", stop, true); };
     window.addEventListener("click", stop, true); setTimeout(() => window.removeEventListener("click", stop, true), 50);
   };
   el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+  el.addEventListener("touchstart", e => {
+    one = e.touches.length === 1 && canStart(e); if (!one) return;
+    const t = e.touches[0]; tx = t.clientX; ty = t.clientY; ts = e.timeStamp;
+  }, { passive: true });
+  el.addEventListener("touchend", e => {
+    if (!one || !lost) return; one = lost = false;
+    const t = e.changedTouches[0], x = t.clientX - tx, y = t.clientY - ty;
+    if (e.timeStamp - ts > 800 || Math.abs(x) < 60 || Math.abs(x) < Math.abs(y) * 2) return;
+    onCommit(x < 0 ? 1 : -1);
+  }, { passive: true });
+  el.addEventListener("touchcancel", () => { one = false; }, { passive: true });
 }
 
 /* ════════════════════════════════════════════════════════════════
