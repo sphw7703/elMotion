@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.19.20";
+const APP_VERSION = "0.19.21";
 /* 베타판(로그인 없음, 2027-01-01 사용자 요청): tools/build-web.sh beta가 firebase-config.js 자리에 이 표시를 넣는다. 서버로는 아무것도 보내지 않는다 */
 const BETA = !!window.ELM_BETA;
 const MAIL = "sphw7703@gmail.com";
@@ -2474,7 +2474,7 @@ const settings = {
     document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => {
       if (ctl.state === "measure") { toast("측정 중에는 측정 방식을 바꿀 수 없어요."); return; }
       prefs.set("mode", b.dataset.mode); ctl.state = "idle"; ctl.progress = 0; this.renderMode(); home.layout = ""; home.render(); });
-    const SINCE = BETA ? "2027년 1월 1일" : "2026년 12월 29일";   // 시행일: 약관·방침 내용을 바꿔 배포하면 그날로 고친다
+    const SINCE = BETA ? "2027년 1월 2일" : "2026년 12월 29일";   // 시행일: 약관·방침 내용을 바꿔 배포하면 그날로 고친다
     // 베타 약관 (2026-12-29 사용자 선택 1안): 저장 위치와 30일 보관은 sync.js와 맞춘다
     const TERMS = [
       ["베타 버전", "시험 중인 베타 버전입니다.|기능과 화면은 예고 없이 바뀔 수 있습니다.", "오류로 기록이 사라질 수 있습니다.|중요한 기록은 파일로 내보내 보관해야 합니다."],
