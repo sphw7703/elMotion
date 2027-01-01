@@ -2218,33 +2218,30 @@ const vidOk = () => { try { return owner.on && !isMobileDevice(); } catch (e) { 
  *  글과 눈금은 core.js가 실제로 재는 방법·평가 기준(Core.TH)과 맞춘다. 그쪽을 바꾸면 여기도 고친다 */
 const explain = {
   el: null, card: null,
-  /** 지표별 [뜻, 재는 방법, 눈금]. 눈금 = { t: 경계, n: 칸 이름, v: 지금 값, lv: 등급 색을 쓸지 } */
+  /** 지표별 [뜻, 눈금]. 재는 방법은 적지 않는다 (2027-01-02 사용자 지시). 눈금 = { t: 경계, n: 칸 이름, v: 지금 값, lv: 등급 색을 쓸지 } */
   info(k, m) {
-    const I = m.incl, TH = Core.TH, x2 = t => (I ? t.map(v => v * 2) : t);
-    const grade = (key, v, d, t = TH[key]) => (v == null ? null : { t, n: Core.GRADE, v: [+v.toFixed(d)], lv: true });
+    const I = m.incl, TH = Core.TH, x2 = t => (I ? t.map(v => v * 2) : t), L = m.eval.levels;
+    // 카드의 등급과 눈금의 칸이 다르면(상하 흔들림은 툭툭 튀는 횟수로도 등급이 내려간다) 눈금을 빼서 서로 어긋나 보이지 않게
+    const grade = (key, v, d, t = TH[key]) => { if (v == null) return null; const g = { t, n: Core.GRADE, v: [+v.toFixed(d)], lv: true }; return this.at(g) === L[key] ? g : null; };
     const vib = (key, x) => grade(key, x && x.n ? x.pp95 : null, 1, x2(TH[key]));
-    const shake = "일정한 속력으로 달리는 동안 잰 값이에요. 사람이 잘 느끼는 흔들림일수록 크게 쳐서, 100번 중 95번은 이 폭을 넘지 않아요.";
-    const head = I ? "" : " 휴대폰을 놓은 방향이 기준이에요.";
+    const force = (a, d) => ({ t: [0.3, 0.4, 0.7, 1.3], n: ["아주 약함", "조금 약함", "부드러움", "조금 강함", "아주 강함"], v: [+a.toFixed(2), +d.toFixed(2)], ge: true });
     return {
-      speed: I ? ["위아래로 움직인 빠르기예요. 1분에 몇 미터를 오르내리는지 나타내요.", "가장 빨랐던 순간의 값이에요."]
-        : ["1분에 몇 미터를 가는지 나타내요.", m.speedShort ? "일정하게 달린 구간이 없어서, 가장 빨랐던 순간의 값을 보여 줘요." : "일정한 속력으로 달릴 때의 값이에요. 여러 번 운행했으면 가장 빠른 운행을 보여 줘요.",
-          { t: [70, 130, 250, 500], n: ["저속", "중속", "고속", "초고속", "그 이상"], v: [m.speedMax] }],
-      dist: ["측정하는 동안 오르내린 거리를 모두 더한 값이에요.", "왕복하면 올라간 거리와 내려간 거리를 더해요. 층수는 한 층을 2.55 m로 보고 어림해요."],
-      acc: ["빨라질 때와 느려질 때 몸이 눌리거나 뜨는 힘이에요. 앞이 가속, 뒤가 감속이에요.", "운행 중 가장 컸던 순간의 값이에요. 좋고 나쁨이 아니라 세기를 나타내요.",
-        I ? null : { t: [0.3, 0.4, 0.7, 1.3], n: ["아주 약함", "조금 약함", "부드러움", "조금 강함", "아주 강함"], v: [+m.accMax.toFixed(2), +m.decMax.toFixed(2)], ge: true }],
-      jerk: ["힘이 얼마나 갑자기 바뀌는지 나타내요. 크면 몸이 울컥 쏠려요.", "빨라지고 느려지는 동안 잰 값이에요. 작을수록 좋아요.", grade("jerk", m.jerk, 2)],
-      vibV: ["달리는 동안 위아래로 흔들린 폭이에요.", shake + (m.eval.levels.vibV > this.at(vib("vibV", m.vibV)) ? " 툭툭 튀는 순간이 잦아서 등급을 낮췄어요." : ""), vib("vibV", m.vibV)],
-      vibF: ["달리는 동안 앞뒤로 흔들린 폭이에요." + head, shake, vib("vibF", I ? I.vibF : m.vibF)],
-      vibL: ["달리는 동안 좌우로 흔들린 폭이에요." + head, shake, vib("vibL", m.vibL)],
-      start: ["출발하는 순간 위아래로 덜컥한 세기예요.", "움직이기 1.5초 전부터 0.8초 뒤까지 가장 크게 튄 값이에요. 여러 번 운행했으면 가장 나쁜 값을 보여 줘요.", grade("start", m.start, 0)],
-      arrive: ["멈추는 순간 위아래로 덜컥한 폭이에요.", "감속이 끝나기 0.5초 전부터 1초 뒤까지 흔들린 폭이에요. 여러 번 운행했으면 가장 나쁜 값을 보여 줘요.", grade("arrive", m.arrive, 0)],
-      wave: ["빨라지거나 느려지는 동안 위아래로 출렁인 폭이에요.", "출발과 도착 순간은 빼고 재요. 여러 번 운행했으면 가장 나쁜 값을 보여 줘요.", grade("wave", m.wave, 0)],
-      slope: ["승강기가 오르내리는 길의 기울기예요.", "수직과 앞뒤로 받는 힘의 비율로 계산해요. 0°\u2060는 평지, 90°\u2060는 수직이에요."],
-      fa: ["빨라질 때와 느려질 때 몸이 앞뒤로 쏠리는 힘이에요. 앞이 가속, 뒤가 감속이에요.", "운행 중 가장 컸던 순간의 값이에요. 좋고 나쁨이 아니라 세기를 나타내요.",
-        I && { t: [0.3, 0.4, 0.7, 1.3], n: ["아주 약함", "조금 약함", "부드러움", "조금 강함", "아주 강함"], v: [+I.accMax.toFixed(2), +I.decMax.toFixed(2)], ge: true }],
-      speedF: ["앞뒤로 움직인 빠르기예요. 1분에 몇 미터를 가는지 나타내요.", "가장 빨랐던 순간의 값이에요. 아래 글은 경사를 따라 달린 실제 속력이에요."],
-      distV: ["측정하는 동안 위아래로 움직인 거리를 모두 더한 값이에요.", "층수는 한 층을 2.55 m로 보고 어림해요."],
-      distF: ["측정하는 동안 앞뒤로 움직인 거리를 모두 더한 값이에요.", "아래 글은 경사를 따라 움직인 실제 거리예요."],
+      speed: I ? ["위아래로 움직인 빠르기예요. 1분에 몇 미터를 오르내리는지 나타내요."]
+        : ["1분에 몇 미터를 가는지 나타내요.", { t: [70, 130, 250, 500], n: ["저속", "중속", "고속", "초고속", "그 이상"], v: [m.speedMax] }],
+      dist: ["측정하는 동안 오르내린 거리를 모두 더한 값이에요."],
+      acc: ["빨라질 때와 느려질 때 몸이 눌리거나 뜨는 힘이에요. 앞이 가속, 뒤가 감속이에요.", I ? null : force(m.accMax, m.decMax)],
+      jerk: ["힘이 얼마나 갑자기 바뀌는지 나타내요. 크면 몸이 울컥 쏠려요.", grade("jerk", m.jerk, 2)],
+      vibV: ["달리는 동안 위아래로 흔들린 폭이에요.", vib("vibV", m.vibV)],
+      vibF: ["달리는 동안 앞뒤로 흔들린 폭이에요.", vib("vibF", I ? I.vibF : m.vibF)],
+      vibL: ["달리는 동안 좌우로 흔들린 폭이에요.", vib("vibL", m.vibL)],
+      start: ["출발하는 순간 위아래로 덜컥한 세기예요.", grade("start", m.start, 0)],
+      arrive: ["멈추는 순간 위아래로 덜컥한 폭이에요.", grade("arrive", m.arrive, 0)],
+      wave: ["빨라지거나 느려지는 동안 위아래로 출렁인 폭이에요.", grade("wave", m.wave, 0)],
+      slope: ["승강기가 오르내리는 길의 기울기예요."],
+      fa: ["빨라질 때와 느려질 때 몸이 앞뒤로 쏠리는 힘이에요. 앞이 가속, 뒤가 감속이에요.", I && force(I.accMax, I.decMax)],
+      speedF: ["앞뒤로 움직인 빠르기예요. 1분에 몇 미터를 가는지 나타내요."],
+      distV: ["측정하는 동안 위아래로 움직인 거리를 모두 더한 값이에요."],
+      distF: ["측정하는 동안 앞뒤로 움직인 거리를 모두 더한 값이에요."],
     }[k];
   },
   /** 값이 들어가는 칸. ge: 경계값이 위 칸에 든다 (가감속 세기) */
@@ -2260,8 +2257,8 @@ const explain = {
   close() { if (this.el) this.el.remove(); if (this.card) { this.card.classList.remove("xp-on"); this.card.setAttribute("aria-expanded", "false"); } this.el = this.card = null; },
   toggle(card, m) {
     const same = card === this.card; this.close(); if (same) return;
-    const [a, b, g] = this.info(card.dataset.k, m), box = card.parentElement, e = this.el = document.createElement("div");
-    e.className = "xp"; e.setAttribute("role", "status"); e.innerHTML = `<h4>${card.querySelector(".l").textContent}</h4><p>${a}</p>${this.scale(g)}<p class="s">${b}</p>`;
+    const [a, g] = this.info(card.dataset.k, m), box = card.parentElement, e = this.el = document.createElement("div");
+    e.className = "xp"; e.setAttribute("role", "status"); e.innerHTML = `<h4>${card.querySelector(".l").textContent}</h4><p>${a}</p>${this.scale(g)}`;
     e.onclick = () => this.close();
     box.append(e); this.card = card; card.classList.add("xp-on"); card.setAttribute("aria-expanded", "true");
     // 누른 카드의 아래에, 화면 아래가 모자라면 위에 띄운다
