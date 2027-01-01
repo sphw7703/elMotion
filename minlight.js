@@ -52,6 +52,7 @@ const ML = (() => {
 
   /* ───── 홈: 대기 ───── */
   const IDLE = {
+    over: ["기록을 백업해 주세요", "아래 버튼을 누르면 백업할 수 있어요", "check", "기록 백업하기"],
     none: ["동작 센서를 쓸 수 없어요", "데모로 측정 화면을 볼 수 있어요", "play", "데모로 보기"], set: ["그대로 두세요", "센서를 맞추고 있어요", "lift", "보정 중"],
     wait: ["휴대폰을 내려놓아 주세요", "1초 동안 안정되면 측정을 시작해요", "lift", "안정 기다리는 중"], man: ["준비됐어요", "버튼을 누르면 측정을 시작해요", "lift", "측정 시작"],
     again: ["다시 내려놓아 주세요", "휴대폰을 다시 내려놓으면 새로 시작해요", "lift", "대기 중"], auto: ["휴대폰을 내려놓아 주세요", "가만히 두면 저절로 시작해요", "lift", "대기 중"],
@@ -61,15 +62,15 @@ const ML = (() => {
       <div class="ml-dial"><i class="r3"></i><i class="r2"></i><svg class="rp" viewBox="0 0 168 168" aria-hidden="true"><circle cx="84" cy="84" r="80" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="100" opacity="0"/></svg><button class="ml-big" id="mlGo"></button></div><button class="ml-pbtn" id="mlCancel">취소</button></div>`;
     V = { kind: "idle", b: txt(body.querySelector(".mi-c b")), p: txt(body.querySelector(".mi-c p")), ring: body.querySelector("circle"), go: $("#mlGo"), no: $("#mlCancel"), s: "", pr: -1 };
     V.go.onclick = () => {
-      if (V.s === "none") ctl.startDemo(); else if (V.s === "man") { ctl.state = "wait"; ctl.stab.reset(); home.render(); } else toast(IDLE[V.s][1] + ".", 2000);
+      if (V.s === "over") betaNote.go(); else if (V.s === "none") ctl.startDemo(); else if (V.s === "man") { ctl.state = "wait"; ctl.stab.reset(); home.render(); } else toast(IDLE[V.s][1] + ".", 2000);
     };
     V.no.onclick = () => { ctl.state = "idle"; ctl.progress = 0; ctl.stopDemo(); home.render(); };
     idle();
   }
   function idle() {
     if (!V || V.kind !== "idle") return;
-    const p = lim(ctl.progress), set = p > .04, s = ctl.sensorOk === false && !ctl.demo ? "none" : set ? "set" : ctl.mode === "manual" ? (ctl.state === "wait" ? "wait" : "man") : ctl.needDisturb ? "again" : "auto";
-    if (s !== V.s) { V.s = s; const t = IDLE[s]; V.b(t[0]); V.p(t[1]); V.go.innerHTML = I[t[2]]; V.go.setAttribute("aria-label", t[3]); H.t(set ? "이제 측정을 시작할게요" : "측정 대기 중이에요"); $("#mlHead .mh-t").classList.toggle("set", set); }
+    const p = lim(ctl.progress), set = p > .04, s = betaOver() ? "over" : ctl.sensorOk === false && !ctl.demo ? "none" : set ? "set" : ctl.mode === "manual" ? (ctl.state === "wait" ? "wait" : "man") : ctl.needDisturb ? "again" : "auto";
+    if (s !== V.s) { V.s = s; const t = IDLE[s]; V.b(t[0]); V.p(t[1]); V.go.innerHTML = I[t[2]]; V.go.setAttribute("aria-label", t[3]); H.t(s === "over" ? "베타가 끝났어요" : set ? "이제 측정을 시작할게요" : "측정 대기 중이에요"); $("#mlHead .mh-t").classList.toggle("set", set); }
     const no = ctl.state === "wait" || !!ctl.demo; if (no !== V.nv) { V.nv = no; V.no.style.visibility = no ? "" : "hidden"; }
     const q = Math.round(p * 50) * 2; if (q !== V.pr) { V.pr = q; V.ring.setAttribute("stroke-dashoffset", 100 - q); V.ring.setAttribute("opacity", q ? 1 : 0); }
   }

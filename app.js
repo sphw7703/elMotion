@@ -4,9 +4,11 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.19.22";
+const APP_VERSION = "0.19.23";
 /* 베타판(로그인 없음, 2027-01-01 사용자 요청): tools/build-web.sh beta가 firebase-config.js 자리에 이 표시를 넣는다. 서버로는 아무것도 보내지 않는다 */
 const BETA = !!window.ELM_BETA;
+/* 베타 종료 (2027-01-02 사용자 요청): 1월 17일 0시(기기 시각)부터 새 측정·데모·가져오기를 막고 기록 보기와 내보내기만 남긴다. 저장된 앱이 오프라인으로 열려도 같다 */
+const betaOver = () => BETA && Date.now() >= new Date(2027, 0, 17).getTime();
 const MAIL = "sphw7703@gmail.com";
 const LEGEND = { acc: 1.5, lat: 30, latA: 20, spd: 600, vib: 30 };   // vib: 종합 흔들림 물 높이 (가중 p-p 세 축 평균, 30 gal이면 가득)
 const LEGEND_INC = { acc: 1.0, lat: 80, spd: 90, vib: 60 };   // 경사형 게이지 범례 (2026-11-26 사용자 확정): 가감속 1.0 m/s², 흔들림 80 gal, 속력 90 m/min   // 물 높이 범례 (화면에 표시하지 않음). lat: 실시간 p-p, latA: 기록의 |98% 피크|
@@ -1297,6 +1299,7 @@ const ctl = {
   },
   /** incline: 경사형 엘리베이터 데모 (설정 → 데모 측정, 2026-11-26) */
   async startDemo(incline) {
+    if (betaOver()) { toast("베타가 끝나서 새로 측정할 수 없어요."); return; }
     if (this.state === "measure") { toast("측정 중에는 데모를 시작할 수 없어요."); return; }
     // 경사형 데모는 실측 기록(경사형 상행 Up2, 2026-11-26)을 재생. 못 읽으면 합성 신호로
     let rec = null;
@@ -1392,6 +1395,7 @@ const ctl = {
     if (back) { nav.go(0); detail.open(R.rec, "records"); }
   },
   get armed() {
+    if (betaOver()) return false;
     if (this.state === "wait") return true;
     return this.mode === "auto" && this.state === "idle" && !this.needDisturb && nav.page === 1 && !nav.overlay;
   },
@@ -1694,10 +1698,11 @@ const home = {
     const cap = $("#cap"), sub = $("#capSub"), btns = $("#capBtns");
     const settling = ctl.progress > 0.04;
     if (this.lift && this.liftOpen) this.lift.style.setProperty("--o", (1 - clamp(ctl.progress, 0, 1)).toFixed(3));
-    const capT = settling ? "이제 측정을 시작할게요" : "측정 대기 중이에요", same = cap.textContent === capT;
+    const over = betaOver(), capT = over ? "베타가 끝났어요" : settling ? "이제 측정을 시작할게요" : "측정 대기 중이에요", same = cap.textContent === capT;
     if (!same) cap.textContent = capT;
     let subT = "", bt = "";
-    if (ctl.sensorOk === false && !ctl.demo) { subT = "이 화면에서는 휴대폰 동작 센서를 쓸 수 없어요."; bt = `<button class="pill-btn" id="bDemo">${ICON.play}데모로 보기</button>`; }
+    if (over) { subT = "새 측정은 할 수 없지만, 기록은 보고 내보낼 수 있어요."; bt = `<button class="pill-btn primary" id="bBack">기록 백업하기</button>`; }
+    else if (ctl.sensorOk === false && !ctl.demo) { subT = "이 화면에서는 휴대폰 동작 센서를 쓸 수 없어요."; bt = `<button class="pill-btn" id="bDemo">${ICON.play}데모로 보기</button>`; }
     else if (ctl.mode === "manual" && ctl.state === "idle") { bt = `<button class="pill-btn primary" id="bStart">${ICON.play}측정 시작</button>`; }
     else if (ctl.mode === "manual" && ctl.state === "wait" && !settling) subT = "휴대폰이 1초 동안 안정되면 측정을 시작해요.";
     else if (ctl.needDisturb && ctl.mode === "auto") subT = "휴대폰을 다시 내려놓으면 새 측정을 시작해요.";
@@ -1705,6 +1710,7 @@ const home = {
     if (sub.textContent !== subT) { sub.textContent = subT; ch = true; }
     if (btns.dataset.k !== bt) { ch = true;
       btns.dataset.k = bt; btns.innerHTML = bt;
+      const bk = $("#bBack"); if (bk) bk.onclick = () => betaNote.go();
       const bd = $("#bDemo"); if (bd) bd.onclick = () => ctl.startDemo();
       const bs = $("#bStart"); if (bs) bs.onclick = () => { if (ctl.sensorOk === false && !ctl.demo) return; ctl.state = "wait"; ctl.stab.reset(); home.render(); };
     }
@@ -2037,6 +2043,7 @@ const records = {
   },
   async importFiles(files) {
     if (!files.length) return;
+    if (betaOver()) { toast("베타가 끝나서 파일을 가져올 수 없어요."); return; }
     if (!(await confirmDlg(`${files.length}개 파일을 가져올까요?`, ""))) return;
     let ok = 0, same = 0; const bad = [], notRide = [];
     const have = new Set((await store.list()).map(m => m.srcKey).filter(Boolean));
@@ -2510,7 +2517,7 @@ const settings = {
         ["시행일", SINCE, "내용이 바뀌면|시행 7일 전에 앱에서 알립니다."]],
     ];
     if (BETA) {   // 로그인·서버가 없는 베타판의 글. 초대한 사람만 여는 것은 Cloudflare Access가 한다 (2027-01-01 사용자 선택)
-      TERMS[0].push("초대받은 사람만 사용할 수 있습니다.", "베타 버전은|2027년 1월 16일에 끝납니다.");
+      TERMS[0].push("초대받은 사람만 사용할 수 있습니다.", "베타 버전은|2027년 1월 16일에 끝납니다.", "1월 17일부터는 새로 측정하거나|파일을 가져올 수 없습니다.|기록 보기와 내보내기는 할 수 있습니다.");
       TERMS.splice(2, TERMS.length,
         ["기록 보관", "기록은 이 기기에만 저장합니다.|다른 기기와 맞춰지지 않습니다.", "앱이나 브라우저 데이터를 지우면|함께 지워집니다.", "아이폰 사파리는 오래 열지 않은|사이트의 기록을 지울 수 있습니다."],
         ["오류 보고", "비상벨에서 메일이나 공유로|직접 보낸 때만|개발자에게 전달됩니다."]);
@@ -3221,6 +3228,7 @@ const betaNote = {
   stage() { const d = new Date(); return d >= this.END ? 3 : d >= this.WEEK ? 2 : 1; },
   async check() {
     const s = this.stage();
+    if (this.over !== betaOver()) { this.over = betaOver(); if (this.over && ctl.state === "wait") { ctl.state = "idle"; ctl.progress = 0; } if (ctl.state !== "measure") home.render(); }   // 켜 둔 채 종료 시각을 넘기면 대기 화면을 바꾼다
     const busy = () => document.hidden || ask.on || nav.overlay || !$("#dlgBack").hidden || ctl.state === "measure";
     if (this.wait || s <= +prefs.get("beta.seen", "0") || busy()) return;
     this.wait = true;
@@ -3246,6 +3254,7 @@ const betaNote = {
   go() {
     nav.go(0);
     setTimeout(() => {
+      if (!records.items.length) { toast("백업할 기록이 없어요."); return; }
       if (!records.selecting) records.toggleSelect();
       records.items.forEach(m => records.sel.add(m.id)); records.paint(); records.renderBar();
     }, 350);
@@ -3280,7 +3289,7 @@ const betaNote = {
   $("#syncDel").onclick = () => gsync.askErase();
   $("#navSettings").addEventListener("click", () => gsync.preload());
   $("#navRecords").addEventListener("click", () => { if (gsync.on && gsync.tokenOk() && Date.now() - gsync.last > 60e3) gsync.soon(200); });
-  $("#btnImport").onclick = () => $("#fileIn").click();
+  $("#btnImport").onclick = () => betaOver() ? toast("베타가 끝나서 파일을 가져올 수 없어요.") : $("#fileIn").click();
   $("#btnSearch").onclick = () => records.openSearch();
   $("#recQ").addEventListener("input", e => records.onQuery(e.target.value));
   $("#recQ").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); if (e.key === "Escape") nav.back(); });
