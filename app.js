@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.19.28";
+const APP_VERSION = "0.19.29";
 /* 베타판(로그인 없음, 2027-01-01 사용자 요청): tools/build-web.sh beta가 firebase-config.js 자리에 이 표시를 넣는다. 서버로는 아무것도 보내지 않는다 */
 const BETA = !!window.ELM_BETA;
 /* 베타 종료 (2027-01-02 사용자 요청): 1월 17일 0시(기기 시각)부터 새 측정·데모·가져오기를 막고 기록 보기와 내보내기만 남긴다. 저장된 앱이 오프라인으로 열려도 같다 */
@@ -1701,7 +1701,7 @@ const home = {
     if (over) { subT = "새 측정은 할 수 없지만, 기록은 보고 내보낼 수 있어요."; bt = `<button class="pill-btn primary" id="bBack">기록 백업하기</button>`; }
     else if (ctl.sensorOk === false && !ctl.demo) { subT = "이 화면에서는 휴대폰 동작 센서를 쓸 수 없어요."; bt = `<button class="pill-btn" id="bDemo">${ICON.play}데모로 보기</button>`; }
     else if (ctl.mode === "manual" && ctl.state === "idle") { bt = `<button class="pill-btn primary" id="bStart">${ICON.play}측정 시작</button>`; }
-    else if (ctl.mode === "manual" && ctl.state === "wait" && !settling) subT = "휴대폰이 1초 동안 안정되면 측정을 시작해요.";
+    else if (ctl.mode === "manual" && ctl.state === "wait" && !settling) subT = "휴대폰이 0.5초 동안 안정되면 측정을 시작해요.";
     else if (ctl.needDisturb && ctl.mode === "auto") subT = "휴대폰을 다시 내려놓으면 새 측정을 시작해요.";
     let ch = !same;
     if (sub.textContent !== subT) { sub.textContent = subT; ch = true; }
@@ -2800,7 +2800,7 @@ const help = {
     // 문구: 2026-12-29 사용자 선택(2안, 짧은 '~합니다' 말투). | 는 줄이 바뀌어도 되는 자리다 (phr)
     const P = [
       { s: 0, t: "두세요.", h: s1, p: ["휴대폰을 바닥에 놓거나|벽에 거치합니다."] },
-      { s: 0, t: "보세요.", h: s2t || s2, p: ["1초 동안 가만히 두면|측정을 시작합니다."] },
+      { s: 0, t: "보세요.", h: s2t || s2, p: ["0.5초 동안 가만히 두면|측정을 시작합니다."] },
       { s: 0, t: "가져가세요.", h: s3, p: ["휴대폰을 가져가면|측정을 종료합니다.", `<span class="inline-stop"><i></i>즉시 정지</span>를 눌러도 종료합니다.`] },
       { s: 0, t: "측정 화면", h: ill.live, p: ["가감속도, 흔들림, 속력을|표시합니다.", "위로 쓸면|그래프가 나옵니다."] },
       { s: 0, t: "측정 중 버튼", h: ill.btns, p: ["리셋과 일시정지는|길게 누릅니다.", "정지는 한 번만 누릅니다."] },

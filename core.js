@@ -10,13 +10,13 @@
   const G0 = 9.80665;
 
   const P = {
-    // 자동 시작: 1초 동안 안정
-    STABLE_SEC: 1.0,
+    // 자동 시작: 0.5초 동안 안정 (2027-01-03 사용자 요청, 1초 → 0.5초)
+    STABLE_SEC: 0.5,
     STABLE_STD: 0.06,     // m/s², 축별 표준편차 한계 (잡음이 큰 기기도 통과하도록 완화. 손에 들면 0.1 이상)
     STABLE_JUMP: 0.3,     // m/s², 평균에서 이만큼 벗어나면 안정 구간 처음부터
     STABLE_SPIKES: 2,     // 1초 안에 이만큼까지의 순간 튐은 무시 (센서 잡음 한두 번에 처음부터 다시 세지 않게)
     // 필터 (이전보다 완화)
-    ACC_LP: 2.5,          // 가감속도 표시용 저역통과
+    ACC_LP: 2.2,          // 가감속도 표시용 저역통과 (2027-01-03 사용자 요청으로 약간 강하게, 2.5 → 2.2 Hz)
     MOTION_LP: 2.0,       // 운행 판정용 (속력 알고리즘은 그대로)
     JERK_LP: 1.3,         // 저크 산출용
     VERT_HP: 1.2,         // 상하 흔들림 고역통과
@@ -101,9 +101,9 @@
     }
   }
 
-  /* ───────── 1초 안정 감지 + 중력 보정 ───────── */
+  /* ───────── 0.5초 안정 감지 + 중력 보정 ───────── */
   class StabilityDetector {
-    constructor(fs = FS) { this.n = Math.round(P.STABLE_SEC * fs); this.jumps = 0; this.reset(); }
+    constructor(fs = FS) { this.n = Math.round(P.STABLE_SEC * fs); this.spikeN = fs; this.jumps = 0; this.reset(); }
     reset() { this.buf = []; this.sum = [0, 0, 0]; this.spikes = []; }
     /** @returns {{progress:number, cal?:Calibration}} */
     push(x, y, z) {
@@ -113,7 +113,7 @@
         const off = Math.max(Math.abs(x - s[0] / k), Math.abs(y - s[1] / k), Math.abs(z - s[2] / k));
         if (off > P.STABLE_JUMP) {
           // 한두 번 튀는 잡음은 건너뛰고, 1초 안에 여러 번이거나 크게 움직이면 처음부터
-          this.spikes = this.spikes.filter(t => this.t - t < this.n); this.spikes.push(this.t);
+          this.spikes = this.spikes.filter(t => this.t - t < this.spikeN); this.spikes.push(this.t);
           if (off > P.STABLE_JUMP * 3 || this.spikes.length > P.STABLE_SPIKES) { this.reset(); this.jumps++; }
           else { this.t = (this.t || 0) + 1; return { progress: this.buf.length / this.n }; }
         }
@@ -1367,7 +1367,7 @@
        힘을 주는 시간 1.4초 이상 '슬며시', 0.55초 이하 '엣지 있게' / 힘을 빼는 시간 1.5초 이상 '슬며시', 0.5초 이하 '딱 끊어'
        흔들림의 결: 3 Hz 이하 출렁, 그 위 툭툭, 평소의 2.5배 넘게 한두 번만 튀면 '한 번 툭'
      속력: ~70 저속, ~130 중속, ~250 고속, ~500 초고속, 그 이상 '초고속의 초월' */
-  const EVAL_VER = 49;   // 49: 속력을 두 방식으로 재서 정격에 가까운 쪽으로 (2026-12-25). 48: 속력·거리를 정속 중 영점과 중력 눈금으로 (2026-12-25). 47: 평가 글을 문장 모음(phrases.js)으로 (2026-12-24). 42: 기록 목록 미리보기 흔들림을 3축 최댓값(종합 흔들림)으로 변경 (2026-12-14). 41: 속력 카드 '정격 속력에 닿기 전에 멈췄어요' 문구 삭제 (2026-12-11)
+  const EVAL_VER = 50;   // 50: 가감속도 저역통과 2.5 → 2.2 Hz (2027-01-03). 49: 속력을 두 방식으로 재서 정격에 가까운 쪽으로 (2026-12-25). 48: 속력·거리를 정속 중 영점과 중력 눈금으로 (2026-12-25). 47: 평가 글을 문장 모음(phrases.js)으로 (2026-12-24). 42: 기록 목록 미리보기 흔들림을 3축 최댓값(종합 흔들림)으로 변경 (2026-12-14). 41: 속력 카드 '정격 속력에 닿기 전에 멈췄어요' 문구 삭제 (2026-12-11)
   // 38: 흔들림 3축(상하·앞뒤·좌우) ISO 8041 가중 p-p A95, 10·15·20·25 gal (2026-11-27)
   const GRADE = ["아주 좋음", "좋음", "보통", "나쁨", "매우 나쁨"];
   const TH = { jerk: [0.8, 1.0, 1.4, 1.8], vibV: [10, 15, 20, 25], vibL: [10, 15, 20, 25], vibF: [10, 15, 20, 25], wave: [15, 30, 45, 60], start: [15, 30, 45, 67.5], arrive: [20, 40, 60, 90], hit: [1, 2, 4, 8] };
