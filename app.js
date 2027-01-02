@@ -3414,11 +3414,12 @@ const board = {
       (b, close) => { b.querySelector("#dOk").onclick = () => { this.mark([n.id]); close(); }; });
     $("#dlgBack").onclick = null;
   },
+  /** 설정의 '공지': 지난 글까지 제목 목록. 누르면 펼쳐지고, 가장 새 글은 펼쳐 둔다. 날짜가 지난 백업 안내도 함께 남긴다 */
   open() {
-    const L = this.shown();
-    dialog(`<h3>공지</h3><div class="terms" tabindex="0">${L.length ? L.map(n => `<h4>${esc(n.title)}</h4><p class="n-day">${this.day(n)}</p><p>${this.body(n)}</p>`).join("") : "<p>아직 올라온 공지가 없어요.</p>"}</div>
+    const L = [...this.shown(), ...betaNote.past()].sort((a, b) => b.at - a.at), read = new Set(this.read);
+    dialog(`<h3>공지</h3><div class="terms nlist" tabindex="0">${L.map((n, i) => `<details${i ? "" : " open"}><summary><b>${esc(n.title)}${n.id && !read.has(n.id) ? '<i class="ndot"></i>' : ""}</b><span>${this.day(n)}</span></summary><p>${n.html || this.body(n)}</p></details>`).join("")}</div>
       <div class="acts"><button class="solid" id="dOk">확인</button></div>`, (b, close) => { b.querySelector("#dOk").onclick = close; });
-    this.mark(L.map(n => n.id));
+    this.mark(this.shown().map(n => n.id));
   },
 };
 
@@ -3453,6 +3454,12 @@ const betaNote = {
       b.querySelector("#dY").onclick = () => { done(); if (n) this.go(); };
     });
     $("#dlgBack").onclick = null;                              // 바깥을 눌러 지나치지 않게
+  },
+  /** 공지 목록에 남기는 지난 백업 안내 */
+  past() {
+    const ends = "1월 16일에 베타가 끝나요.|기록은 이 기기에만 저장되니,|남길 기록은 파일로 백업해 주세요.", how = "백업은 기록 관리의 '선택'에서|'내보내기'로 해요.";
+    return [[new Date(2027, 0, 2), "베타 버전 안내", ends], [this.WEEK, "베타 종료까지 1주일 남았어요", ends], [this.END, "베타 종료일이에요", "기록은 이 기기에만 있어요.|지금 파일로 백업해 주세요."]]
+      .slice(0, this.stage()).map(([at, title, lead]) => ({ at, title, html: `${phr(lead)}<br>${phr(how)}` }));
   },
   /** 기록 관리로 가서 모두 골라 둔다 */
   go() {
