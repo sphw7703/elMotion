@@ -8,6 +8,7 @@
 - Cloudflare Workers(elmotion.madebyloen.workers.dev) 병행 중(정리는 사용자 결정).
 
 ## 배포본
+- **베타 공지 기능 (로컬 커밋, 푸시 전)**: 2027-01-02 사용자 선택 "1, 3안" = 새 공지는 열 때 팝업 한 번 + 설정의 '공지' 목록과 빨간 점. 베타판만. 글은 저장소 `notice.txt`(`== 날짜 제목` + 내용, `build-web.sh beta`에서만 담김). 사용자가 "공지로 올려 줘"라고 하면 notice.txt 맨 위에 적고 푸시(푸시 승인은 그때 따로). 코드: app.js `board`, `betaBusy`.
 - **푸시된 것 0.19.26** (CACHE v205, EVAL_VER 49, 2027-01-02 사용자 승인). 처리방침의 웹 화면 제공을 GitHub → Cloudflare, 시행일 2027년 1월 2일. 저장소는 사용자가 의도해 **비공개**(GitHub Pages 꺼짐, 본 앱 웹은 elmotion.madebyloen.workers.dev만). package.json은 0.19.25 그대로(APK 없음). 다음은 0.19.27 / v206.
 - **0.19.25** (CACHE v204, APK도 0.19.25). 그 앞은 0.19.24 / v203. 0.19.20: 아래는 0.19.18에 들어간 것:
   - 하늬서리(G1): 테마 디자인 아티팩트 `edits`의 2026-12-29 05:53 UTC까지 값 반영. 숫자 네오 300, 단위 글꼴 미크로마(`num-michroma.woff2`, `NUMF.michroma`). num-outfit·num-orbitron 파일 삭제.

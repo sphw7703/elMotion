@@ -3364,6 +3364,64 @@ const ask = {
   },
 };
 
+/** 공지 창을 지금 띄우면 안 되는 때: 다른 창·도움말·측정 중·기록을 고르는 중 */
+const betaBusy = () => document.hidden || ask.on || nav.overlay || !$("#dlgBack").hidden || ctl.state === "measure" || records.selecting;
+
+/* ───────── 베타 공지 (2027-01-02 사용자 선택: 1안 열 때 팝업 + 3안 설정의 '공지'와 빨간 점) ─────────
+   글은 저장소의 notice.txt (베타 빌드에만 담긴다). 고쳐 푸시하면 테스터가 앱을 열 때 받아 온다.
+   가장 새 공지 하나만 팝업으로 한 번 띄우고, 못 본 지난 글은 빨간 점 → 설정의 '공지' 목록에서 본다 */
+const board = {
+  list: [],
+  get read() { try { return JSON.parse(prefs.get("beta.read", "[]")) || []; } catch (e) { return []; } },
+  mark(ids) { prefs.set("beta.read", JSON.stringify([...new Set([...this.read, ...ids])].slice(-200))); this.dot(); },
+  /** 날짜가 된 공지, 새것부터 (같은 날은 파일에 적은 순서) */
+  shown() { return this.list.filter(n => n.at <= Date.now()).sort((a, b) => b.at - a.at); },
+  parse(text) {
+    const out = []; let cur = null;
+    for (const line of text.replace(/^\ufeff/, "").split(/\r?\n/)) {
+      if (line.startsWith("#")) continue;
+      const h = /^==\s*(\d{4})-(\d{1,2})-(\d{1,2})\s+(.+?)\s*$/.exec(line);
+      if (h) out.push(cur = { at: new Date(+h[1], h[2] - 1, +h[3]), title: h[4], lines: [], id: `${h[1]}-${h[2]}-${h[3]} ${h[4]}` });
+      else if (line.startsWith("==")) cur = null;                  // 날짜를 잘못 적은 공지는 건너뛴다
+      else if (cur) cur.lines.push(line);
+    }
+    return out;
+  },
+  async load() {
+    try {
+      const r = await fetch("notice.txt", { cache: "no-cache" }); if (!r.ok) return;
+      const t = await r.text(); if (t.trimStart().startsWith("<")) return;   // 로그인 화면 같은 것이 대신 온 경우
+      this.list = this.parse(t); this.dot();
+    } catch (e) { /* 신호가 없으면 다음에 */ }
+  },
+  dot() {
+    const read = new Set(this.read), on = this.shown().some(n => !read.has(n.id));
+    $("#btnNotice .ndot").hidden = !on; $("#navSettings .ndot").hidden = !on;
+  },
+  start() {
+    $("#navSettings").insertAdjacentHTML("beforeend", '<i class="ndot" hidden></i>');
+    const b = $("#btnNotice"); b.hidden = false; b.onclick = () => this.open();
+    this.load();
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) this.load(); });
+    setInterval(() => this.load(), 18e5);
+  },
+  day(n) { return `${n.at.getMonth() + 1}월 ${n.at.getDate()}일`; },
+  body(n) { return esc(n.lines.join("\n").trim()).replace(/\n/g, "<br>"); },
+  check() {
+    const n = this.shown()[0];
+    if (!n || this.read.includes(n.id) || betaBusy()) return;
+    dialog(`<h3>${esc(n.title)}</h3><p class="n-day">공지 · ${this.day(n)}</p><p class="n-body">${this.body(n)}</p><div class="acts"><button class="solid" id="dOk">확인</button></div>`,
+      (b, close) => { b.querySelector("#dOk").onclick = () => { this.mark([n.id]); close(); }; });
+    $("#dlgBack").onclick = null;
+  },
+  open() {
+    const L = this.shown();
+    dialog(`<h3>공지</h3><div class="terms" tabindex="0">${L.length ? L.map(n => `<h4>${esc(n.title)}</h4><p class="n-day">${this.day(n)}</p><p>${this.body(n)}</p>`).join("") : "<p>아직 올라온 공지가 없어요.</p>"}</div>
+      <div class="acts"><button class="solid" id="dOk">확인</button></div>`, (b, close) => { b.querySelector("#dOk").onclick = close; });
+    this.mark(L.map(n => n.id));
+  },
+};
+
 /* ───────── 베타 백업 공지 (2027-01-01 사용자 요청) ─────────
    처음 켰을 때 · 종료 1주일 전(1월 9일)부터 · 종료일(1월 16일)부터 한 번씩. 그날 안 열었으면 다음에 열 때 보여 준다.
    도움말·다른 창·측정 중에는 기다렸다가 띄우고, 버튼을 눌러야 본 것으로 친다 */
@@ -3374,8 +3432,9 @@ const betaNote = {
   async check() {
     const s = this.stage();
     if (this.over !== betaOver()) { this.over = betaOver(); if (this.over && ctl.state === "wait") { ctl.state = "idle"; ctl.progress = 0; } if (ctl.state !== "measure") home.render(); }   // 켜 둔 채 종료 시각을 넘기면 대기 화면을 바꾼다
-    const busy = () => document.hidden || ask.on || nav.overlay || !$("#dlgBack").hidden || ctl.state === "measure";
-    if (this.wait || s <= +prefs.get("beta.seen", "0") || busy()) return;
+    const busy = betaBusy;
+    if (s <= +prefs.get("beta.seen", "0")) return board.check();   // 백업 공지가 먼저, 그다음 올린 공지
+    if (this.wait || busy()) return;
     this.wait = true;
     const n = (await store.list().catch(() => [])).length;
     this.wait = false;
@@ -3447,7 +3506,7 @@ const betaNote = {
   $("#btnPick").onclick = () => records.toggleSelect();
   const begin = () => {
     ctl.restoreDraft();
-    if (BETA) betaNote.start();
+    if (BETA) { board.start(); betaNote.start(); }
     if (prefs.get("tut.seen", "0") !== "1") setTimeout(() => { if (!nav.overlay && nav.page === 1) help.open(true); }, 900);   // 처음 켰을 때만 튜토리얼 (건너뛰기 가능)
   };
   if (ask.on) ask.play(begin); else begin();

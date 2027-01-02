@@ -327,6 +327,13 @@ canvas.chart { display: block; width: 100%; height: 150px; touch-action: pan-y; 
 .trash-row .t span { font-size: 12px; color: var(--ink-2); }
 .trash-list .empty { color: var(--ink-2); text-align: center; }
 .row-btn[hidden] { display: none; }
+/* 베타판 공지: 안 본 글이 있으면 빨간 점 (설정의 '공지' 줄과 아래 메뉴의 설정 아이콘) */
+.ndot { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: #E5484D; vertical-align: super; }
+.ndot[hidden] { display: none; }
+.nav button .ndot { position: absolute; top: 10px; right: 14px; width: 10px; height: 10px; margin: 0; }
+.nav button.on .ndot { top: -12px; }
+.dlg p.n-day { margin: 0 0 6px; font-size: 13px; opacity: .6; }
+.dlg .n-body { max-height: 45dvh; overflow-y: auto; word-break: keep-all; }
 .row-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; margin-top: 12px; font-weight: 800; color: var(--ink); }
 .row-btn svg { width: 20px; height: 20px; color: var(--ink-3); }
 .copy { text-align: center; color: var(--ink-3); font-size: 11.5px; margin: 20px 0 0; }
@@ -1126,6 +1133,7 @@ body.selecting #recList { padding-bottom: 150px; }
         </div>
         </div>
         <button class="row-btn glass" id="btnInstall" hidden>앱으로 설치하기 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button class="row-btn glass" id="btnNotice" hidden><span>공지<i class="ndot" hidden></i></span> <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
         <button class="row-btn glass" id="btnTerms">약관 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
         <button class="row-btn glass" id="btnPriv">개인정보 처리방침 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
         <p class="copy">elMotion <span id="appVer"></span><br>© Copyright. 로엔 (2026). All rights reserved.</p>
