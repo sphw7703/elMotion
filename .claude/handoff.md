@@ -8,7 +8,8 @@
 - Cloudflare Workers(elmotion.madebyloen.workers.dev) 병행 중(정리는 사용자 결정).
 
 ## 배포본
-- **푸시된 것 0.19.25** (CACHE v204, EVAL_VER 49. APK도 0.19.25). 그 앞은 0.19.24 / v203. 다음은 0.19.26 / v205. 0.19.20: 아래는 0.19.18에 들어간 것:
+- **푸시된 것 0.19.26** (CACHE v205, EVAL_VER 49, 2027-01-02 사용자 승인). 처리방침의 웹 화면 제공을 GitHub → Cloudflare, 시행일 2027년 1월 2일. 저장소는 사용자가 의도해 **비공개**(GitHub Pages 꺼짐, 본 앱 웹은 elmotion.madebyloen.workers.dev만). package.json은 0.19.25 그대로(APK 없음). 다음은 0.19.27 / v206.
+- **0.19.25** (CACHE v204, APK도 0.19.25). 그 앞은 0.19.24 / v203. 0.19.20: 아래는 0.19.18에 들어간 것:
   - 하늬서리(G1): 테마 디자인 아티팩트 `edits`의 2026-12-29 05:53 UTC까지 값 반영. 숫자 네오 300, 단위 글꼴 미크로마(`num-michroma.woff2`, `NUMF.michroma`). num-outfit·num-orbitron 파일 삭제.
   - 도움말 2안 문구(~합니다, `phr()`의 `|`가 줄바꿈 자리), 최소 모드 가로 화면 도움말 폭 720.
   - 오류 보고: app.js `report` + 빨간 비상벨 `button.sos`(측정·기록 관리·기록 보기·설정·최소 모드 머리글). 누르면 보낼 내용을 보여 주고 '보내기'(저장된 오류가 없으면 설명 칸과 함께 비활성, 사용자 요청) → Firestore `users/{uid}/reports/{id}` (지금 규칙 그대로). 로그인 전·신호 없음은 `rep.q`에 두었다가 보냄. 90일 지난 것은 `sweep()`. 개발자는 Firebase 콘솔의 컬렉션 그룹 `reports`에서 본다. **실제 서버 전송은 확인 못 함**(모의 서버로만).
