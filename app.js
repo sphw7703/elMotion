@@ -4,7 +4,7 @@
 /* ───────── 상수 ───────── */
 const FS = Core.FS;
 /* 앱 버전 (2026-11-25 사용자 확정): 0.큰 기능 묶음.고친 횟수 — 웹 앱 확정 때 1.0.0, 안드로이드 앱 때 2.0.0 */
-const APP_VERSION = "0.19.26";
+const APP_VERSION = "0.19.27";
 /* 베타판(로그인 없음, 2027-01-01 사용자 요청): tools/build-web.sh beta가 firebase-config.js 자리에 이 표시를 넣는다. 서버로는 아무것도 보내지 않는다 */
 const BETA = !!window.ELM_BETA;
 /* 베타 종료 (2027-01-02 사용자 요청): 1월 17일 0시(기기 시각)부터 새 측정·데모·가져오기를 막고 기록 보기와 내보내기만 남긴다. 저장된 앱이 오프라인으로 열려도 같다 */
@@ -3430,7 +3430,8 @@ const board = {
 };
 
 /* ───────── 베타 백업 공지 (2027-01-01 사용자 요청) ─────────
-   처음 켰을 때 · 종료 1주일 전(1월 9일)부터 · 종료일(1월 16일)부터 한 번씩. 그날 안 열었으면 다음에 열 때 보여 준다.
+   종료 1주일 전(1월 9일)부터 · 종료일(1월 16일)부터 한 번씩. 그날 안 열었으면 다음에 열 때 보여 준다.
+   처음 켰을 때의 안내는 첫 공지(notice.txt)와 겹쳐 뺐다 (2027-01-02 사용자 선택).
    도움말·다른 창·측정 중에는 기다렸다가 띄우고, 버튼을 눌러야 본 것으로 친다 */
 const betaNote = {
   WEEK: new Date(2027, 0, 9), END: new Date(2027, 0, 16),
@@ -3440,7 +3441,7 @@ const betaNote = {
     const s = this.stage();
     if (this.over !== betaOver()) { this.over = betaOver(); if (this.over && ctl.state === "wait") { ctl.state = "idle"; ctl.progress = 0; } if (ctl.state !== "measure") home.render(); }   // 켜 둔 채 종료 시각을 넘기면 대기 화면을 바꾼다
     const busy = betaBusy;
-    if (s <= +prefs.get("beta.seen", "0")) return board.check();   // 백업 공지가 먼저, 그다음 올린 공지
+    if (s === 1 || s <= +prefs.get("beta.seen", "0")) return board.check();   // 백업 공지가 먼저, 그다음 올린 공지
     if (this.wait || busy()) return;
     this.wait = true;
     const n = (await store.list().catch(() => [])).length;
@@ -3449,7 +3450,7 @@ const betaNote = {
   },
   show(s, n) {
     const d = new Date(), left = Math.round((this.END - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
-    const title = s === 1 ? "베타 버전 안내" : s === 2 ? `베타 종료까지 ${left}일 남았어요` : left < 0 ? "베타가 끝났어요" : "오늘 베타가 끝나요";
+    const title = s === 2 ? `베타 종료까지 ${left}일 남았어요` : left < 0 ? "베타가 끝났어요" : "오늘 베타가 끝나요";
     const lead = s === 3 ? "기록은 이 기기에만 있어요.|지금 파일로 백업해 주세요." : "1월 16일에 베타가 끝나요.|기록은 이 기기에만 저장되니,|남길 기록은 파일로 백업해 주세요.";
     const how = n ? "'백업하러 가기'를 누르면|모든 기록이 골라져요.|'내보내기'를 눌러 저장하고,|여러 파일을 물으면 허용해 주세요."
       : "백업은 기록 관리의 '선택'에서|'내보내기'로 해요.";
@@ -3464,8 +3465,8 @@ const betaNote = {
   /** 공지 목록에 남기는 지난 백업 안내 */
   past() {
     const ends = "1월 16일에 베타가 끝나요.|기록은 이 기기에만 저장되니,|남길 기록은 파일로 백업해 주세요.", how = "백업은 기록 관리의 '선택'에서|'내보내기'로 해요.";
-    return [[new Date(2027, 0, 2), "베타 버전 안내", ends], [this.WEEK, "베타 종료까지 1주일 남았어요", ends], [this.END, "베타 종료일이에요", "기록은 이 기기에만 있어요.|지금 파일로 백업해 주세요."]]
-      .slice(0, this.stage()).map(([at, title, lead]) => ({ at, title, html: `${phr(lead)}<br>${phr(how)}` }));
+    return [[this.WEEK, "베타 종료까지 1주일 남았어요", ends], [this.END, "베타 종료일이에요", "기록은 이 기기에만 있어요.|지금 파일로 백업해 주세요."]]
+      .slice(0, this.stage() - 1).map(([at, title, lead]) => ({ at, title, html: `${phr(lead)}<br>${phr(how)}` }));
   },
   /** 기록 관리로 가서 모두 골라 둔다 */
   go() {

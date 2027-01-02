@@ -8,8 +8,9 @@
 - Cloudflare Workers(elmotion.madebyloen.workers.dev) 병행 중(정리는 사용자 결정).
 
 ## 배포본
-- **베타 공지 기능 (로컬 커밋, 푸시 전)**: 2027-01-02 사용자 선택 "1, 3안" = 새 공지는 열 때 팝업 한 번 + 설정의 '공지' 목록과 빨간 점. 목록은 제목·날짜 줄을 눌러 펼침(지난 백업 안내 `betaNote.past()` 포함). 베타판만. 글은 저장소 `notice.txt`(`== 날짜 제목` + 내용, `build-web.sh beta`에서만 담김). 사용자가 "공지로 올려 줘"라고 하면 notice.txt 맨 위에 적고 푸시(푸시 승인은 그때 따로). 코드: app.js `board`, `betaBusy`.
-- **푸시된 것 0.19.26** (CACHE v205, EVAL_VER 49, 2027-01-02 사용자 승인). 처리방침의 웹 화면 제공을 GitHub → Cloudflare, 시행일 2027년 1월 2일. 저장소는 사용자가 의도해 **비공개**(GitHub Pages 꺼짐, 본 앱 웹은 elmotion.madebyloen.workers.dev만). package.json은 0.19.25 그대로(APK 없음). 다음은 0.19.27 / v206.
+- **푸시된 것 0.19.27** (CACHE v206, EVAL_VER 49, 2027-01-02 사용자 승인, APK 없음). 다음은 0.19.28 / v207.
+- **베타 공지 기능** (0.19.27): 2027-01-02 사용자 선택 "1, 3안" = 새 공지는 열 때 팝업 한 번 + 설정의 '공지' 목록(제목·날짜를 눌러 펼침, 지난 백업 안내 `betaNote.past()` 포함)과 빨간 점. 베타판만. 글은 저장소 `notice.txt`(`== 날짜 제목`, `* ` 소제목, `- ` 점 목록, `|` 줄 바꿀 자리. `build-web.sh beta`에서만 담김). 처음 실행 때의 백업 안내는 첫 공지와 겹쳐 **뺐다**(1/9·1/16은 유지). 사용자가 "공지로 올려 줘"라고 하면 notice.txt 맨 위에 적고 푸시(푸시 승인은 그때 따로). 코드: app.js `board`, `betaBusy`.
+- **0.19.26** (CACHE v205, EVAL_VER 49, 2027-01-02 사용자 승인). 처리방침의 웹 화면 제공을 GitHub → Cloudflare, 시행일 2027년 1월 2일. 저장소는 사용자가 의도해 **비공개**(GitHub Pages 꺼짐, 본 앱 웹은 elmotion.madebyloen.workers.dev만). package.json은 0.19.25 그대로(APK 없음).
 - **0.19.25** (CACHE v204, APK도 0.19.25). 그 앞은 0.19.24 / v203. 0.19.20: 아래는 0.19.18에 들어간 것:
   - 하늬서리(G1): 테마 디자인 아티팩트 `edits`의 2026-12-29 05:53 UTC까지 값 반영. 숫자 네오 300, 단위 글꼴 미크로마(`num-michroma.woff2`, `NUMF.michroma`). num-outfit·num-orbitron 파일 삭제.
   - 도움말 2안 문구(~합니다, `phr()`의 `|`가 줄바꿈 자리), 최소 모드 가로 화면 도움말 폭 720.
