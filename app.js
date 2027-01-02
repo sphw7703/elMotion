@@ -3406,7 +3406,13 @@ const board = {
     setInterval(() => this.load(), 18e5);
   },
   day(n) { return `${n.at.getMonth() + 1}월 ${n.at.getDate()}일`; },
-  body(n) { return esc(n.lines.join("\n").trim()).replace(/\n/g, "<br>"); },
+  /** '* ' 소제목 · '- ' 점 목록 · 빈 줄 · '|' 먼저 줄 바꿀 자리 */
+  body(n) {
+    return n.lines.join("\n").trim().split("\n").map(l => {
+      const t = l.trim(), tag = t.startsWith("* ") ? "n-h" : t.startsWith("- ") ? "n-li" : "n-t";
+      return t ? `<span class="${tag}">${phr(esc(tag === "n-t" ? t : t.slice(2)))}</span>` : '<span class="n-gap"></span>';
+    }).join("");
+  },
   check() {
     const n = this.shown()[0];
     if (!n || this.read.includes(n.id) || betaBusy()) return;
