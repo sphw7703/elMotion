@@ -3409,8 +3409,8 @@ const board = {
   /** '* ' 소제목 · '- ' 점 목록 · 빈 줄 · '|' 먼저 줄 바꿀 자리 */
   body(n) {
     return n.lines.join("\n").trim().split("\n").map(l => {
-      const t = l.trim(), tag = t.startsWith("* ") ? "n-h" : t.startsWith("- ") ? "n-li" : "n-t";
-      return t ? `<span class="${tag}">${phr(esc(tag === "n-t" ? t : t.slice(2)))}</span>` : '<span class="n-gap"></span>';
+      const t = l.trim(), tag = t.startsWith("* ") ? "n-h" : t.startsWith("- ") ? "n-li" : /^\s{2}/.test(l) ? "n-more" : "n-t";
+      return t ? `<span class="${tag}">${phr(esc(tag === "n-h" || tag === "n-li" ? t.slice(2) : t))}</span>` : '<span class="n-gap"></span>';
     }).join("");
   },
   check() {
